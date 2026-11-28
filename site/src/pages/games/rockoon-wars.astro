@@ -4,19 +4,18 @@ import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
-import GameSteps from '../../components/GameSteps.astro';
 import { icon } from '../../games/icons.mjs';
 import { WEAPONS, START_CREDITS } from '../../games/rockoon-wars/logic.mjs';
-import { STEPS, KEYS } from '../../games/rockoon-wars/steps.mjs';
+import { KEYS } from '../../games/rockoon-wars/steps.mjs';
 import { siteOrigin } from '../../origin';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Rockoon Battle | CubeSat Classroom games" description="Launch a balloon from the ground and send its rocket through a sky ring. Play on one computer or online with a room code." canonical={siteOrigin + '/games/rockoon-wars/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page game-rockoon py-5 sm:py-8">
+  <div class="shell game-page game-rockoon py-4 sm:py-7">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Rockoon Battle</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <GameHeading name="Rockoon Battle" art="rockoon">Launch your balloon from the hillside. Release the rocket toward the moving target. Aim for the 10-point bullseye, then see how the impact changes the hill.</GameHeading>
+    <GameHeading name="Rockoon Battle" art="rockoon">Aim from the hillside at the moving gold ring. Launch the balloon, then release the rocket.</GameHeading>
 
     <section class="rw mt-5" data-rw data-playing="false" aria-labelledby="rw-title">
       <h2 id="rw-title" class="sr-only">Game</h2>
@@ -64,7 +63,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
     </section>
 
-    <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="rw-keys" /></div>
+    <p class="sr-only" id="rw-keys">{KEYS}</p>
 
     <div class="mt-8 grid gap-8 lg:grid-cols-2">
       <section aria-labelledby="know-title">
@@ -226,4 +225,17 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .crumbs a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
   .crumbs [aria-current] { font-weight: 600; color: var(--color-ink, inherit); }
   .crumbs .all { margin-left: auto; padding: 0 .9rem; border-radius: 999px; background: var(--color-mist); border: 1px solid var(--color-line); text-decoration: none; }
+
+  canvas { aspect-ratio: 16 / 9; height: auto; }
+  @media (max-width: 840px) {
+    :global(.game-rockoon) { display: flex; flex-direction: column; }
+    :global(.game-rockoon .game-heading) { order: 3; padding-top: .35rem; }
+    :global(.game-rockoon .game-heading p) { display: none; }
+    .rw { display: flex; flex-direction: column; }
+    .stage { order: 0; }
+    .now { order: 1; }
+    .controls { order: 2; }
+    .bar { order: 3; }
+    .air, details[data-pressure] { order: 4; }
+  }
 </style>

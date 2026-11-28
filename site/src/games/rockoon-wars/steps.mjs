@@ -1,7 +1,5 @@
-// How to play Rockoon Battle, one action per step, like a building-instructions booklet. `pic` names an icon in
-// ../icons.mjs.
-// The page lists every step with its own link (/games/rockoon-wars/#step-aim); the game's
-// first card and its "what to do now" line point at the same steps.
+// How to play Rockoon Battle. These steps feed the ? help overlay. The page no longer
+// shows a 6-step card grid; play starts on the hillside.
 export const STEPS = [
   { id: 'players', pic: 'crew', title: 'Pick your crews', text: 'Press “Play on this computer” and choose 2, 3 or 4 players. To play with friends on other screens, press “Play online” and share the 5-letter room code.', keys: ['Play on this computer', '2', '3', '4'] },
   { id: 'shop', pic: 'crate', title: 'Choose your rockets', text: 'Each crew can spend credits on rockets that scan wider around the ring. The Scout is free and leaves a small dent. Tracker digs deeper, while Mapper clears a wider patch. Press Done when your crew is ready.', keys: ['Buy', 'Done'] },

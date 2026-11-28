@@ -7,7 +7,7 @@ minutes: 15
 skill: Prediction and correction
 tool:
   name: Rockoon Battle
-  href: /games/rockoon-wars/#step-wind
+  href: /games/rockoon-wars/
   note: A game for 2 to 4 crews on one screen or online. The wind and flight are a desk simulation, not a real rocket.
 beginner:
   steps:
