@@ -1,0 +1,8 @@
+# goose: merge into ~/.config/goose/config.yaml
+extensions:
+  cubesat-class:
+    name: CubeSat Classroom
+    type: streamable_http
+    uri: https://mcp.cubesatclass.org/mcp
+    enabled: true
+    timeout: 60
