@@ -2,12 +2,12 @@
 title: Hold the Point
 patch: Attitude
 order: 14
-summary: Keep a CubeSat pointed with a reaction wheel, stay inside the error limit during a contact, and do not let the wheel fill up.
+summary: Hold a 1U CubeSat inside 8° with a reaction wheel during a contact window, and leave room in the wheel.
 minutes: 15
 skill: Attitude control
 tool:
   name: Hold the Point
-  href: /games/hold-the-point/#step-nudge
+  href: /games/hold-the-point/
   note: A game. Everything you see is a desk model of a 1U with one reaction wheel. Time, inertia and wheel limits are a classroom scale, not a flight design.
 beginner:
   steps:

@@ -20,10 +20,35 @@ export const RATES = {
 };
 
 export const ANTENNAS = {
-  dipole: { label: 'Dipole', gr: 2.15, hint: 'A simple ground antenna. Little gain, a wide view of the sky.' },
-  yagi: { label: 'Yagi', gr: 10, hint: 'A common classroom Yagi. More gain when you can keep it pointed.' },
-  dish: { label: 'Dish', gr: 16, hint: 'A high-gain dish. Best when the path is clear and you are aimed well.' },
+  dipole: { label: 'Dipole', gr: 2.15, beamDeg: 80, hint: 'A half-wave dipole, 2.15 dBi, with a wide sky. Easy to keep on the satellite, weak at long range.' },
+  yagi: { label: 'Yagi', gr: 10, beamDeg: 28, hint: 'A classroom Yagi, about 10 dBi. More gain if you can track inside a 28° beam.' },
+  dish: { label: 'Dish', gr: 16, beamDeg: 12, hint: 'A high-gain dish, about 16 dBi, with a 12° beam. You have to stay on the satellite.' },
 };
+
+/** Satellite along-track angle in degrees: rises at -90°, overhead at 0°, sets at +90°. */
+export function satAngle(phase) {
+  return -90 + 180 * phase;
+}
+
+/** Off-boresight loss in dB. 3 dB at the half-power beamwidth edge, capped at 40 dB. */
+export function pointingLossDb(offDeg, beamDeg) {
+  const half = Math.max(beamDeg, 0.1) / 2;
+  const x = Math.abs(offDeg) / half;
+  return Math.min(40, 3 * x * x);
+}
+
+export function slewAim(game, dir, dt, rateDegS = 70) {
+  if (game.ended) return game;
+  const next = game.aim + Math.max(-1, Math.min(1, dir)) * rateDegS * dt;
+  game.aim = Math.max(-100, Math.min(100, next));
+  return game;
+}
+
+export function setAim(game, deg) {
+  if (game.ended) return game;
+  game.aim = Math.max(-100, Math.min(100, deg));
+  return game;
+}
 
 export const LEVELS = [
   {
@@ -120,6 +145,10 @@ export function createGame(level, seed = 1) {
     missed: 0,
     airS: 0,
     energy: 0,
+    aim: -90,
+    satDeg: -90,
+    offDeg: 0,
+    pointLoss: 0,
     stars: 0,
   };
 }
@@ -144,9 +173,12 @@ export function setAntenna(game, id) {
 
 function linkState(game) {
   const ant = ANTENNAS[game.antenna];
-  const pr = receivedDbm(game.power, GT_DB, ant.gr, game.rangeKm);
+  const sat = satAngle(game.phase);
+  const off = sat - game.aim;
+  const loss = pointingLossDb(off, ant.beamDeg);
+  const pr = receivedDbm(game.power, GT_DB, ant.gr, game.rangeKm) - loss;
   const snr = snrDb(pr, game.rate);
-  return { pr, snr, linked: snr >= RATES[game.rate].requiredSnr };
+  return { pr, snr, linked: snr >= RATES[game.rate].requiredSnr, sat, off, loss };
 }
 
 export function step(game, _input, dt) {
@@ -158,6 +190,9 @@ export function step(game, _input, dt) {
   game.prDbm = link.pr;
   game.snrDb = link.snr;
   game.linked = link.linked;
+  game.satDeg = link.sat;
+  game.offDeg = link.off;
+  game.pointLoss = link.loss;
   game.energy += Math.pow(10, game.power / 10) * dt; // mW·s
   if (link.linked) {
     game.airS += dt;
@@ -181,7 +216,7 @@ export function step(game, _input, dt) {
       if (avgMw <= 50) stars = Math.max(stars, 3);
       else if (avgMw <= 150) stars = Math.max(stars, 2);
       game.stars = stars;
-      game.message = `You caught ${game.packets} packets on a ${Math.round(avgMw)} mW average.`;
+      game.message = `You caught ${game.packets} packets at 437 MHz, on a ${Math.round(avgMw)} mW average.`;
     } else if (!enough) {
       game.message = `You needed ${game.level.packets} packets, and caught ${game.packets}. Try more power, a slower rate, or a better antenna when the satellite is far.`;
     } else {
