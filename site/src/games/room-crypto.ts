@@ -1,41 +1,185 @@
 // The invite key lives in the URL fragment so the site and token endpoint never receive it.
 const keys = new Map<string, Promise<CryptoKey>>();
 const queues = new WeakMap<object, Promise<unknown>>();
+const encoder = new TextEncoder();
+const FRESHNESS_MS = 45_000;
+const STORAGE_PREFIX = 'csc-encrypted-sequences:';
+const pendingCheckpoints = new Map<string, () => string>();
+let checkpointTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flushCheckpoints() {
+  clearTimeout(checkpointTimer);
+  checkpointTimer = undefined;
+  for (const [name, serialize] of pendingCheckpoints) {
+    try { sessionStorage.setItem(name, serialize()); } catch { /* Storage may be unavailable. */ }
+  }
+  pendingCheckpoints.clear();
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushCheckpoints);
+
+const crewInvite = typeof location === 'undefined' ? null : new URL(location.href);
+const crewCode = crewInvite?.searchParams.get('crew');
+const crewKey = crewCode && crewInvite
+  ? new URLSearchParams(crewInvite.hash.slice(1)).get('key')
+  : null;
+export const PRIVATE_INVITE_ERROR = 'Open the full private invite link again to reconnect.';
+export const validInviteKey = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+
 export function inviteKey() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
 }
 function roomKey() {
-  return new URLSearchParams(location.hash.slice(1)).get('key');
+  // Keep a keyed crew invite across mode switches, even if a help anchor replaced the hash.
+  if (crewKey !== null && new URLSearchParams(location.search).get('crew') === crewCode) return crewKey;
+  const fragmentKey = new URLSearchParams(location.hash.slice(1)).get('key');
+  const query = new URLSearchParams(location.search);
+  if (fragmentKey === null && (query.get('private') === '1' || query.has('crew'))) return '';
+  return fragmentKey;
 }
 function key(hex: string) {
   if (!keys.has(hex)) {
-    if (!/^[a-f0-9]{64}$/.test(hex)) throw new Error('Invalid room key');
+    if (!validInviteKey(hex)) throw new Error('Invalid room key');
     const bytes = Uint8Array.from(hex.match(/../g)!, pair => parseInt(pair, 16));
     keys.set(hex, crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']));
   }
   return keys.get(hex)!;
 }
-export async function readRoomJson(track: { readJson(): Promise<unknown> }) {
-  const msg = await track.readJson();
+export function roomCrypto() {
+  // Read once, before the relay starts. Navigation within the page must not change the mode.
   const hex = roomKey();
-  if (!hex || msg === undefined) return msg;
+  const url = typeof location === 'undefined' ? null : location;
+  const scope = [url?.pathname?.replace(/\/$/, '') ?? '', new URLSearchParams(url?.search).get('crew')
+    ?? new URLSearchParams(url?.hash?.slice(1)).get('room') ?? ''];
+  let now = () => Date.now();
+  let sequence = 0;
+  let publisher = '';
+  let control: { writeJson(data: unknown): unknown } | undefined;
+  const storageKey = STORAGE_PREFIX + JSON.stringify(scope);
+  const received = new Map<string, [number, number]>();
+  if (hex !== null) {
+    try {
+      const records = JSON.parse(pendingCheckpoints.get(storageKey)?.() ?? sessionStorage.getItem(storageKey) ?? '[]');
+      for (const [context, sequence, sentAt] of records) received.set(context, [sequence, sentAt]);
+    } catch { /* Storage may be disabled. This connection still tracks sequences. */ }
+  }
+  const subscriptions = new WeakMap<object, { since: number; highest: number }>();
+  const serialize = () => JSON.stringify([...received].map(([context, state]) => [context, ...state]));
+  const save = () => {
+    pendingCheckpoints.set(storageKey, serialize);
+    checkpointTimer ??= setTimeout(flushCheckpoints, 1_000);
+  };
+  const context = (sender: string, track: string) => JSON.stringify([scope, sender, track]);
+  function sendControl(message: unknown) {
+    if (hex !== null && control) void writeRoomJson(control, message, hex, context(publisher, 'freshness'), now, ++sequence);
+  }
+  return {
+    privateRoom: hex !== null,
+    startProof(sender: string, track: { writeJson(data: unknown): unknown }) {
+      publisher = sender;
+      control = track;
+    },
+    stopProof() { control = undefined; },
+    followProof(peer: string, track: { readJson(): Promise<unknown>; close(): void }) {
+      const nonce = crypto.randomUUID();
+      let floor: number | undefined;
+      let closed = false;
+      let challengeAttempts = 0;
+      let lastRequest = -Infinity;
+      const challenge = () => {
+        if (++challengeAttempts > 15) { clearInterval(retry); return; }
+        sendControl({ kind: 'challenge', to: peer, nonce });
+      };
+      const retry = setInterval(challenge, 1_000);
+      challenge();
+      void (async () => {
+        while (!closed) {
+          const raw = await track.readJson().catch(() => undefined);
+          if (closed || raw === undefined) break;
+          const message = hex === null ? null : await decryptFrame(raw, hex, context(peer, 'freshness'));
+          if (closed || !message || typeof message !== 'object') continue;
+          const { kind, to, nonce: receivedNonce, floor: providedFloor } = message as Record<string, unknown>;
+          if (to !== publisher || typeof receivedNonce !== 'string' || !/^[a-f0-9-]{36}$/.test(receivedNonce)) continue;
+          if (kind === 'challenge' && performance.now() - lastRequest > 500) {
+            lastRequest = performance.now();
+            sendControl({ kind: 'proof', to: peer, nonce: receivedNonce, floor: sequence });
+          }
+          if (kind === 'proof' && receivedNonce === nonce && floor === undefined &&
+              typeof providedFloor === 'number' && Number.isSafeInteger(providedFloor) && providedFloor >= 0) {
+            floor = providedFloor;
+            clearInterval(retry);
+          }
+        }
+        clearInterval(retry);
+        floor = undefined;
+      })();
+      return {
+        floor: () => floor,
+        close() { closed = true; floor = undefined; clearInterval(retry); track.close(); },
+      };
+    },
+    setClock(serverNow: number | undefined, sentAt: number) {
+      if (typeof serverNow !== 'number' || !Number.isFinite(serverNow)) return;
+      const offset = serverNow - (performance.now() + sentAt) / 2;
+      now = () => performance.now() + offset;
+    },
+    invalidInvite: hex !== null && !validInviteKey(hex),
+    read: (track: { readJson(): Promise<unknown> }, sender: string, name: string, proof?: { floor(): number | undefined }) => {
+      let subscription = subscriptions.get(track);
+      if (!subscription) {
+        subscription = { since: Math.floor(now()), highest: 0 };
+        subscriptions.set(track, subscription);
+      }
+      return readRoomJson(track, hex, context(sender, name), received, now, save, subscription, proof);
+    },
+    write: (track: { writeJson(data: unknown): unknown }, data: unknown, sender: string, name: string) =>
+      writeRoomJson(track, data, hex, context(sender, name), now, ++sequence),
+  };
+}
+async function readRoomJson(track: { readJson(): Promise<unknown> }, hex: string | null, context: string, received: Map<string, [number, number]>, now: () => number, save: () => void, subscription: { since: number; highest: number }, proof?: { floor(): number | undefined }) {
+  const msg = await track.readJson();
+  if (hex === null || msg === undefined) return msg;
   try {
-    const { iv, payload } = msg as { iv: string; payload: string };
+    const { sequence, sentAt } = msg as { sequence: number; sentAt: number };
+    const time = now();
+    const floor = proof?.floor();
+    if (proof && floor === undefined) return null;
+    if (!Number.isSafeInteger(sentAt) || (!proof && (sentAt < subscription.since || Math.abs(time - sentAt) > FRESHNESS_MS))) return null;
+    const last = () => Math.max(floor ?? 0, subscription.highest, received.get(context)?.[0] ?? 0);
+    if (!Number.isSafeInteger(sequence) || sequence <= last()) return null;
+    const parsed = await decryptFrame(msg, hex, context);
+    if (parsed === null || sequence <= last() || (proof && proof.floor() !== floor)) return null;
+    for (const [entry, [, timestamp]] of received) {
+      if (timestamp < time - FRESHNESS_MS) received.delete(entry);
+    }
+    subscription.highest = sequence;
+    received.set(context, [sequence, sentAt]);
+    save();
+    return parsed;
+  } catch { return null; }
+}
+async function decryptFrame(msg: unknown, hex: string, context: string): Promise<unknown> {
+  try {
+    const { iv, payload, sequence, sentAt } = msg as { iv: string; payload: string; sequence: number; sentAt: number };
+    if (typeof iv !== 'string' || typeof payload !== 'string' || iv.length !== 16 || payload.length > 2_000_000 ||
+        !Number.isSafeInteger(sequence) || sequence <= 0 || !Number.isSafeInteger(sentAt)) return null;
     const bytes = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
-    if (iv.length !== 16 || payload.length > 2_000_000) return null;
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(iv) }, await key(hex), bytes(payload));
+    const additionalData = encoder.encode(JSON.stringify([context, sequence, sentAt]));
+    const plain = await crypto.subtle.decrypt({ additionalData, name: 'AES-GCM', iv: bytes(iv) }, await key(hex), bytes(payload));
     return JSON.parse(new TextDecoder().decode(plain));
   } catch { return null; }
 }
-export function writeRoomJson(track: { writeJson(data: unknown): unknown }, data: unknown) {
-  const hex = roomKey();
-  if (!hex) return track.writeJson(data);
+
+function writeRoomJson(track: { writeJson(data: unknown): unknown }, data: unknown, hex: string | null, context: string, now: () => number, sequence: number) {
+  if (hex === null) return track.writeJson(data);
   const json = JSON.stringify(data);
   const encode = (bytes: Uint8Array) => btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
   const pending = (queues.get(track) ?? Promise.resolve()).then(async () => {
+    const sentAt = Math.floor(now());
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(hex), new TextEncoder().encode(json));
-    track.writeJson({ iv: encode(iv), payload: encode(new Uint8Array(cipher)) });
+    const additionalData = encoder.encode(JSON.stringify([context, sequence, sentAt]));
+    const cipher = await crypto.subtle.encrypt({ additionalData, name: 'AES-GCM', iv }, await key(hex), encoder.encode(json));
+    track.writeJson({ iv: encode(iv), payload: encode(new Uint8Array(cipher)), sequence, sentAt });
   }).catch(() => { /* Discard an unsent frame. A private room never falls back to plaintext. */ });
   queues.set(track, pending);
   return pending;

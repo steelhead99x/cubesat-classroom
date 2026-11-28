@@ -21,7 +21,7 @@ const ld = {
   hasDefinedTerm: entries.map(entry => ({ '@type': 'DefinedTerm', '@id': `${canonical}${entry.id}/`, name: entry.data.term, description: entry.data.summary, url: `${canonical}${entry.id}/` })),
 };
 ---
-<Base title="Glossary: CubeSat, radio and launch terms | CubeSat Classroom" description="A public dictionary and thesaurus of CubeSat, radio, launch and rules terms, in plain language for teachers and students." canonical={canonical}>
+<Base title="Glossary: CubeSat, radio and launch terms | CubeSat Classroom" description="Plain-language definitions for satellites, radio, launches, and flight rules." canonical={canonical}>
   <script slot="head" type="application/ld+json" is:inline set:html={ldJson(ld)} />
   <SiteHeader slot="header" home={base + '/'} current="glossary" />
   <div class="shell space-y-10 py-10 sm:py-14">

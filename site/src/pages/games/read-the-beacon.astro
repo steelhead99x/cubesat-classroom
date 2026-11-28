@@ -17,7 +17,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell game-page game-beacon py-8 sm:py-12">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Read the Beacon</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <GameHeading name="Read the Beacon" art="beacon">Frames stream in while the satellite is in view. Keep a good copy. Drop a broken one. Miss the window and it is gone.</GameHeading>
+    <GameHeading name="Read the Beacon" art="beacon">Check each message from the passing satellite. Keep the good copies and discard the damaged ones.</GameHeading>
 
     <section class="rtb mt-5" data-rtb aria-labelledby="rtb-title">
       <h2 id="rtb-title" class="sr-only">Game</h2>
@@ -49,7 +49,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           <div data-live class="live-note" hidden>
             <CrewRoom />
             <p data-class-status aria-live="polite">Not connected.</p>
-            <p class="small">Everyone in the class room shares telemetry over MoQ. Stations are anonymous call signs. There are no names and no chat. If the relay is offline, you can still play on this computer.</p>
+            <p class="small">See other players’ progress. The game uses call signs and has no chat. You can also play offline.</p>
           </div>
           <dl class="numbers">
             <div><dt>Frame</dt><dd data-frame>0/8</dd></div>
