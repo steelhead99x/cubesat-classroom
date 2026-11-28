@@ -12,7 +12,7 @@ tool:
 beginner:
   steps:
     - "Open **First flight** and press **Launch**."
-    - "When you see **Chute out**, press **Open chute**."
+    - "When you see **Chute out**, press **Open chute!**."
   check: "Record landing speed and distance from the flags."
   discuss: "What happened to the fall speed when the chute opened?"
 intermediate:
