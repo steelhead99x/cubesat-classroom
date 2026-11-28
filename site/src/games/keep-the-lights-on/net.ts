@@ -14,7 +14,7 @@ import { connectRelay } from '../relay-connect';
 export const GAME = 'keep-the-lights-on';
 
 export interface StationState {
-  cs: string; level: string; battery: number; sunlit: boolean; safe: boolean; beacon: boolean; radio: boolean; camera: boolean; contacts: number; photos: number; orbit: number
+  cs: string; level: string; battery: number; sunlit: boolean; safe: boolean; beacon: boolean; radio: boolean; camera: boolean; contact: boolean; contacts: number; photos: number; orbit: number
 }
 export interface ClassEvent { kind: string; text: string }
 export type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
@@ -46,7 +46,7 @@ export function cleanStation(raw: unknown): StationState | null {
   const photos = num(r.photos, 0, 99);
   const orbit = num(r.orbit, 1, 20);
   if (!level || battery === null || contacts === null || photos === null || orbit === null) return null;
-  return { cs, level, battery, sunlit: flag(r.sunlit), safe: flag(r.safe), beacon: flag(r.beacon), radio: flag(r.radio), camera: flag(r.camera), contacts, photos, orbit };
+  return { cs, level, battery, sunlit: flag(r.sunlit), safe: flag(r.safe), beacon: flag(r.beacon), radio: flag(r.radio), camera: flag(r.camera), contact: flag(r.contact), contacts, photos, orbit };
 }
 
 export function cleanEvent(raw: unknown): ClassEvent | null {
