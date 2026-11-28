@@ -20,7 +20,7 @@ const roundsFor = (crews: number) => Math.max(3, crews);
 const HOWTO_KEY = 'rockoon-battle:how-to-seen';
 const FLIGHT_SPEED = 1.6; // path points are 1/60 s of game time; play a little faster than real
 const LIFT_TIME = 1.1;
-const TURN_MS = 25_000;
+const TURN_MS = 15_000;
 const METER_CYCLE_MS = 1500;
 const BOOM_TIME = 0.45;
 const SETTLE_TIME = 0.8; // the balloon's trip back down to its pad
