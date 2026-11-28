@@ -1,10 +1,17 @@
 // The invite key lives in the URL fragment so the site and token endpoint never receive it.
 const keys = new Map<string, Promise<CryptoKey>>();
 const queues = new WeakMap<object, Promise<unknown>>();
+const crewInvite = typeof location === 'undefined' ? null : new URL(location.href);
+const crewCode = crewInvite?.searchParams.get('crew');
+const crewKey = crewCode && crewInvite
+  ? new URLSearchParams(crewInvite.hash.slice(1)).get('key')
+  : null;
 export function inviteKey() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
 }
 function roomKey() {
+  // Keep a keyed crew invite across mode switches, even if a help anchor replaced the hash.
+  if (crewKey !== null && new URLSearchParams(location.search).get('crew') === crewCode) return crewKey;
   return new URLSearchParams(location.hash.slice(1)).get('key');
 }
 function key(hex: string) {

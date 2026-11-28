@@ -29,3 +29,18 @@ test('private room frames are encrypted, ordered, and rejected by a different ke
     delete globalThis.location;
   }
 });
+
+test('a keyed crew keeps its encryption when a new connection follows help navigation', async () => {
+  const secret = inviteKey();
+  const url = new URL('https://example.test/games/hold-the-point/?crew=ABCDE#key=' + secret);
+  globalThis.location = url;
+  try {
+    const { roomCrypto: newConnection } = await import('../src/games/room-crypto.ts?crew-navigation');
+    url.hash = 'step-aim';
+    const frames = [];
+    await newConnection().write({ writeJson: frame => frames.push(frame) }, { private: true });
+    assert.equal(typeof frames[0]?.payload, 'string');
+  } finally {
+    delete globalThis.location;
+  }
+});
