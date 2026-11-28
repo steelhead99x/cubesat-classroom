@@ -1,3 +1,4 @@
+import { inviteKey, setupInvite } from '../room-invite';
 // Rockoon Battle: the page's game. Rules live in logic.mjs, online rooms in room.mjs and net.ts,
 // and the canvas drawing in render.ts. Hot-seat and online play share one path: every move is
 // written into a player's snapshot and room.mjs decides what happens next, so both modes run
@@ -22,6 +23,7 @@ const HOWTO_KEY = 'rockoon-battle:how-to-seen';
 const FLIGHT_SPEED = 1.6; // path points are 1/60 s of game time; play a little faster than real
 const LIFT_TIME = 1.1;
 const TURN_MS = 15_000;
+const PUBLIC_ROOM = 'PUBLC';
 const METER_CYCLE_MS = 1500;
 const BOOM_TIME = 0.45;
 const SETTLE_TIME = 0.8; // the balloon's trip back down to its pad
@@ -207,6 +209,7 @@ function start(root: HTMLElement) {
 
   /** Records the next turn if this screen is the committer, and keeps a copy of the history. */
   const timeDisplay = $('[data-turn-clock]');
+  const turnNow = () => Date.now() + (mode === 'online' ? link?.clockOffset ?? 0 : 0);
   const meter = $('[data-accuracy]');
   const marker = $('[data-accuracy-marker]');
   const meterPosition = () => 1 - 4 * Math.abs(((ascent?.meterMs ?? 0) % METER_CYCLE_MS) / METER_CYCLE_MS - 0.5);
@@ -220,7 +223,7 @@ function start(root: HTMLElement) {
     syncCatchUpFlag();
     const gone = goneIds();
     const committer = Room.committerFor(host, gone);
-    let changed = mine.includes(committer) && Room.commit(match, host, snaps, gone, committer, (turnClock()?.until ?? Infinity) <= Date.now());
+    let changed = mine.includes(committer) && Room.commit(match, host, snaps, gone, committer, (turnClock()?.until ?? Infinity) <= turnNow());
     if (mode === 'online' && host.order.includes(me) && Room.mirror(match, host, snaps, me)) changed = true;
     if (changed) publish();
   }
@@ -301,7 +304,7 @@ function start(root: HTMLElement) {
     return host.order.filter(id => id !== me && now - (seen.get(id) ?? 0) > 30_000);
   }
 
-  const canAct = () => (turnClock()?.until ?? Infinity) > Date.now() && myTurn() && !anim && !paused && !banner && !howto;
+  const canAct = () => (turnClock()?.until ?? Infinity) > turnNow() && myTurn() && !anim && !paused && !banner && !howto;
 
   /** Ends this screen's balloon climb, and takes its "rising" flag back down. */
   function clearAscent() {
@@ -357,12 +360,12 @@ function start(root: HTMLElement) {
     if (host && match?.phase === 'play' && !anim) {
       const committer = Room.committerFor(host, goneIds());
       if (!turnClock() && !banner && !howto && mine.includes(committer)) {
-        snapOf(committer).clock = { turn: match.log.length, until: Date.now() + TURN_MS };
+        snapOf(committer).clock = { turn: match.log.length, until: turnNow() + TURN_MS };
         publish();
       }
       const clock = turnClock();
       if (clock && paused && mode === 'local') clock.until += frameMs;
-      const remaining = Math.max(0, Math.ceil(((clock?.until ?? Date.now() + TURN_MS) - Date.now()) / 1000));
+      const remaining = Math.max(0, Math.ceil(((clock?.until ?? turnNow() + TURN_MS) - turnNow()) / 1000));
       if (timeDisplay.textContent !== `${remaining} s`) timeDisplay.textContent = `${remaining} s`;
       timeDisplay.hidden = !clock;
       if (clock && remaining === 0 && mine.includes(committer) && !paused && !banner) {
@@ -635,7 +638,7 @@ function start(root: HTMLElement) {
       <div class="row">${[2, 3, 4].map(n => `<button type="button" class="go big num" data-act="local" data-n="${n}">${n}</button>`).join('')}</div>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'online') return `<h3>Play online</h3><p>Each player uses their own computer or tablet.</p>
-      <div class="row"><button type="button" class="go big" data-act="create">✨ Make a room</button><button type="button" class="go big" data-act="to-join">🔑 Join a room</button></div>
+      <div class="row"><button type="button" class="go big" data-act="public">Public lobby</button><button type="button" class="go big" data-act="create">✨ Make a room</button><button type="button" class="go big" data-act="to-join">🔑 Join a room</button></div>
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
@@ -664,13 +667,14 @@ function start(root: HTMLElement) {
         : `<h3>Connecting…</h3><div class="row"><button type="button" data-act="quit">Cancel</button></div>`;
     }
     const people = present();
-    const creator = snapOf(me).creator;
+    const creator = link.room === PUBLIC_ROOM ? people[0]?.[0] === me : snapOf(me).creator;
     const list = people.map(([id, s]) => `<li>${id === me ? '🙂 ' : '👤 '}${esc(s.cs)}${id === me ? ' (you)' : ''}</li>`).join('');
     const canStart = creator && people.length >= 2;
     const code = esc(link.room).split('').map(c => `<span>${c}</span>`).join('');
     return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
       <p>${creator ? 'Tell your friends this code so they can join.' : 'You are in! Waiting for the room maker to press Start.'}</p>
       <ol class="people" aria-label="Players here">${list}</ol>
+      <details data-rockoon-invite><summary>Share room link and QR</summary><label>Invite link <input readonly data-invite-link></label><button type="button" data-copy-invite>Copy link</button><canvas role="img" aria-label="Room invite QR code"></canvas></details>
       <div class="row">${creator ? `<button type="button" class="go big" data-act="start"${canStart ? '' : ' disabled'}>${canStart ? `${icon('start')} Start` : 'Waiting for a friend…'}</button>` : ''}
       <button type="button" data-act="quit">Leave</button></div>`;
   }
@@ -717,6 +721,11 @@ function start(root: HTMLElement) {
     if (e.key === 'Enter' && (e.target as HTMLElement).matches('[data-code]')) { e.preventDefault(); joinTyped(); }
   });
   overlay.addEventListener('click', e => {
+    const invite = (e.target as HTMLElement).closest<HTMLElement>('[data-rockoon-invite]');
+    if (invite && !invite.dataset.ready) {
+      invite.dataset.ready = 'true';
+      setupInvite(invite, new URL(location.href));
+    }
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
     if (!btn || btn.disabled) return;
     const act = btn.dataset.act;
@@ -727,6 +736,7 @@ function start(root: HTMLElement) {
     else if (act === 'to-join') { menuStep = 'join'; menuNote = ''; render(); }
     else if (act === 'back') { joinAttempt++; joining = false; menuStep = menuStep === 'join' ? 'online' : 'home'; menuNote = ''; render(); }
     else if (act === 'local') startLocal(Number(btn.dataset.n));
+    else if (act === 'public') void startOnline(PUBLIC_ROOM, false);
     else if (act === 'create') void startOnline(Room.newRoomCode(cryptoRandom), true);
     else if (act === 'join') joinTyped();
     else if (act === 'start') hostStart();
@@ -822,7 +832,11 @@ function start(root: HTMLElement) {
     snaps.clear(); seen.clear();
     host = null; match = null; banner = null; shopPick = {}; paused = false; lastTurnKey = '';
     mode = 'online';
-    history.replaceState(null, '', `#room=${code}`);
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const existingKey = fragment.get('room') === code ? fragment.get('key') : null;
+    const next = new URLSearchParams({ room: code });
+    if (code !== PUBLIC_ROOM && (creator || existingKey)) next.set('key', creator ? inviteKey() : existingKey!);
+    history.replaceState(null, '', '#' + next);
     // Was this page already in this room before a reload? (Session storage survives a reload of
     // the same tab, nothing else.)
     firstLive = true; notLiveSince = null;
@@ -1088,5 +1102,6 @@ function start(root: HTMLElement) {
     let saved = null;
     try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
     if (saved) void startOnline(code, false, true);
+    else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
   }
 }
