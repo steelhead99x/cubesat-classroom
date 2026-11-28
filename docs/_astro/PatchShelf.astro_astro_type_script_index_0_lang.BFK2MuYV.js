@@ -1,5 +1,0 @@
-<<<<<<<< HEAD:docs/_astro/PatchShelf.astro_astro_type_script_index_0_lang.BFK2MuYV.js
-import{n as e,r as t}from"./patches.CouPAX86.js";function n(n){t(n);let r=document.querySelectorAll(`.patch-shelf [data-patch]`).length,i=e().size;for(let e of document.querySelectorAll(`[data-patch-count]`))e.textContent=i===0?`No patches yet. Finish a quest to earn your first.`:i>=r?`All ${r} patches earned. You are ready for the real station.`:`${i} of ${r} patches earned.`}n(),document.addEventListener(`patchearned`,e=>n(e.detail));
-========
-import{n as e,r as t}from"./patches.SDlXoKXq.js";function n(n){t(n);let r=document.querySelectorAll(`.patch-shelf [data-patch]`).length,i=e().size;for(let e of document.querySelectorAll(`[data-patch-count]`))e.textContent=i===0?`No patches yet. Finish a quest to earn your first.`:i>=r?`All ${r} patches earned. You are ready for the real station.`:`${i} of ${r} patches earned.`}n(),document.addEventListener(`patchearned`,e=>n(e.detail));
->>>>>>>> e228747 (Add Hold the Point, a reaction-wheel attitude game):docs/_astro/PatchShelf.astro_astro_type_script_index_0_lang.ndd_oDIH.js
