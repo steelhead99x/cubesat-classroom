@@ -1,0 +1,1 @@
+var e=new URLSearchParams(location.search).get(`crew`);if(e)for(let t of document.querySelectorAll(`.crew-room input`))t.value=e;

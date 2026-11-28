@@ -78,6 +78,9 @@ export function cleanSnapshot(raw) {
   }
   // Display only: the turn number whose balloon this player has lifted but not yet released,
   // so other screens can show it rising. It never changes the match.
+  if (raw.forecast && int(raw.forecast.turn, 0, 9999) !== null && typeof raw.forecast.high === 'boolean') {
+    out.forecast = { turn: raw.forecast.turn, high: raw.forecast.high };
+  }
   const rising = int(raw.rising, 0, 9999);
   if (rising !== null) out.rising = rising;
   // This player is catching up (it has just rejoined, or just met a player with history it

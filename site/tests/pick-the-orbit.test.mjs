@@ -30,7 +30,7 @@ test('inclination does not change period, and max latitude follows the inclinati
   assert.equal(G.maxLatitude(97), 83);
 });
 
-test('Frequent contact is won at 400 km and lost at 1200 km', () => {
+test('Fast orbit is won at 400 km and lost at 1200 km', () => {
   const low = G.createGame(G.LEVELS[0]);
   G.setAlt(low, 400);
   G.confirm(low);
@@ -39,7 +39,7 @@ test('Frequent contact is won at 400 km and lost at 1200 km', () => {
   G.setAlt(high, 1200);
   G.confirm(high);
   assert.equal(high.won, false);
-  assert.match(high.message, /passes/i);
+  assert.match(high.message, /orbits/i);
 });
 
 test('See the poles needs a high inclination and a high enough altitude to shrink the eclipse', () => {
