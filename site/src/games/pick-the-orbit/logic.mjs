@@ -1,5 +1,5 @@
 // Game rules for /games/pick-the-orbit/. A circular low-Earth orbit desk model:
-// period, eclipse fraction (sun at 90° to the orbit plane) and how many passes
+// period, eclipse fraction (sun in the orbit plane) and how many passes
 // a day you get, so a class can match an orbit to a mission.
 
 export const MU = 398600.4418; // km^3/s^2
@@ -47,8 +47,8 @@ export function maxLatitude(incDeg) {
 export const LEVELS = [
   {
     id: 'frequent-contact',
-    name: 'Frequent contact',
-    summary: 'A mid-latitude club station wants many passes a day. Reach at least 15 passes per day.',
+    name: 'Fast orbit',
+    summary: 'The mission calls for a fast orbit. Reach at least 15 orbits per day.',
     minPasses: 15,
   },
   {
@@ -70,10 +70,15 @@ export const LEVELS = [
   {
     id: 'power-and-coverage',
     name: 'Power and coverage',
-    summary: 'A mid-latitude station at 45° must be flown over, with at least 14 passes a day and an eclipse no longer than 36% of the orbit.',
+    summary: 'A mid-latitude station at 45° must be flown over, with at least 14 orbits a day and an eclipse no longer than 36% of the orbit.',
     minInc: 45,
     minPasses: 14,
     maxEclipse: 0.36,
+  },
+  {
+    id: 'polar-survey', name: 'Polar survey',
+    summary: 'Reach 80° latitude, circle Earth in 98 ± 1 minutes, and spend at most 37% of each orbit in shadow.',
+    minInc: 80, periodMin: 98, periodTol: 1, maxEclipse: 0.37,
   },
 ];
 
@@ -105,7 +110,7 @@ export function setInc(game, incDeg) {
 export function fits(level, altKm, incDeg) {
   const reasons = [];
   if (level.minPasses != null && passesPerDay(altKm) < level.minPasses) {
-    reasons.push(`Need at least ${level.minPasses} passes a day.`);
+    reasons.push(`Need at least ${level.minPasses} orbits a day.`);
   }
   if (level.minInc != null && maxLatitude(incDeg) + 1e-9 < level.minInc) {
     reasons.push(`Inclination must be at least ${level.minInc}°.`);
@@ -141,7 +146,7 @@ export function confirm(game) {
       /* keep computed stars */
     }
     game.stars = stars;
-    game.message = `This orbit fits the mission: ${periodMin(game.altKm).toFixed(1)} minute period, ${passesPerDay(game.altKm).toFixed(1)} passes a day, eclipse ${(eclipseFraction(game.altKm) * 100).toFixed(1)}%.`;
+    game.message = `This orbit fits the mission: ${periodMin(game.altKm).toFixed(1)} minute period, ${passesPerDay(game.altKm).toFixed(1)} orbits a day, eclipse ${(eclipseFraction(game.altKm) * 100).toFixed(1)}%.`;
   } else {
     game.stars = 0;
     game.message = result.reasons.join(' ');

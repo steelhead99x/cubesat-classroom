@@ -67,6 +67,11 @@ export const LEVELS = [
     antennaLocked: true,
     carePower: true,
   },
+  {
+    id: 'distant-contact', name: 'Distant contact',
+    summary: 'Catch 16 packets on a distant pass. Choose an antenna and keep average transmitter power at or below 200 mW.',
+    closeKm: 1050, farKm: 2300, packets: 16, antenna: 'dipole', antennaLocked: false, carePower: true,
+  },
 ];
 
 /** Free-space path loss in dB. Range is in km, frequency in MHz (ITU-R P.525). */

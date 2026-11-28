@@ -598,6 +598,7 @@ function init(root: HTMLElement) {
       'Radio noise matters as much as signal. SNR is signal compared with noise.',
       'A CubeSat lives on its solar panels. In Earth\u2019s shadow every packet spends stored energy.',
       'High-gain antennas hear farther, but only where they point.',
+      'Saving energy during noise leaves more packets for the end of the pass.',
     ];
     const tip = G.debrief(game);
     show(`<h3>${s ? 'Pass complete!' : 'Loss of signal'}</h3>
@@ -714,7 +715,8 @@ function init(root: HTMLElement) {
       rows.push({ cs: (sky?.status === 'live' ? sky.callsign : 'You') + ' (you)', rx: game.rx, score: game.score });
       rows.sort((a, b) => b.score - a.score);
       const total = rows.reduce((n, r) => n + r.rx, 0);
-      $('[data-total]').textContent = `${rows.length} station${rows.length === 1 ? '' : 's'} · ${total} packets caught together this pass`;
+      const locks = Number(game.locked) + [...stations.values()].filter(v => !v.demo && v.state.slot === liveSlot && v.state.locked).length;
+      $('[data-total]').textContent = `${rows.length} station${rows.length === 1 ? '' : 's'} · ${total} packets caught together this pass · Dual lock: ${locks}/2 stations tracking`;
       hudEl.board.replaceChildren(...rows.slice(0, 8).map(r => Object.assign(document.createElement('li'), { textContent: `${r.cs}: ${r.rx} packets, ${r.score} credits` })));
     }
   }

@@ -60,6 +60,11 @@ export const LEVELS = [
     beaconRequired: true,
     contactS: 8,
   },
+  {
+    id: 'twilight-survey', name: 'Twilight survey',
+    summary: 'Bring back three sunlit photos and two radio contacts. Save enough battery for the long nights.',
+    orbits: 3, eclipse: 0.45, contacts: 2, photos: 3, beaconRequired: true, contactS: 8,
+  },
 ];
 
 export function createGame(level, seed = 1) {

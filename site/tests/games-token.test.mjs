@@ -234,3 +234,11 @@ test('the token reply carries the server time for the shared clock', async () =>
   const body = await (await ask(configured)).json();
   assert.ok(body.now >= before && body.now <= Date.now());
 });
+
+test('field games isolate each crew in its own game namespace', async () => {
+  for (const game of ['recovery-clock', 'balloon-watch', 'swarm-count']) {
+    const body = await (await ask(configured, { body: { game, crew: 'K7QX2' } })).json();
+    assert.equal(new URL(body.url).pathname, '/proj/games/' + game + '/K7QX2');
+    assert.equal((await ask(configured, { body: { game, crew: 'bad' } })).status, 400);
+  }
+});

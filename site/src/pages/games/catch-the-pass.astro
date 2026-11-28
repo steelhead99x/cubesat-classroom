@@ -1,4 +1,5 @@
 ---
+import CrewRoom from '../../components/CrewRoom.astro';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -42,6 +43,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
         ))}
       </div>
       <div data-live class="live-note" hidden>
+        <CrewRoom />
         <p data-sky-status aria-live="polite">Not connected.</p>
         <p class="small">Everyone in the live sky tracks the same satellite at the same time. A new pass starts every minute. Stations are anonymous call signs. There are no names and no chat.</p>
       </div>

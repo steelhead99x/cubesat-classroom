@@ -74,7 +74,7 @@ export class ClassRoom {
   #gen = 0;
   #abort?: AbortController;
 
-  constructor(events: ClassEvents, endpoint = '/api/games/moq-token') {
+  constructor(events: ClassEvents, endpoint = '/api/games/moq-token', private game = GAME) {
     this.#events = events;
     this.#endpoint = endpoint;
   }
@@ -138,7 +138,7 @@ export class ClassRoom {
     const res = await fetch(this.#endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ game: GAME }),
+      body: JSON.stringify({ game: this.game, crew: new URLSearchParams(location.search).get('crew') }),
       credentials: 'same-origin',
       cache: 'no-store',
       signal: this.#abort?.signal,

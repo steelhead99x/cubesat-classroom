@@ -61,6 +61,11 @@ export const LEVELS = [
     contactEnd: 40,
     holdS: 16,
   },
+  {
+    id: 'late-contact', name: 'Late contact',
+    summary: 'Brake the initial spin before contact opens at 18 seconds. Hold steady for 14 seconds while the wheel fights a changing push.',
+    duration: 44, startDeg: 15, startRate: 1.2, distNm: 0.00012, distPeriod: 11, contactStart: 18, contactEnd: 37, holdS: 14,
+  },
 ];
 
 export function createGame(level, seed = 1) {
