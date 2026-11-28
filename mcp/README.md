@@ -79,7 +79,7 @@ Codex through `.agents/plugins/marketplace.json`.
 
 - **Read-only and closed:** no write tools, no hardware or MoQ code, no accounts, no secrets, no KV or databases. The only binding is the rate limit.
 - **Content from the published site only:** `scripts/build-index.mjs` indexes `site/dist` (the pages in the sitemap) and the Astro content behind them. `get_page` accepts only cubesatclass.org paths and never fetches anything.
-- **Limits:** 300 requests a minute per network address (Workers rate limit binding `MCP_LIMIT`), 16 KiB request bodies (checked while streaming), at most 5 JSON-RPC messages per request, queries up to 200 characters counted as Unicode code points, ids up to 80 characters, invalid UTF-8 refused, and tool output capped at 12,000 characters.
+- **Limits:** 300 requests a minute per caller (IPv4 address, or IPv6 /64 prefix so rotating addresses inside one network share a budget; `src/ratekey.mjs`) (Workers rate limit binding `MCP_LIMIT`), 16 KiB request bodies (checked while streaming), at most 5 JSON-RPC messages per request, queries up to 200 characters counted as Unicode code points, ids up to 80 characters, invalid UTF-8 refused, and tool output capped at 12,000 characters.
 - **Origin policy:** requests without an `Origin` header (desktop, CLI and server-side clients) are allowed. Browser requests are allowed only from cubesatclass.org, claude.ai, chatgpt.com, grok.com, cursor.com and the local MCP Inspector, with no credentials. Override with the `ALLOWED_ORIGINS` variable if needed.
 - **Prompt-injection safe output:** site text is returned inside `<cubesat_content source="..." trust="published-site-data">` markers that the text cannot close, with a note that it is data. Control, zero-width and bidi-override characters are removed. User text in prompts is quoted as a topic name.
 - **Ages 13 and up:** personal details (email, phone, address, "my name is", age, school) are never used or echoed, and requests about self-harm, sexual content, drugs, weapons, or radio jamming get a short redirect to a trusted adult or the licensing rules.
@@ -94,7 +94,7 @@ There are no secrets. Three optional names, all documented here:
 
 | Name | Where | What it does |
 | --- | --- | --- |
-| `MCP_LIMIT` | Rate limit binding in `wrangler.jsonc` (`ratelimits`) | 300 requests a minute per network address. Without it (tests, stdio) there is no limit. |
+| `MCP_LIMIT` | Rate limit binding in `wrangler.jsonc` (`ratelimits`) | 300 requests a minute per IPv4 address or IPv6 /64. Without it (tests, stdio) there is no limit. |
 | `ALLOWED_ORIGINS` | Optional Worker variable, comma-separated | Replaces the default browser Origin allowlist. Not set by default; set it with `npx wrangler deploy --var ALLOWED_ORIGINS:...` only if a new browser client needs it. |
 | `SITE_DIST` | Environment variable for `npm run index` | Index a site build other than `../site/dist`. |
 

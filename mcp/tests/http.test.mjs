@@ -82,7 +82,70 @@ test('rate limit: 429 with Retry-After once the per-address budget is spent', as
   const r = await post(init, { 'cf-connecting-ip': '203.0.113.7' }, env);
   assert.equal(r.status, 429);
   assert.equal(r.headers.get('retry-after'), '60');
-  assert.deepEqual(new Set(keys), new Set(['203.0.113.7']));
+  assert.deepEqual(new Set(keys), new Set(['v4:203.0.113.7']));
+});
+
+/** A fake Workers rate limit binding that allows `max` calls per key. */
+function fakeLimit(max = 2) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  return { counts, env: { MCP_LIMIT: { limit: async (/** @type {{key: string}} */ { key }) => {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return { success: /** @type {number} */ (counts.get(key)) <= max };
+  } } } };
+}
+const from = (/** @type {string} */ ip, /** @type {any} */ env) => post(init, { 'cf-connecting-ip': ip }, env);
+
+test('rate limit: rotating IPv6 addresses inside one /64 share a budget and hit 429', async () => {
+  const { env, counts } = fakeLimit(2);
+  assert.equal((await from('2001:db8:1:2::1', env)).status, 200);
+  assert.equal((await from('2001:db8:1:2:ffff:abcd:1234:5678', env)).status, 200);
+  const r = await from('2001:0DB8:0001:0002:0:0:0:99', env);
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get('retry-after'), '60');
+  assert.deepEqual([...counts.keys()], ['v6:2001:db8:1:2::/64']);
+});
+
+test('rate limit: different /64s are counted separately', async () => {
+  const { env, counts } = fakeLimit(1);
+  for (const ip of ['2001:db8:1:2::1', '2001:db8:1:3::1', '2001:db8:2:2::1', '2a09:bac5:6216:3ae6::5de:2d']) {
+    assert.equal((await from(ip, env)).status, 200, ip);
+  }
+  assert.equal(counts.size, 4);
+  assert.equal((await from('2001:db8:1:3::ffff', env)).status, 429);
+});
+
+test('rate limit: IPv4 counts per full address, unchanged', async () => {
+  const { env, counts } = fakeLimit(1);
+  assert.equal((await from('203.0.113.7', env)).status, 200);
+  assert.equal((await from('203.0.113.8', env)).status, 200, 'a neighbour on the same /24 has its own budget');
+  assert.equal((await from('203.0.113.7', env)).status, 429);
+  assert.deepEqual([...counts.keys()], ['v4:203.0.113.7', 'v4:203.0.113.8']);
+});
+
+test('rate limit: IPv4-mapped IPv6 is normalized to the IPv4 address', async () => {
+  const { env, counts } = fakeLimit(2);
+  assert.equal((await from('198.51.100.9', env)).status, 200);
+  assert.equal((await from('::ffff:198.51.100.9', env)).status, 200);
+  assert.equal((await from('::FFFF:c633:6409', env)).status, 429, 'hex form of the same address');
+  assert.deepEqual([...counts.keys()], ['v4:198.51.100.9']);
+});
+
+test('rate limit: missing or malformed addresses share one fallback budget', async () => {
+  const { env, counts } = fakeLimit(10);
+  for (const ip of ['', 'not-an-ip', '1.2.3', '256.1.1.1', '2001:db8::1::2', '2001:db8:1:2:3:4:5:6:7', 'x'.repeat(100)]) await from(ip, env);
+  await post(init, {}, env);
+  assert.deepEqual([...counts.keys()], ['unknown']);
+});
+
+test('rate limit: nothing about the caller address is logged', async () => {
+  const { env } = fakeLimit(1);
+  logs.length = 0;
+  for (const ip of ['2001:db8:77:88::1', '2001:db8:77:88::2', '::ffff:192.0.2.55', '192.0.2.55']) await from(ip, env);
+  const all = JSON.stringify(logs);
+  assert.equal(logs.length, 4);
+  assert.deepEqual(logs.map(l => l.reason), [undefined, 'rate', undefined, 'rate']);
+  for (const bit of ['2001', 'db8', ':77', '192.0.2', '/64', 'v4:', 'v6:', 'unknown']) assert.ok(!all.includes(bit), `log leaked ${bit}: ${all}`);
 });
 
 test('security headers on every response', async () => {

@@ -3,6 +3,7 @@
 // request. Logs carry no IP address, user agent, query text or request body.
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { MAX_BODY_BYTES } from './safety.mjs';
+import { rateKey } from './ratekey.mjs';
 import { SERVER_NAME, SERVER_TITLE, SERVER_VERSION, TOOL_NAMES, createServer } from './server.mjs';
 
 export const MCP_PATH = '/mcp';
@@ -95,8 +96,8 @@ export function createHandler(index, opts = {}) {
     if (request.method !== 'POST') return done(rpcError(405, -32000, 'Method not allowed. Send JSON-RPC with POST.', { allow: 'POST, OPTIONS' }));
 
     if (env.MCP_LIMIT) {
-      const key = request.headers.get('cf-connecting-ip') ?? 'unknown';
-      const { success } = await env.MCP_LIMIT.limit({ key });
+      // IPv6 callers count per /64, IPv4 per address (see ratekey.mjs). The key is never logged.
+      const { success } = await env.MCP_LIMIT.limit({ key: rateKey(request.headers.get('cf-connecting-ip')) });
       if (!success) return done(rpcError(429, -32000, 'Too many requests. Wait a minute and try again.', { 'retry-after': '60' }), { reason: 'rate' });
     }
 
