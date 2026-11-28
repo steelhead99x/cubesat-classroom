@@ -201,6 +201,18 @@ export const byQuest = {
       professional: 'Eclipse fraction and load timing set battery depth of discharge. Safe mode exists so a short drain cannot take the spacecraft below the voltage where it cannot recover.',
     },
   },
+  'make-the-link': {
+    hint: {
+      beginner: 'Start on Slow and 100 mW. If the link stays open when the CubeSat is low, switch to 1 W until it climbs, then drop the power again.',
+      intermediate: 'Run the same low pass twice. Change only one thing: power on one run, bitrate on the other. Write down packets caught each time.',
+      professional: 'Compute free-space path loss at closest and farthest range, then received power and SNR for your chosen power, antenna and rate. Compare the two ends of the pass with what the game shows.',
+    },
+    why: {
+      beginner: 'A radio link gets weaker as the satellite gets farther away. Power, antenna gain and a slower bitrate are the usual ways to keep it closed.',
+      intermediate: 'Every pass is a trade. More power and a slower rate reach farther, but they use battery and move less data while the satellite is close.',
+      professional: 'A link budget is a running total of gains and losses. If the margin at the horizon is negative, you either lower the rate, add antenna gain, or wait for a higher pass.',
+    },
+  },
 };
 
 export const questTopics = [

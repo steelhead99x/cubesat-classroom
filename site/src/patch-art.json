@@ -350,6 +350,34 @@
           "d": "M50 44h12v16H50zM54 41h4v3h-4z"
         }
       ]
+    },
+    "make-the-link": {
+      "tone": "#a4c9ff",
+      "about": "A ground dish closes a radio link with a passing CubeSat.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M36 58a14 14 0 0 0 20-20z"
+        },
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.4,
+          "d": "M48 44l8-10"
+        },
+        {
+          "layer": "tone",
+          "kind": "stroke",
+          "width": 2.4,
+          "d": "M58 32l14-14"
+        },
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M78 22h10v12H78zM70 24h7v8h-7zM89 24h7v8h-7z"
+        }
+      ]
     }
   }
 }

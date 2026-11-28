@@ -56,6 +56,18 @@ const ART = {
     </g>
     <rect x="108" y="68" width="18" height="28" rx="3" fill="${GOLD}" stroke="#fff" stroke-width="1.4"/>
     <rect x="113" y="63" width="8" height="5" rx="1" fill="${GOLD}"/>`,
+  // A ground dish closing a radio link with a passing 1U CubeSat.
+  link: `
+    <path d="M28 104c18-8 34-10 52-10s34 2 52 10v40H28z" fill="#1d2a6b"/>
+    <path d="M28 104h104" stroke="${FLAG}" stroke-width="2"/>
+    <path d="M54 100a16 16 0 0 0 22-22z" fill="#fff"/>
+    <path d="M64 90l8-10" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M78 74l18-20" stroke="${GOLD}" stroke-width="2.2" stroke-dasharray="2 5" stroke-linecap="round"/>
+    <g transform="translate(108 48) rotate(-24)">
+      <rect x="-6" y="-7" width="12" height="14" rx="1.5" fill="#fff"/>
+      <rect x="-18" y="-5" width="10" height="10" fill="${SKY}" stroke="#fff" stroke-width="1"/>
+      <rect x="8" y="-5" width="10" height="10" fill="${SKY}" stroke="#fff" stroke-width="1"/>
+    </g>`,
 };
 
 /** A game's mission patch as inline SVG. `game` is a key in ART. */
