@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "cubesat-class": { "httpUrl": "https://mcp.cubesatclass.org/mcp" }
+  }
+}
