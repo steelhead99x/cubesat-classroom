@@ -132,12 +132,13 @@ test('private gameplay waits for a fresh challenge response and skips pre-challe
   b.startProof('bob', bControl);
   await a.write(data, 'previous move', 'alice', 'events');
   let fromA, fromB;
+  let subscriptions = 0;
   try {
-    fromA = b.followProof('alice', aControl);
+    fromA = b.followProof('alice', () => { subscriptions++; return aControl; });
     const pending = b.read(data, 'alice', 'events', fromA);
     await a.write(data, 'another old move', 'alice', 'events');
-    fromB = a.followProof('bob', bControl);
-    for (let n = 0; n < 100 && (fromA.floor() === undefined || fromB.floor() === undefined); n++) {
+    fromB = a.followProof('bob', () => bControl);
+    for (let n = 0; n < 300 && (fromA.floor() === undefined || fromB.floor() === undefined); n++) {
       await new Promise(resolve => setTimeout(resolve, 5));
     }
     assert.ok(fromA.floor() >= 2);
@@ -157,6 +158,15 @@ test('private gameplay waits for a fresh challenge response and skips pre-challe
     assert.equal(await b.read(otherTrack, 'alice', 'station', fromA), 'station update');
     data.writeJson(replay);
     assert.equal(await b.read(data, 'alice', 'events', fromA), null);
+    aControl.close();
+    for (let n = 0; n < 350 && (subscriptions !== 2 || fromA.floor() === undefined); n++) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.equal(subscriptions, 2);
+    assert.ok(fromA.floor() >= replay.sequence);
+    await a.write(data, 'move after reopening', 'alice', 'events');
+    assert.equal(await b.read(data, 'alice', 'events', fromA), 'move after reopening');
+
   } finally {
     fromA?.close();
     fromB?.close();
@@ -165,7 +175,7 @@ test('private gameplay waits for a fresh challenge response and skips pre-challe
 });
 
 test('a gameplay frame above the authenticated floor survives an in-flight proof', async () => {
-  globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=ABCDE#key=' + inviteKey());
+  globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=FGHJK#key=' + inviteKey());
   try {
     const sender = roomCrypto(), receiver = roomCrypto();
     let frame;

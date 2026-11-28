@@ -70,8 +70,36 @@ export function roomCrypto() {
     checkpointTimer ??= setTimeout(flushCheckpoints, 1_000);
   };
   const context = (sender: string, track: string) => JSON.stringify([scope, sender, track]);
-  function sendControl(message: unknown) {
-    if (hex !== null && control) void writeRoomJson(control, message, hex, context(publisher, 'freshness'), now, ++sequence);
+  type Control = { kind: 'challenge' | 'proof'; to: string; nonce: string; floor?: number };
+  const controlQueue = new Map<string, Control>();
+  let sending = false;
+  let nextControl = 0;
+  async function drainControl() {
+    if (sending) return;
+    sending = true;
+    try {
+      while (hex !== null && control && controlQueue.size) {
+        const output = control;
+        const delay = nextControl - performance.now();
+        if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+        if (output !== control) continue;
+        const next = controlQueue.entries().next().value;
+        if (!next) break;
+        const [id, message] = next;
+        controlQueue.delete(id);
+        nextControl = performance.now() + 125;
+        await writeRoomJson(output, message, hex, context(publisher, 'freshness'), now, ++sequence);
+      }
+    } finally {
+      sending = false;
+    }
+  }
+  function sendControl(message: Control) {
+    if (hex === null || !control) return;
+    const id = `${message.kind}/${message.to}`;
+    if (!controlQueue.has(id) && controlQueue.size >= 128) return;
+    controlQueue.set(id, message);
+    void drainControl();
   }
   return {
     privateRoom: hex !== null,
@@ -79,50 +107,73 @@ export function roomCrypto() {
       publisher = sender;
       control = track;
     },
-    stopProof() { control = undefined; },
-    followProof(peer: string, track: { readJson(): Promise<unknown>; close(): void }) {
-      const nonce = crypto.randomUUID();
+    stopProof() { control = undefined; controlQueue.clear(); },
+    followProof(peer: string, subscribe: () => { readJson(): Promise<unknown>; close(): void }) {
       let floor: number | undefined;
       let closed = false;
+      let track: ReturnType<typeof subscribe> | undefined;
       let retry: ReturnType<typeof setTimeout> | undefined;
-      let retryDelay = 1_000;
+      let reopen: ReturnType<typeof setTimeout> | undefined;
+      let reopenDelay = 1_000;
       let settle = () => {};
-      const ready = new Promise<void>(resolve => { settle = resolve; });
+      let ready = new Promise<void>(resolve => { settle = resolve; });
       let lastRequest = -Infinity;
-      const challenge = () => {
-        if (closed || floor !== undefined) return;
-        sendControl({ kind: 'challenge', to: peer, nonce });
-        retry = setTimeout(challenge, retryDelay);
-        retryDelay = Math.min(8_000, retryDelay * 2);
-      };
-      challenge();
-      void (async () => {
-        while (!closed) {
-          const raw = await track.readJson().catch(() => undefined);
-          if (closed || raw === undefined) break;
-          const message = hex === null ? null : await decryptFrame(raw, hex, context(peer, 'freshness'));
-          if (closed || !message || typeof message !== 'object') continue;
-          const { kind, to, nonce: receivedNonce, floor: providedFloor } = message as Record<string, unknown>;
-          if (to !== publisher || typeof receivedNonce !== 'string' || !/^[a-f0-9-]{36}$/.test(receivedNonce)) continue;
-          if (kind === 'challenge' && performance.now() - lastRequest > 500) {
-            lastRequest = performance.now();
-            sendControl({ kind: 'proof', to: peer, nonce: receivedNonce, floor: sequence });
+
+      async function watch() {
+        const nonce = crypto.randomUUID();
+        let retryDelay = 1_000;
+        const challenge = () => {
+          if (closed || floor !== undefined) return;
+          sendControl({ kind: 'challenge', to: peer, nonce });
+          retry = setTimeout(challenge, retryDelay);
+          retryDelay = Math.min(8_000, retryDelay * 2);
+        };
+        try {
+          track = subscribe();
+          challenge();
+          while (!closed) {
+            const raw = await track.readJson();
+            if (closed || raw === undefined) break;
+            const message = hex === null ? null : await decryptFrame(raw, hex, context(peer, 'freshness'));
+            if (closed || !message || typeof message !== 'object') continue;
+            const { kind, to, nonce: receivedNonce, floor: providedFloor } = message as Record<string, unknown>;
+            if (to !== publisher || typeof receivedNonce !== 'string' || !/^[a-f0-9-]{36}$/.test(receivedNonce)) continue;
+            if (kind === 'challenge' && performance.now() - lastRequest > 500) {
+              lastRequest = performance.now();
+              sendControl({ kind: 'proof', to: peer, nonce: receivedNonce, floor: sequence });
+            }
+            if (kind === 'proof' && receivedNonce === nonce && floor === undefined &&
+                typeof providedFloor === 'number' && Number.isSafeInteger(providedFloor) && providedFloor >= 0) {
+              floor = providedFloor;
+              clearTimeout(retry);
+              settle();
+            }
           }
-          if (kind === 'proof' && receivedNonce === nonce && floor === undefined &&
-              typeof providedFloor === 'number' && Number.isSafeInteger(providedFloor) && providedFloor >= 0) {
-            floor = providedFloor;
-            clearTimeout(retry);
-            settle();
-          }
-        }
+        } catch { /* Retry while this peer's broadcast is still present. */ }
         clearTimeout(retry);
+        if (closed) return;
+        track?.close();
+        track = undefined;
+        if (floor !== undefined) ready = new Promise<void>(resolve => { settle = resolve; });
         floor = undefined;
-        settle();
-      })();
+        reopen = setTimeout(() => void watch(), reopenDelay);
+        reopenDelay = Math.min(8_000, reopenDelay * 2);
+      }
+
+      void watch();
       return {
-        ready,
+        get ready() { return ready; },
         floor: () => floor,
-        close() { closed = true; floor = undefined; clearTimeout(retry); settle(); track.close(); },
+        close() {
+          closed = true;
+          floor = undefined;
+          clearTimeout(retry);
+          clearTimeout(reopen);
+          controlQueue.delete(`challenge/${peer}`);
+          controlQueue.delete(`proof/${peer}`);
+          settle();
+          track?.close();
+        },
       };
     },
     setClock(serverNow: number | undefined, sentAt: number) {
