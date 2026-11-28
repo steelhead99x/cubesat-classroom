@@ -14,6 +14,7 @@ beginner:
     - Open the game and play level 1, **Overhead pass**. Start on **Slow** and **100 mW**. Watch the range and the SNR numbers as the CubeSat rises and sets.
     - Write down how many packets you caught and the lowest SNR you saw. Earning at least one star opens the next level.
     - Play level 2, **Low pass**. If the link opens when the CubeSat is low, try 1 W or stay on Slow. Which change helped more?
+    - Press **Play with others** to join the class room over MoQ. If the relay is offline, you can still play on this computer.
   check: You have a packet count for Overhead pass and a note on which change helped on Low pass.
   discuss: Why is the signal weaker when the CubeSat is low on the horizon, even if the transmitter has not changed?
 intermediate:

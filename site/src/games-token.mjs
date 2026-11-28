@@ -15,7 +15,7 @@
 // fetches are refused, and the GAME_TOKEN_LIMIT rate limiter caps requests per network address.
 
 export const TOKEN_TTL = 600;
-// Catch the Pass and keep-the-lights-on share one class room each. Rockoon Battle has rooms, joined by a five-letter code;
+// Catch the Pass and  share one class room each. Rockoon Battle has rooms, joined by a five-letter code;
 // Keep older namespaces for cached clients. Terrain rules replay in their own rooms; v3 added
 // the moving target, v4 rooms (room.mjs ROOM_PROTOCOL) let the next player take over when
 // the host leaves, which older clients can't follow, and v5 marks history copied on a stand-in's
