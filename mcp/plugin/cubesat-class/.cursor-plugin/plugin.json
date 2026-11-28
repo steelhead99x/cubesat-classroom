@@ -1,0 +1,11 @@
+{
+  "name": "cubesat-class",
+  "version": "0.1.0",
+  "description": "Learn with CubeSat Classroom: search and cite cubesatclass.org lessons, quests, glossary, games and parts lists. Read-only, no account, for learners 13 and up.",
+  "author": { "name": "hi-kd (CubeSat Classroom)", "email": "hello@cubesat.club" },
+  "homepage": "https://cubesatclass.org/",
+  "repository": "https://github.com/steelhead99x/cubesat-classroom",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["cubesat classroom", "cubesatclass", "cubesatclass.org", "cubesat class"],
+  "logo": "assets/logo-512.png"
+}
