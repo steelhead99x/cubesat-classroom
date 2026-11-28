@@ -1,7 +1,7 @@
 ---
 title: Pick the Orbit
 patch: Pick orbit
-order: 12
+order: 16
 summary: Choose a circular low-Earth altitude and inclination so the period, eclipse and ground coverage fit the mission.
 minutes: 15
 skill: Orbit design
