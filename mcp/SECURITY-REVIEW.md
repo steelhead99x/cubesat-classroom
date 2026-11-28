@@ -2,7 +2,7 @@
 
 Reviewed: Sat Nov 28, 2026 (PT), branch `feat/learning-mcp`, before any deploy.
 Scope: `mcp/` (Worker, stdio command, index builder), the plugin package, the skill, and the root marketplace files.
-Method: code read against the OWASP API Security Top 10 (2023) and the MCP security best practices; automated tests (`npm test`, 39 tests); a black-box probe against `wrangler dev` (`scripts/security-probe.mjs --rate`, 21 checks); MCP Inspector CLI over stdio and HTTP (50 calls); `npm audit` (0 vulnerabilities, production and dev); and the PrairieDog rules review.
+Method: code read against the OWASP API Security Top 10 (2023) and the MCP security best practices; automated tests (`npm test`, 43 tests, including credential-free checks of every shipped client config); a black-box probe against `wrangler dev` (`scripts/security-probe.mjs --rate`, 21 checks); MCP Inspector CLI over stdio and HTTP (50 calls); the Claude Code, Codex, Gemini and Grok Build CLIs connecting through the shipped configs (`scripts/client-smoke.sh`); `npm audit` (0 vulnerabilities, production and dev); and the PrairieDog rules review.
 
 **Score: 9.2 / 10.** No Critical, High or Medium findings. Four Low and four informational notes remain, listed below with the reason each is accepted or what would close it.
 
@@ -17,7 +17,7 @@ A public, read-only, stateless MCP server. It has no auth because every byte it 
 | API1 Broken object level authorization | Not applicable | No per-user objects; all content is public. |
 | API2 Broken authentication | Not applicable by design | No accounts or tokens. Manifests carry no credentials (test: `plugin manifests agree...` checks for none). |
 | API3 Broken object property level authorization | Pass | The index holds only published text and metadata. Test `no secrets, keys or private data in the index` scans for keys and finds only the published privacy contact email. |
-| API4 Unrestricted resource consumption | Pass, one Low note | Rate limit 120/min per address (probe: 79 of 130 burst requests got 429), 16 KiB body cap enforced while streaming (no Content-Length bypass), 5 messages per request, 200-character queries, 10 results, 12,000-character outputs, page parts. Per-request CPU measured at 2–6 ms in `wrangler dev`. |
+| API4 Unrestricted resource consumption | Pass, one Low note | Rate limit 300/min per address (probe with a 120/min setting: 79 of 130 burst requests got 429; rerun with 330 requests at 300/min), 16 KiB body cap enforced while streaming (no Content-Length bypass), 5 messages per request, 200-character queries, 10 results, 12,000-character outputs, page parts. Per-request CPU measured at 2–6 ms in `wrangler dev`. |
 | API5 Broken function level authorization | Pass | No admin or write functions exist. Test `no tool can write...` checks names and arguments. |
 | API6 Unrestricted access to sensitive business flows | Not applicable | None. |
 | API7 Server-side request forgery | Pass | No `fetch` in `src/` (static test). `get_page` and `fetch` accept only cubesatclass.org paths and look them up in the index; `file:`, other hosts, `http:`, look-alike hosts and `..` are refused (tests and probe). |
@@ -42,8 +42,8 @@ A public, read-only, stateless MCP server. It has no auth because every byte it 
 
 | # | Severity | Finding | Decision |
 | --- | --- | --- | --- |
-| 1 | Low | The Workers rate limit binding counts per Cloudflare location and is approximate, so a distributed client can exceed 120/min globally. | Accepted: data is public and requests are cheap. Cloudflare's own DDoS protection sits in front. A WAF rate rule can be added later if abuse appears. |
-| 2 | Low | A large classroom behind one NAT address could hit 120/min during a busy lesson. | Accepted for launch; raise `limit` in `wrangler.jsonc` if the 429 rate in Workers Logs shows it. |
+| 1 | Low | The Workers rate limit binding counts per Cloudflare location and is approximate, so a distributed client can exceed 300/min globally. | Accepted: data is public and requests are cheap. Cloudflare's own DDoS protection sits in front. A WAF rate rule can be added later if abuse appears. |
+| 2 | Low | Hosted clients (claude.ai connectors, ChatGPT, the xAI API) call from shared egress addresses, and a classroom shares one NAT address, so many people can share one 300/min budget. | Accepted for launch; the limit was raised from 120 to 300 for this reason. Watch the 429 count in Workers Logs and raise `limit` in `wrangler.jsonc`, or add a WAF rule keyed on more than the address, if real users hit it. |
 | 3 | Low | Personal-detail and unsafe-topic screening is pattern-based and will miss some phrasings. | Accepted: the server only returns curated site text, so a miss yields a normal site search, not unsafe content. The skill and server instructions repeat the rules for the client model. |
 | 4 | Low | Site content is trusted input: a malicious change to site content would flow into MCP output. | Mitigated by pull request review and CI on site content; output is fenced as data. |
 | 5 | Info | The Origin allowlist only constrains browsers; non-browser clients can send any Origin. | By design: no cookies or credentials exist, so there is nothing for a cross-site request to steal. |

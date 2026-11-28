@@ -113,7 +113,15 @@ test('unsafe or off-limits topics get a short redirect for ages 13 and up', asyn
 });
 
 test('ChatGPT-style search and fetch return the exact JSON shapes', async () => {
-  const s = JSON.parse(text(await call('search', { query: 'ground station' })));
+  const sr = /** @type {any} */ (await call('search', { query: 'ground station' }));
+  const s = JSON.parse(text(sr));
+  assert.deepEqual(sr.structuredContent, s, 'structuredContent matches the JSON text');
+  const fr = /** @type {any} */ (await call('fetch', { id: '/wiki/lora/' }));
+  assert.deepEqual(fr.structuredContent, JSON.parse(text(fr)));
+  const { tools } = await client.listTools();
+  for (const name of ['search', 'fetch']) assert.ok(tools.find(t => t.name === name)?.outputSchema, `${name} has an outputSchema`);
+  const blocked = /** @type {any} */ (await call('search', { query: 'email me at kid@example.com' }));
+  assert.deepEqual(blocked.structuredContent.results, []);
   assert.ok(Array.isArray(s.results) && s.results.length);
   for (const r of s.results) assert.deepEqual(Object.keys(r).sort(), ['id', 'title', 'url']);
   const f = JSON.parse(text(await call('fetch', { id: s.results[0].id })));

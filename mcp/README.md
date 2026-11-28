@@ -48,48 +48,38 @@ It is for learners 13 and up and the adults who guide them. There is no account,
 
 ## Install
 
-The remote URL works only after the deploy. Until then, swap in the local command (`npx -y @cubesatclass/mcp`, once published) or `http://127.0.0.1:8787/mcp` from `npm run dev`.
+Full guide and per-client support matrix: [clients/CLIENTS.md](clients/CLIENTS.md), with a ready
+config file for each client in [clients/](clients/). The URL works only after the deploy; until
+then use `http://127.0.0.1:8787/mcp` from `npm run dev`, or the stdio server.
 
-**Claude Code** (plugin with skill):
+| Client | Quickest way |
+| --- | --- |
+| Grok (grok.com) | grok.com/connectors → New Connector → Custom → `https://mcp.cubesatclass.org/mcp` |
+| Grok Build CLI | `grok mcp add --transport http cubesat-class https://mcp.cubesatclass.org/mcp` |
+| Claude Code | `/plugin marketplace add steelhead99x/cubesat-classroom` then `/plugin install cubesat-class@cubesat-classroom` |
+| claude.ai / Claude Desktop | Connectors → Add custom connector → the URL → No sign in |
+| ChatGPT | chatgpt.com/plugins → Add custom MCP server → the URL → No authentication |
+| Codex | `codex mcp add cubesat-class --url https://mcp.cubesatclass.org/mcp` |
+| Gemini CLI | `gemini mcp add --transport http cubesat-class https://mcp.cubesatclass.org/mcp` |
+| Cursor | install the plugin from this repo, or `clients/cursor-mcp.json` → `.cursor/mcp.json` |
+| VS Code + Copilot | `code --add-mcp '{"name":"cubesat-class","type":"http","url":"https://mcp.cubesatclass.org/mcp"}'` |
+| Others (Windsurf/Devin, Zed, Continue, Cline, goose, LM Studio, Open WebUI) | see [clients/CLIENTS.md](clients/CLIENTS.md) |
+| Any stdio client | `npx -y @cubesatclass/mcp` (after the npm publish), or `node mcp/src/stdio.mjs` after `npm run index` |
 
-```
-/plugin marketplace add steelhead99x/cubesat-classroom
-/plugin install cubesat-class@cubesat-classroom
-```
+**The skill alone:** copy `plugin/cubesat-class/skills/cubesat-class/` into `.agents/skills/`, `.claude/skills/`, `.cursor/skills/` or `.grok/skills/`.
 
-Or the server only: `claude mcp add --transport http cubesat-class https://mcp.cubesatclass.org/mcp`
-
-**Cursor:** add the plugin from this repository (it has `.cursor-plugin/marketplace.json`), or add to `.cursor/mcp.json`:
-
-```json
-{ "mcpServers": { "cubesat-class": { "url": "https://mcp.cubesatclass.org/mcp" } } }
-```
-
-**OpenAI Codex CLI:** `codex mcp add cubesat-class --url https://mcp.cubesatclass.org/mcp`, or in `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.cubesat-class]
-url = "https://mcp.cubesatclass.org/mcp"
-```
-
-**Grok (xAI API):** add a remote MCP tool to a Responses request:
-
-```json
-{ "type": "mcp", "server_url": "https://mcp.cubesatclass.org/mcp", "server_label": "cubesat_class",
-  "server_description": "Read-only CubeSat Classroom lessons, glossary and games from cubesatclass.org" }
-```
-
-**Gemini CLI:** `gemini mcp add --scope user --transport http cubesat-class https://mcp.cubesatclass.org/mcp`
-
-**Any stdio client:** command `npx`, args `["-y", "@cubesatclass/mcp"]` (after publishing), or from a checkout `node mcp/src/stdio.mjs` after `npm run index`.
-
-**The skill alone:** copy `plugin/cubesat-class/skills/cubesat-class/` into `.claude/skills/`, `.agents/skills/` or `.cursor/skills/`.
+**The plugin as its own repo:** the plugin folder is self-contained (manifests at its root,
+relative paths only, licence copies). `bash scripts/export-plugin.sh <empty dir>` copies it out
+for a standalone repo; Cursor and the Agent Plugins standard then find `plugin.json` at the
+repo root. In this repo, Cursor finds it through the root `.cursor-plugin/marketplace.json`
+(multi-plugin layout), Claude Code and Grok through `.claude-plugin/marketplace.json`, and
+Codex through `.agents/plugins/marketplace.json`.
 
 ## Safety and security
 
 - **Read-only and closed:** no write tools, no hardware or MoQ code, no accounts, no secrets, no KV or databases. The only binding is the rate limit.
 - **Content from the published site only:** `scripts/build-index.mjs` indexes `site/dist` (the pages in the sitemap) and the Astro content behind them. `get_page` accepts only cubesatclass.org paths and never fetches anything.
-- **Limits:** 120 requests a minute per network address (Workers rate limit binding `MCP_LIMIT`), 16 KiB request bodies (checked while streaming), at most 5 JSON-RPC messages per request, queries up to 200 characters counted as Unicode code points, ids up to 80 characters, invalid UTF-8 refused, and tool output capped at 12,000 characters.
+- **Limits:** 300 requests a minute per network address (Workers rate limit binding `MCP_LIMIT`), 16 KiB request bodies (checked while streaming), at most 5 JSON-RPC messages per request, queries up to 200 characters counted as Unicode code points, ids up to 80 characters, invalid UTF-8 refused, and tool output capped at 12,000 characters.
 - **Origin policy:** requests without an `Origin` header (desktop, CLI and server-side clients) are allowed. Browser requests are allowed only from cubesatclass.org, claude.ai, chatgpt.com, grok.com, cursor.com and the local MCP Inspector, with no credentials. Override with the `ALLOWED_ORIGINS` variable if needed.
 - **Prompt-injection safe output:** site text is returned inside `<cubesat_content source="..." trust="published-site-data">` markers that the text cannot close, with a note that it is data. Control, zero-width and bidi-override characters are removed. User text in prompts is quoted as a topic name.
 - **Ages 13 and up:** personal details (email, phone, address, "my name is", age, school) are never used or echoed, and requests about self-harm, sexual content, drugs, weapons, or radio jamming get a short redirect to a trusted adult or the licensing rules.
@@ -104,7 +94,7 @@ There are no secrets. Three optional names, all documented here:
 
 | Name | Where | What it does |
 | --- | --- | --- |
-| `MCP_LIMIT` | Rate limit binding in `wrangler.jsonc` (`ratelimits`) | 120 requests a minute per network address. Without it (tests, stdio) there is no limit. |
+| `MCP_LIMIT` | Rate limit binding in `wrangler.jsonc` (`ratelimits`) | 300 requests a minute per network address. Without it (tests, stdio) there is no limit. |
 | `ALLOWED_ORIGINS` | Optional Worker variable, comma-separated | Replaces the default browser Origin allowlist. Not set by default; set it with `npx wrangler deploy --var ALLOWED_ORIGINS:...` only if a new browser client needs it. |
 | `SITE_DIST` | Environment variable for `npm run index` | Index a site build other than `../site/dist`. |
 
@@ -124,7 +114,7 @@ npm run smoke -- http://127.0.0.1:8787/mcp   # or: npm run smoke -- stdio
 npx @modelcontextprotocol/inspector --cli http://127.0.0.1:8787/mcp --transport http --method tools/list
 ```
 
-`bash scripts/inspector-smoke.sh` runs MCP Inspector's CLI against every tool, resource and prompt over both stdio and HTTP.
+`bash scripts/inspector-smoke.sh` runs MCP Inspector's CLI against every tool, resource and prompt over both stdio and HTTP. `MCP_URL=http://127.0.0.1:8787/mcp bash scripts/client-smoke.sh` installs the shipped client configs into throwaway HOME folders and checks that the Claude Code, Codex, Gemini and Grok Build CLIs connect (it skips any CLI that is not installed). `node scripts/security-probe.mjs http://127.0.0.1:8787/mcp --rate` runs the black-box security probe.
 
 ## Deploy (needs Kyle's OK)
 

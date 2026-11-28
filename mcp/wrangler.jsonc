@@ -12,11 +12,12 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "mcp.cubesatclass.org", "custom_domain": true }],
-  // 120 MCP requests a minute per network address. A classroom shares one address, and one
-  // learner's question is usually 2 to 5 requests. namespace_id is account-wide: the site
-  // uses 4410 and 4411, cubesat.app uses 4401.
+  // 300 MCP requests a minute per network address. A classroom shares one address, and
+  // hosted clients (claude.ai, ChatGPT, Grok) call from their own shared egress addresses, so
+  // the limit is set for many users per address. One learner's question is usually 2 to 5
+  // requests. namespace_id is account-wide: the site uses 4410 and 4411, cubesat.app uses 4401.
   "ratelimits": [
-    { "name": "MCP_LIMIT", "namespace_id": "4412", "simple": { "limit": 120, "period": 60 } }
+    { "name": "MCP_LIMIT", "namespace_id": "4412", "simple": { "limit": 300, "period": 60 } }
   ],
   // Workers Logs keeps the one-line request logs (no IPs, no query text) for the account's
   // retention period. Traces stay off.
