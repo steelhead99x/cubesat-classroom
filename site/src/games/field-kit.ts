@@ -334,6 +334,9 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   const measure = $('[data-measure]');
   const clock = $<HTMLButtonElement>('[data-clock]');
   let round = '', observer = '', estimate: number | null = null, completed = false, timerStart: number | null = null;
+  let observerAway = false;
+  let lastReading: number | null = null;
+  const finished = new Set<string>();
   if (clock) clock.onclick = () => {
     if (!observed) return;
     if (timerStart === null) { timerStart = performance.now(); clock.textContent = 'Stop at touchdown'; }
@@ -342,7 +345,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   $('[data-count]')?.addEventListener('click', () => { if (observed) observed.value = String(Math.min(fr.max, (Number(observed.value) || 0) + 1)); });
   const predictBtn = () => prediction?.querySelector('button') ?? null;
   function begin(id: string, owner: string) {
-    round = id; observer = owner; completed = false; estimate = null;
+    round = id; observer = owner; completed = false; estimate = null; observerAway = false; lastReading = null;
     prediction?.reset(); report?.reset();
     if (measure) measure.textContent = '';
     timerStart = null; if (clock) clock.textContent = 'Start timer';
@@ -353,6 +356,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   }
   function close(value: number) {
     completed = true;
+    finished.add(round);
     if (report) report.hidden = true;
     if (openBtn) openBtn.disabled = false;
     const pb = predictBtn(); if (pb) pb.disabled = true;
@@ -361,7 +365,13 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     if (hit) feel.good();
   }
   if (openBtn) openBtn.onclick = () => { begin(crypto.randomUUID(), 'local'); room?.sendEvent({ kind: 'round', text: round }); };
-  const heartbeat = window.setInterval(() => { if (observer === 'local' && !completed && round) room?.sendEvent({ kind: 'round', text: round }); }, 1500);
+  function sendHeartbeat() {
+    if (observer !== 'local' || !round) return;
+    if (completed && lastReading !== null) room?.sendEvent({ kind: 'reading', text: round + '/' + lastReading });
+    else if (!completed) room?.sendEvent({ kind: 'round', text: round });
+  }
+  let heartbeat = window.setInterval(sendHeartbeat, 1500);
+  let pageParked = false;
   if (prediction) prediction.onsubmit = ev => {
     ev.preventDefault();
     if (!round || completed || estimate !== null) return;
@@ -373,6 +383,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     ev.preventDefault();
     if (completed || observer !== 'local' || !observed) return;
     const value = observed.valueAsNumber;
+    lastReading = value;
     room?.sendEvent({ kind: 'reading', text: round + '/' + value });
     close(value);
   };
@@ -381,7 +392,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     feed.length = 0; peers.clear(); paintFeed();
     if (classStatus) classStatus.textContent = 'Connecting to the MoQ relay…';
     const mod = await import('./hold-the-point/net').catch(() => null);
-    if (mode !== 'live') return;
+    if (mode !== 'live' || pageParked) return;
     if (!mod) { if (classStatus) classStatus.textContent = 'The class room could not load. You can still play on this computer.'; return; }
     room ??= new mod.ClassRoom({
       status: (s: ClassStatus, detail?: string) => {
@@ -401,12 +412,24 @@ export function mountKit<L extends { id: string; name: string; summary: string }
         if (note.kind === 'score') { hear(note.text); return; }
         const [key, reading] = note.text.split('/');
         if (!/^[a-f0-9-]{36}$/.test(key)) return;
-        if (note.kind === 'round' && key !== round && (!round || completed || (observer === 'local' && id < (room?.player ?? '')))) { begin(key, id); hear('A field round is open.'); }
+        if (note.kind === 'round' && key === round && id === observer && observerAway) {
+          observerAway = false;
+          if (openBtn) openBtn.disabled = true;
+          if (result) result.textContent = estimate === null ? 'Round open. Lock in your prediction.' : `Locked at ${estimate} ${fr.unit}. Waiting for the observer.`;
+        }
+        if (note.kind === 'round' && key !== round && !finished.has(key) && (!round || completed || (observer === 'local' && id < (room?.player ?? '')))) {
+          begin(key, id);
+          hear('A field round is open.');
+        }
         if (note.kind === 'reading' && observer === id && round === key && !completed && /^\d+$/.test(reading) && Number(reading) <= fr.max) close(Number(reading));
       },
       leave: (id: string) => {
         peers.delete(id); paintFeed();
-        if (observer === id && !completed) { completed = true; if (openBtn) openBtn.disabled = false; const pb = predictBtn(); if (pb) pb.disabled = true; if (result) result.textContent = 'The observer left. Open another round.'; }
+        if (observer === id && !completed) {
+          observerAway = true;
+          if (openBtn) openBtn.disabled = false;
+          if (result) result.textContent = 'Observer disconnected. Your guess is saved. Keep waiting or open a new round.';
+        }
       },
     }, '/api/games/moq-token', cfg.id) as unknown as Room;
     if (room.status === 'off' || room.status === 'offline') void room.start();
@@ -425,7 +448,17 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     const panel = root.parentElement?.querySelector<HTMLElement>('[data-class-panel]'); if (panel) panel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
-  window.addEventListener('pagehide', () => { window.clearInterval(heartbeat); room?.stop(); });
+  window.addEventListener('pagehide', () => {
+    pageParked = true;
+    window.clearInterval(heartbeat);
+    room?.stop();
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    pageParked = false;
+    heartbeat = window.setInterval(sendHeartbeat, 1500);
+    if (mode === 'live') void joinClass();
+  });
 
   paintMute(); paintLevels(); showIdle(); resize();
   requestAnimationFrame(tick);

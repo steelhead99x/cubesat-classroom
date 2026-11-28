@@ -90,6 +90,12 @@ function waitForPeers(rechecking = false) {
       : 'No crew member has joined yet. Share the game page to invite someone.';
   }, 10_000);
 }
+function markObserverAway(id: string) {
+  if (observer !== id || completed || observerAway) return;
+  observerAway = true;
+  open.disabled = false;
+  result.textContent = 'Observer updates stopped. Your guess is saved. Keep waiting or open a new round.';
+}
 const room = new ClassRoom({
   status(status, detail) {
     window.clearTimeout(peerNotice);
@@ -123,7 +129,7 @@ const room = new ClassRoom({
   },
   leave(id) {
     if (verifiedPeers.delete(id) && !verifiedPeers.size && room.status === 'live') waitForPeers();
-    if (observer === id && !completed) { observerAway = true; open.disabled = false; result.textContent = 'Observer disconnected. Your prediction is saved for this round. Open a new round to start over.'; }
+    markObserverAway(id);
   },
 }, '/api/games/moq-token', game.id);
 join.onclick = () => { void room.start(); };
@@ -133,7 +139,9 @@ function sendHeartbeat() {
   const hadPeers = verifiedPeers.size > 0;
   const cutoff = performance.now() - peerTimeout;
   for (const [id, heardAt] of verifiedPeers) {
-    if (heardAt < cutoff) verifiedPeers.delete(id);
+    if (heardAt >= cutoff) continue;
+    verifiedPeers.delete(id);
+    markObserverAway(id);
   }
   if (hadPeers && !verifiedPeers.size) waitForPeers(true);
   room.sendEvent({ kind: 'presence', text: 'ready' });
