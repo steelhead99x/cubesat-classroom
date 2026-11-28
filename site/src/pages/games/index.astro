@@ -81,9 +81,9 @@ const games = [
     <header class="games-intro">
       <div>
         <h1>Classroom games</h1>
-        <p class="lede mt-3">Track a satellite on your own, or get friends together for a turn-based match.</p>
+        <p class="lede mt-3">Track satellites, practice radio skills, or play with friends.</p>
       </div>
-      <p>Play in your browser with a keyboard, mouse or touch. No account required.</p>
+      <p>Play in your browser. No account needed.</p>
     </header>
     <ul class="games-list">
       {games.map(game => (
@@ -102,7 +102,7 @@ const games = [
       ))}
     </ul>
     <section class="lesson-link" aria-labelledby="lessons-heading">
-      <div><h2 id="lessons-heading">Practice with the ground station</h2><p>Try the five guided lessons on sensors, camera frames and signal loss.</p></div>
+      <div><h2 id="lessons-heading">Try the ground station</h2><p>Read sensors, receive a picture, and see what happens when a signal drops.</p></div>
       <a class="button" href={base + '/quests/'}>Open the lessons <span class="arrow" aria-hidden="true">→</span></a>
     </section>
   </div>

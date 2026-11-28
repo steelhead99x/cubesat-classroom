@@ -20,7 +20,7 @@ const total = quests.reduce((sum, quest) => sum + quest.data.minutes, 0);
     <header class="grid items-end gap-5 lg:grid-cols-[1fr_auto]">
       <div>
         <h1>Classroom lessons</h1>
-        <p class="lede mt-3">{quests.length} lessons, about {Math.round(total / 5) * 5} minutes in all. Lessons 1 to 5 use the practice ground station on each lesson page. The others open a game, the receiver pedal, the rocket workbook or cubesat.app in a new tab.</p>
+        <p class="lede mt-3">{quests.length} lessons, about {Math.round(total / 5) * 5} minutes in all. Start with the practice ground station. Later lessons use games and other tools in a new tab.</p>
       </div>
       <LevelPicker describe />
     </header>

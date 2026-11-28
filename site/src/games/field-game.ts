@@ -78,10 +78,11 @@ function finish(value: number) {
 }
 const network = get('[data-network]');
 const privateCrew = new URL(location.href).searchParams.has('crew');
-const verifiedPeers = new Set<string>();
+const verifiedPeers = new Map<string, number>();
+const peerTimeout = 10_000;
 let peerNotice = 0;
-function waitForPeers() {
-  network.textContent = 'Relay connected. Waiting for a crew member.';
+function waitForPeers(rechecking = false) {
+  network.textContent = rechecking ? 'Crew updates paused. Rechecking the connection…' : 'Relay connected. Waiting for a crew member.';
   window.clearTimeout(peerNotice);
   peerNotice = window.setTimeout(() => {
     network.textContent = privateCrew
@@ -100,8 +101,9 @@ const room = new ClassRoom({
   station() {},
   event(id, note) {
     if (note.kind === 'presence') {
-      if (!verifiedPeers.has(id)) {
-        verifiedPeers.add(id);
+      const first = !verifiedPeers.size;
+      verifiedPeers.set(id, performance.now());
+      if (first) {
         window.clearTimeout(peerNotice);
         network.textContent = privateCrew ? 'Private crew member verified.' : 'Live crew member connected.';
       }
@@ -126,12 +128,21 @@ const room = new ClassRoom({
 }, '/api/games/moq-token', game.id);
 join.onclick = () => { void room.start(); };
 open.onclick = () => { begin(crypto.randomUUID(), 'local'); room.sendEvent({ kind: 'round', text: round }); };
-const heartbeat = window.setInterval(() => {
+function sendHeartbeat() {
+  if (room.status !== 'live') return;
+  const hadPeers = verifiedPeers.size > 0;
+  const cutoff = performance.now() - peerTimeout;
+  for (const [id, heardAt] of verifiedPeers) {
+    if (heardAt < cutoff) verifiedPeers.delete(id);
+  }
+  if (hadPeers && !verifiedPeers.size) waitForPeers(true);
   room.sendEvent({ kind: 'presence', text: 'ready' });
   if (observer !== 'local') return;
   if (completed && lastReading !== null) room.sendEvent({ kind: 'reading', text: round + '/' + lastReading });
   else room.sendEvent({ kind: 'round', text: round });
-}, 1500);
+}
+let heartbeat = window.setInterval(sendHeartbeat, 1500);
+let restoreLive = false;
 prediction.onsubmit = event => {
   event.preventDefault();
   if (!round || completed || estimate !== null) return;
@@ -147,4 +158,14 @@ report.onsubmit = event => {
   room.sendEvent({ kind: 'reading', text: round + '/' + value });
   finish(value);
 };
-window.addEventListener('pagehide', () => { window.clearInterval(heartbeat); room.stop(); window.clearTimeout(peerNotice); });
+window.addEventListener('pagehide', () => {
+  restoreLive = room.status === 'live' || room.status === 'connecting';
+  window.clearInterval(heartbeat);
+  room.stop();
+  window.clearTimeout(peerNotice);
+});
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  heartbeat = window.setInterval(sendHeartbeat, 1500);
+  if (restoreLive) void room.start();
+});

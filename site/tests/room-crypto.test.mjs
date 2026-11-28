@@ -4,6 +4,8 @@ import { inviteKey, roomCrypto } from '../src/games/room-crypto.ts';
 
 test('private room frames are encrypted, ordered, and rejected by a different key', async () => {
   const secret = inviteKey();
+  const before = Date.now;
+  Date.now = () => 1_000_000;
   globalThis.location = { hash: '#key=' + secret };
   try {
     const room = roomCrypto();
@@ -31,6 +33,7 @@ test('private room frames are encrypted, ordered, and rejected by a different ke
     assert.deepEqual(await room.read(reader, 'alice/session', 'events'), { order: 3 });
     assert.equal(await room.read({ readJson: async () => ({ order: 3 }) }, 'alice/session', 'events'), null);
   } finally {
+    Date.now = before;
     delete globalThis.location;
   }
 });
@@ -95,6 +98,9 @@ test('private frames expire and seen sequences survive a reload', async () => {
     const frames = [];
     await roomCrypto().write({ writeJson: frame => frames.push(frame) }, 'reading', 'alice', 'events');
     const reader = { readJson: async () => frames[0] };
+    Date.now = () => 1_001_000;
+    assert.equal(await roomCrypto().read(reader, 'alice', 'events'), null);
+    Date.now = () => 1_000_000;
     assert.equal(await roomCrypto().read(reader, 'alice', 'events'), 'reading');
     assert.equal(await roomCrypto().read(reader, 'alice', 'events'), null);
     records.clear();

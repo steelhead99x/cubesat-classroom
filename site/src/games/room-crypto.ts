@@ -4,6 +4,19 @@ const queues = new WeakMap<object, { pending: Promise<unknown>; sequence: number
 const encoder = new TextEncoder();
 const FRESHNESS_MS = 45_000;
 const STORAGE_PREFIX = 'csc-encrypted-sequences:';
+const pendingCheckpoints = new Map<string, () => string>();
+let checkpointTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flushCheckpoints() {
+  clearTimeout(checkpointTimer);
+  checkpointTimer = undefined;
+  for (const [name, serialize] of pendingCheckpoints) {
+    try { sessionStorage.setItem(name, serialize()); } catch { /* Storage may be unavailable. */ }
+  }
+  pendingCheckpoints.clear();
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushCheckpoints);
 
 const crewInvite = typeof location === 'undefined' ? null : new URL(location.href);
 const crewCode = crewInvite?.searchParams.get('crew');
@@ -43,14 +56,15 @@ export function roomCrypto() {
   const received = new Map<string, [number, number]>();
   if (hex !== null) {
     try {
-      const records = JSON.parse(sessionStorage.getItem(storageKey) ?? '[]');
+      const records = JSON.parse(pendingCheckpoints.get(storageKey)?.() ?? sessionStorage.getItem(storageKey) ?? '[]');
       for (const [context, sequence, sentAt] of records) received.set(context, [sequence, sentAt]);
     } catch { /* Storage may be disabled. This connection still tracks sequences. */ }
   }
+  const subscriptions = new WeakMap<object, number>();
+  const serialize = () => JSON.stringify([...received].map(([context, state]) => [context, ...state]));
   const save = () => {
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify([...received].map(([context, state]) => [context, ...state])));
-    } catch { /* Storage may be disabled or full. */ }
+    pendingCheckpoints.set(storageKey, serialize);
+    checkpointTimer ??= setTimeout(flushCheckpoints, 1_000);
   };
   const context = (sender: string, track: string) => JSON.stringify([scope, sender, track]);
   return {
@@ -60,13 +74,19 @@ export function roomCrypto() {
       now = () => performance.now() + offset;
     },
     invalidInvite: hex !== null && !validInviteKey(hex),
-    read: (track: { readJson(): Promise<unknown> }, sender: string, name: string) =>
-      readRoomJson(track, hex, context(sender, name), received, now, save),
+    read: (track: { readJson(): Promise<unknown> }, sender: string, name: string) => {
+      let subscribedAt = subscriptions.get(track);
+      if (subscribedAt === undefined) {
+        subscribedAt = Math.floor(now());
+        subscriptions.set(track, subscribedAt);
+      }
+      return readRoomJson(track, hex, context(sender, name), received, now, save, subscribedAt);
+    },
     write: (track: { writeJson(data: unknown): unknown }, data: unknown, sender: string, name: string) =>
       writeRoomJson(track, data, hex, context(sender, name), now),
   };
 }
-async function readRoomJson(track: { readJson(): Promise<unknown> }, hex: string | null, context: string, received: Map<string, [number, number]>, now: () => number, save: () => void) {
+async function readRoomJson(track: { readJson(): Promise<unknown> }, hex: string | null, context: string, received: Map<string, [number, number]>, now: () => number, save: () => void, subscribedAt: number) {
   const msg = await track.readJson();
   if (hex === null || msg === undefined) return msg;
   try {
@@ -74,7 +94,7 @@ async function readRoomJson(track: { readJson(): Promise<unknown> }, hex: string
     const bytes = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
     if (iv.length !== 16 || payload.length > 2_000_000) return null;
     const time = now();
-    if (!Number.isSafeInteger(sentAt) || Math.abs(time - sentAt) > FRESHNESS_MS) return null;
+    if (!Number.isSafeInteger(sentAt) || sentAt < subscribedAt || Math.abs(time - sentAt) > FRESHNESS_MS) return null;
     const last = () => received.get(context)?.[0] ?? 0;
     if (!Number.isSafeInteger(sequence) || sequence <= last()) return null;
     const additionalData = encoder.encode(JSON.stringify([context, sequence, sentAt]));
