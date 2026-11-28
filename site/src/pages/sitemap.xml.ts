@@ -21,6 +21,7 @@ export async function GET() {
     '/games/hold-the-point/',
     '/games/read-the-beacon/',
     '/games/pick-the-orbit/',
+    '/games/recovery-clock/',
     '/rockoon/workbook/',
     '/hardware/',
     '/wiki/',

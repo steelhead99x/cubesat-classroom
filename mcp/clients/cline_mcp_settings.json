@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "cubesat-class": { "type": "streamableHttp", "url": "https://mcp.cubesatclass.org/mcp" }
+  }
+}
