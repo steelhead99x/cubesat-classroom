@@ -27,7 +27,7 @@ professional:
   steps:
     - Note the age of the orbit data (the TLE) the app shows. Refresh it and see whether the times move.
     - On a computer with the ground station, run `cargo run --locked -- passes --tle amateur.tle --satellite ISS --lat <lat> --lon <lon> --hours 48` with the same coordinates. The repository quest `quest/m0/predict-a-pass.md` shows how to get the orbit file.
-    - Compare the two lists pass by pass, in seconds. The station's tool counts passes above 10° by default (`--min-elevation`), so match the app's setting.
+    - Compare the two lists pass by pass, in seconds. The station's tool skips passes whose highest point is below 10° (`--min-elevation`), so leave those low passes out of the app's list too, or add `--min-elevation 0`.
   check: You have a side-by-side table with the difference for each pass, and a reason for any difference over a minute.
   discuss: Both tools use the SGP4 orbit model. List what could still make them disagree, and what could make both of them wrong, such as an old TLE or a reboost burn.
 ---
