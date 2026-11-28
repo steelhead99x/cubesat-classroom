@@ -17,6 +17,7 @@ Every feature below runs in a web browser with nothing to install and no account
 | [Rockoon Battle](https://cubesatclass.org/quests/rockoon-battle/) | The [Rockoon Battle](https://cubesatclass.org/games/rockoon-wars/) game: read the wind, adjust your aim, 2 to 4 crews |
 | [Keep the Lights On](https://cubesatclass.org/quests/keep-the-lights-on/) | The [Keep the Lights On](https://cubesatclass.org/games/keep-the-lights-on/) game: a 1U power budget through sunlight and eclipse |
 | [Make the Link](https://cubesatclass.org/quests/make-the-link/) | The [Make the Link](https://cubesatclass.org/games/make-the-link/) game: a UHF link budget during a pass |
+| [Hold the Point](https://cubesatclass.org/quests/hold-the-point/) | The [Hold the Point](https://cubesatclass.org/games/hold-the-point/) game: point with a reaction wheel and avoid saturation |
 | [Follow the Doppler shift](https://cubesatclass.org/quests/follow-the-doppler/) | The [pedal trainer](https://cubesatclass.org/#pedal-lab) for the CSC-R1P receiver, including its pass mode |
 | [Predict a space station pass](https://cubesatclass.org/quests/predict-a-pass/) | [Passes](https://cubesat.app/learn/passes) on cubesat.app |
 | [Who may transmit?](https://cubesatclass.org/quests/who-may-transmit/) | [Bands](https://cubesat.app/learn/spectrum) on cubesat.app, then its [seven radio lessons](https://cubesat.app/learn/lessons) |
@@ -172,3 +173,4 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Turn every site feature into a lesson](/quest/m0/explore-every-feature.md)
 - [Add the Keep the Lights On power-budget game](/quest/m0/keep-the-lights-on.md)
 - [Add the Make the Link radio link-budget game](/quest/m0/make-the-link.md)
+- [Add the Hold the Point attitude-control game](/quest/m0/hold-the-point.md)
