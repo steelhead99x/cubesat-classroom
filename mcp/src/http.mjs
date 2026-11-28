@@ -3,7 +3,7 @@
 // request. Logs carry no IP address, user agent, query text or request body.
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { MAX_BODY_BYTES } from './safety.mjs';
-import { SERVER_NAME, SERVER_TITLE, SERVER_VERSION, createServer } from './server.mjs';
+import { SERVER_NAME, SERVER_TITLE, SERVER_VERSION, TOOL_NAMES, createServer } from './server.mjs';
 
 export const MCP_PATH = '/mcp';
 /** Browser origins allowed to call the endpoint. Requests with no Origin (desktop, CLI and
@@ -34,6 +34,21 @@ const SECURITY_HEADERS = {
  * @typedef {{ log?: (line: Record<string, unknown>) => void }} Options
  */
 
+// Request logs hold only fixed labels from these allowlists, never caller-supplied text.
+// Fields: evt, path, method, rpc, tool, status, ms, and reason or err. No IP address, user agent,
+// origin, headers, query text, arguments or ids.
+const LOG_PATHS = ['/', '/healthz', MCP_PATH];
+const LOG_METHODS = ['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'];
+const LOG_RPC = ['initialize', 'ping', 'tools/list', 'tools/call', 'resources/list', 'resources/read',
+  'resources/templates/list', 'prompts/list', 'prompts/get', 'completion/complete', 'logging/setLevel',
+  'notifications/initialized', 'notifications/cancelled', 'notifications/progress', 'notifications/roots/list_changed'];
+const LOG_ERRORS = ['Error', 'TypeError', 'RangeError', 'SyntaxError', 'InputError', 'ZodError', 'McpError'];
+/** @param {readonly string[]} list @param {unknown} value @param {string} fallback */
+export const logLabel = (list, value, fallback) => (typeof value === 'string' && list.includes(value) ? value : fallback);
+export const LOG_FIELDS = Object.freeze(['evt', 'path', 'method', 'rpc', 'tool', 'status', 'ms', 'reason', 'err']);
+/** @param {unknown} e */
+const errLabel = e => logLabel(LOG_ERRORS, e instanceof Error ? e.name : undefined, 'error');
+
 /**
  * @param {any} index
  * @param {Options} [opts]
@@ -48,7 +63,7 @@ export function createHandler(index, opts = {}) {
     const allowed = allowedOrigins(env);
     const originOk = !origin || allowed.includes(origin);
     /** @type {Record<string, unknown>} */
-    const entry = { evt: 'mcp', path: url.pathname.slice(0, 40), method: request.method };
+    const entry = { evt: 'mcp', path: logLabel(LOG_PATHS, url.pathname, 'unknown_path'), method: logLabel(LOG_METHODS, request.method, 'unknown_method') };
     const done = (/** @type {Response} */ res, /** @type {Record<string, unknown>} */ extra = {}) => {
       log({ ...entry, ...extra, status: res.status, ms: Date.now() - started });
       return withHeaders(res, originOk ? origin : null);
@@ -100,14 +115,14 @@ export function createHandler(index, opts = {}) {
     try { message = JSON.parse(body); } catch { return done(rpcError(400, -32700, 'Request body is not valid JSON.'), { reason: 'json' }); }
     const messages = Array.isArray(message) ? message : [message];
     if (!messages.length || messages.length > MAX_BATCH) return done(rpcError(400, -32600, `Send 1 to ${MAX_BATCH} messages per request.`), { reason: 'batch' });
-    // Only the JSON-RPC method and tool name are logged, never arguments.
+    // Only allowlisted labels for the JSON-RPC method and tool name are logged, never arguments.
     const first = messages[0] ?? {};
-    entry.rpc = typeof first.method === 'string' ? first.method.slice(0, 40) : 'response';
-    if (first.method === 'tools/call' && typeof first.params?.name === 'string') entry.tool = first.params.name.slice(0, 40);
+    entry.rpc = first.method === undefined ? 'response' : logLabel(LOG_RPC, first.method, 'unknown_rpc');
+    if (entry.rpc === 'tools/call') entry.tool = logLabel(TOOL_NAMES, first.params?.name, 'unknown_tool');
 
     /** @type {Record<string, unknown>} */
     const fail = {};
-    const server = createServer(index, { onToolError: e => { fail.err = e instanceof Error ? e.name : 'error'; } });
+    const server = createServer(index, { onToolError: e => { fail.err = errLabel(e); } });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     try {
       await server.connect(transport);
@@ -117,7 +132,7 @@ export function createHandler(index, opts = {}) {
       const res = await transport.handleRequest(new Request(request.url, { method: 'POST', headers, body }), { parsedBody: message });
       return done(res, fail);
     } catch (e) {
-      return done(rpcError(500, -32603, 'Internal error.'), { err: e instanceof Error ? e.name : 'error' });
+      return done(rpcError(500, -32603, 'Internal error.'), { err: errLabel(e) });
     } finally {
       transport.close().catch(() => {});
       server.close().catch(() => {});

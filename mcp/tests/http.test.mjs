@@ -1,7 +1,8 @@
 // The Worker's HTTP policy: methods, Origin/CORS, size, UTF-8, rate limit, headers and logs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHandler, DEFAULT_ORIGINS } from '../src/http.mjs';
+import { createHandler, DEFAULT_ORIGINS, LOG_FIELDS } from '../src/http.mjs';
+import { TOOL_NAMES } from '../src/server.mjs';
 import { index } from './helpers.mjs';
 
 /** @type {Record<string, unknown>[]} */
@@ -100,6 +101,40 @@ test('logs hold no IP address, user agent, query text or arguments', async () =>
   assert.equal(logs.length, 1);
   assert.equal(logs[0].tool, 'search_docs');
   for (const leak of ['198.51.100.23', 'UniqueAgent', 'secret-query-text', 'kid@example.com', 'claude.ai']) assert.ok(!all.includes(leak), leak);
+});
+
+test('logs map caller-supplied path, method, rpc and tool text to fixed labels', async () => {
+  logs.length = 0;
+  const canary = 'CANARY-kid@example.com-555-123-4567';
+  const hostile = (/** @type {string} */ path, /** @type {string} */ method, /** @type {any} */ body) => handle(new Request(`https://mcp.cubesatclass.org${path}`, {
+    method, body: method === 'GET' || method === 'HEAD' ? undefined : JSON.stringify(body),
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+  }), {});
+  await hostile(`/mcp/${canary}`, 'POST', init);
+  await hostile(`/${encodeURIComponent('<script>' + canary)}`, 'GET', null);
+  await hostile('/mcp', `X${canary.replace(/[^A-Za-z0-9-]/g, '')}`, init);
+  await hostile('/mcp', 'POST', { jsonrpc: '2.0', id: 1, method: `tools/list\n${canary}`, params: {} });
+  await hostile('/mcp', 'POST', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: `search_docs ${canary}`, arguments: {} } });
+  await hostile('/mcp', 'POST', { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: { toString: canary }, arguments: {} } });
+  await hostile('/mcp', 'POST', { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_page', arguments: { path: canary } } });
+  const all = JSON.stringify(logs);
+  assert.equal(logs.length, 7);
+  for (const bit of ['CANARY', 'kid@example.com', '555-123-4567', 'script', 'XCANARY']) assert.ok(!all.includes(bit), `log leaked ${bit}: ${all}`);
+  const paths = ['/', '/healthz', '/mcp', 'unknown_path'];
+  const methods = ['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE', 'unknown_method'];
+  for (const l of logs) {
+    for (const k of Object.keys(l)) assert.ok(LOG_FIELDS.includes(k), `unexpected log field ${k}`);
+    assert.ok(paths.includes(String(l.path)), String(l.path));
+    assert.ok(methods.includes(String(l.method)), String(l.method));
+    if (l.tool !== undefined) assert.ok([...TOOL_NAMES, 'unknown_tool'].includes(String(l.tool)), String(l.tool));
+    if (l.rpc !== undefined) assert.match(String(l.rpc), /^(response|unknown_rpc|[a-z]+(\/[a-zA-Z_]+)*)$/);
+  }
+  assert.deepEqual(logs.map(l => l.path), ['unknown_path', 'unknown_path', '/mcp', '/mcp', '/mcp', '/mcp', '/mcp']);
+  assert.equal(logs[2].method, 'unknown_method');
+  assert.equal(logs[3].rpc, 'unknown_rpc');
+  assert.equal(logs[4].tool, 'unknown_tool');
+  assert.equal(logs[5].tool, 'unknown_tool');
+  assert.equal(logs[6].tool, 'get_page');
 });
 
 test('a broken request never leaks a stack trace', async () => {

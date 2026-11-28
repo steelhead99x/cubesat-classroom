@@ -19,7 +19,13 @@
   "ratelimits": [
     { "name": "MCP_LIMIT", "namespace_id": "4412", "simple": { "limit": 300, "period": 60 } }
   ],
-  // Workers Logs keeps the one-line request logs (no IPs, no query text) for the account's
-  // retention period. Traces stay off.
-  "observability": { "enabled": true, "head_sampling_rate": 1 }
+  // Workers Logs keeps only this Worker's own one-line request logs, which hold fixed labels
+  // (see LOG_FIELDS in src/http.mjs). Cloudflare's automatic invocation logs are off, because
+  // they record the request URL and connection details. Traces stay off.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
 }

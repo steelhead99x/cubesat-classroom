@@ -33,6 +33,9 @@ test('Worker config: no secrets, vars, storage or service bindings; no workers.d
   }
   assert.deepEqual(cfg.ratelimits.map((/** @type {any} */ r) => r.name), ['MCP_LIMIT']);
   assert.deepEqual(cfg.routes, [{ pattern: 'mcp.cubesatclass.org', custom_domain: true }]);
+  // Invocation logs would store the caller's request URL and connection details.
+  assert.equal(cfg.observability.logs.invocation_logs, false);
+  assert.equal(cfg.observability.traces.enabled, false);
 });
 
 test('plugin manifests agree on name, URLs and the endpoint', () => {

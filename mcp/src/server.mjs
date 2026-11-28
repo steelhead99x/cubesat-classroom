@@ -27,6 +27,10 @@ How to use it well:
 - Transmitting on amateur bands needs a licensed operator. Label results as desk simulation, bench, received RF or flight, and never present a simulation as measured.
 - Say you are a real-time intelligence agent if asked, never a person. Use plain language and metric units.`;
 
+/** Every tool this server registers. The HTTP log uses this list as its allowlist. */
+export const TOOL_NAMES = Object.freeze(['search_docs', 'get_page', 'list_quests', 'get_quest', 'list_lessons', 'get_lesson',
+  'explain_concept', 'glossary', 'game_info', 'parts_list', 'search', 'fetch']);
+
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const levelSchema = z.enum(LEVELS).default('beginner').describe('beginner (13 and up, new to satellites), intermediate (middle and high school) or professional (advanced students, mentors, engineers)');
 const query = (/** @type {string} */ what) => z.string().min(1).max(MAX_QUERY_CHARS).describe(what);
@@ -78,8 +82,10 @@ export function createServer(index, opts = {}) {
       jsonSchemaValidator: new CfWorkerJsonSchemaValidator(),
     },
   );
-  const tool = (/** @type {string} */ name, /** @type {any} */ config, /** @type {(a: any) => any} */ fn) =>
-    server.registerTool(name, { ...config, annotations: { title: config.title, ...READ_ONLY } }, safe(fn, onError));
+  const tool = (/** @type {string} */ name, /** @type {any} */ config, /** @type {(a: any) => any} */ fn) => {
+    if (!TOOL_NAMES.includes(name)) throw new Error(`add ${name} to TOOL_NAMES`);
+    return server.registerTool(name, { ...config, annotations: { title: config.title, ...READ_ONLY } }, safe(fn, onError));
+  };
 
   // ---------------- Tools ----------------
   tool('search_docs', {
