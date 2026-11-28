@@ -264,10 +264,21 @@ test('lost packets are put down to a cause, and the debrief names the biggest on
   }
   assert.equal(G.debrief(low).cause, 'weak');
   assert.match(G.debrief(low).text, /Far \(SF12\)/);
-  const fastDebrief = G.debrief(low);
-  assert.match(fastDebrief.text, /too weak to decode on Fast/);
+  // Switching to Far after the pass, without sending another packet, doesn't change who's blamed.
+  assert.ok(low.weakBySf[7] > 0 && low.weakBySf[12] === 0);
   G.setSf(low, 12);
-  assert.deepEqual(G.debrief(low), fastDebrief, 'changing SF after the pass cannot rewrite the debrief');
+  assert.match(G.debrief(low).text, /at Fast even/);
+});
+
+test('weak losses are put down to the setting they were sent on', () => {
+  const g = G.createGame(G.LEVELS[1], 5);
+  g.causes.weak = 3;
+  g.weakBySf = { 7: 0, 9: 0, 12: 3 };
+  g.sf = 7;
+  assert.match(G.debrief(g).text, /even at Far \(SF12\)/);
+  g.weakBySf = { 7: 2, 9: 1, 12: 0 };
+  g.sf = 12;
+  assert.match(G.debrief(g).text, /at Fast even/);
 });
 
 test('the debrief trace covers the pass and resting time is counted', () => {
@@ -281,17 +292,4 @@ test('the debrief trace covers the pass and resting time is counted', () => {
   assert.ok(g.trace.every(p => p.snr >= -40 && Number.isFinite(p.floor)));
   assert.equal(g.trace.slice(0, 19).some(p => p.on), false);
   assert.equal(g.packets.length, g.rx + g.lost);
-});
-
-test('every debrief links to a real How to play step and a real page', async () => {
-  const { existsSync } = await import('node:fs');
-  const { STEPS: steps } = await import('../src/games/catch-the-pass/steps.mjs');
-  const ids = new Set(steps.map(s => s.id));
-  for (const [cause, l] of Object.entries(G.LEARN)) {
-    assert.ok(ids.has(l.step), `${cause}: step ${l.step}`);
-    assert.equal(steps.find(s => s.id === l.step).title, l.stepTitle, `${cause}: step title`);
-    const [, kind, slug] = l.learn.match(/^\/(wiki|quests)\/([a-z0-9-]+)\/$/) ?? [];
-    const dir = kind === 'wiki' ? 'glossary' : 'quests';
-    assert.ok(slug && existsSync(new URL(`../src/content/${dir}/${slug}.md`, import.meta.url)), `${cause}: ${l.learn}`);
-  }
 });

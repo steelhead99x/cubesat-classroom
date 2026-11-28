@@ -7,20 +7,22 @@ import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
 import * as Room from './room.mjs';
+import { claimSeat, loadSeat, saveSeat } from './seat.mjs';
 import { Renderer, rocketSvg, type Scene } from './render';
 import type { RoomLink, LinkStatus, Snapshot } from './net';
 
-type Snap = { cs: string; joined: number; creator?: boolean; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]>; host?: Host; rising?: number; log?: Record<number, { angle: number; power: number; weapon: string } | 'skip'>; shopLog?: Record<number, string[][]> };
+type Snap = { clock?: { turn: number; until: number }; forecast?: { turn: number; high: boolean }; p?: number; catchUp?: boolean; cs: string; joined: number; creator?: boolean; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]>; host?: Host; rising?: number; log?: Record<number, { angle: number; power: number; weapon: string } | 'skip'>; shopLog?: Record<number, string[][]>; standin?: Record<string, string> };
 type Host = { seed: number; rounds: number; order: string[]; names: Record<string, string> };
 type Match = ReturnType<typeof G.createMatch>;
 type Field = NonNullable<Match['field']>;
-type Events = { type: string; points?: number }[];
 
 /** At least three rounds, and one per crew, so every crew launches once from every slot. */
 const roundsFor = (crews: number) => Math.max(3, crews);
 const HOWTO_KEY = 'rockoon-battle:how-to-seen';
 const FLIGHT_SPEED = 1.6; // path points are 1/60 s of game time; play a little faster than real
 const LIFT_TIME = 1.1;
+const TURN_MS = 25_000;
+const METER_CYCLE_MS = 1500;
 const BOOM_TIME = 0.45;
 const SETTLE_TIME = 0.8; // the balloon's trip back down to its pad
 
@@ -50,7 +52,7 @@ function start(root: HTMLElement) {
 
   // ---- state ----
   let mode: 'menu' | 'local' | 'online' = 'menu';
-  let menuStep: 'home' | 'local' | 'online' | 'join' = new URLSearchParams(location.hash.slice(1)).get('room') ? 'join' : 'home';
+  let menuStep: 'home' | 'local' | 'online' | 'join' = 'home';
   let host: Host | null = null;
   let match: Match | null = null;
   const snaps = new Map<string, Snap>();
@@ -61,12 +63,10 @@ function start(root: HTMLElement) {
   let paused = false;
   let howto = !seenHowto();
   /** This screen's balloon on the way up, then waiting at the release point (`held` seconds). */
-  let ascent: { turn: number; elapsed: number; held: number; nudged: boolean } | null = null;
+  let ascent: { turn: number; elapsed: number; meterMs: number } | null = null;
   /** Another crew's balloon seen rising (from their `rising` flag): which turn, and since when. */
   let remoteRise: { key: string; since: number } | null = null;
-  const NUDGE_AFTER = 8; // seconds at the release point before the button pulses
-  const AUTO_RELEASE_AFTER = 15; // and before the rocket goes by itself
-  let anim: null | { phase: 'lift' | 'flight' | 'boom' | 'settle' | 'rest'; t: number; pos: number; path: number[][]; before: Field; after: Field; blast: ReturnType<typeof G.fire>['blast']; weapon: string; events: Events; shooter: number } = null;
+  let anim: null | { phase: 'lift' | 'flight' | 'boom' | 'settle' | 'rest'; t: number; pos: number; path: number[][]; flightSamples: number; before: Field; after: Field; blast: ReturnType<typeof G.fire>['blast']; weapon: string; hit: ReturnType<typeof G.fire>['hit']; scored: boolean; shooter: number } = null;
   /** Each player's last shot this round, drawn faintly so they can correct for the wind. */
   let ghosts: { round: number; paths: Record<number, number[][]> } = { round: -1, paths: {} };
   let banner: null | { title: string; text: string } = null; // round or match results, until dismissed
@@ -75,9 +75,18 @@ function start(root: HTMLElement) {
   let announced = '';
   let menuNote = '';
   let netDetail = '';
+  // The room this tab is in: from the link, or, after an in-page link (such as a help step) has
+  // replaced the #room fragment, from this tab's session (see startOnline).
   let joinCode = new URLSearchParams(location.hash.slice(1)).get('room') ?? '';
+  if (!joinCode) { try { joinCode = sessionStorage.getItem('rockoon-room') ?? ''; } catch { /* storage blocked */ } }
+  if (joinCode) menuStep = 'join';
   let lastTurnKey = '';
   let liveSince = 0; // when this screen's room connection last went live
+  let adoptedAt = 0; // when this screen picked up the match settings
+  let catchUpUntil = 0; // until then this screen is catching up (see roomView)
+  let notLiveSince: number | null = null, firstLive = true, rejoiningRoom = false;
+  let rejoinedSession = false; // this connection began after a reload or time offline
+  const metSinceLive = new Set<string>(); // players heard from since this screen went live
   let shotNote = ''; // what the last shot did, shown with the next turn
 
   function seenHowto() { try { return localStorage.getItem(HOWTO_KEY) === '1'; } catch { return false; } }
@@ -174,9 +183,9 @@ function start(root: HTMLElement) {
   // ---- the shared move path ----
   const snapOf = (id: string) => snaps.get(id)!;
   function publish() {
-    if (mode === 'online' && link) link.publish(snapOf(me));
+    if (mode === 'online' && link) { link.publish(snapOf(me)); keepSeat?.(); }
   }
-  const waitingOn = (): ReturnType<typeof Room.nextAction> | null => (match && host ? Room.nextAction(match, host, snaps) : null);
+  const waitingOn = (): ReturnType<typeof Room.nextAction> | null => (match && host ? Room.nextAction(match, host, snaps, roomView()) : null);
   const myTurn = () => {
     const a = waitingOn();
     return !!a && a.kind === 'wait' && !a.sent && match!.phase === 'play' && mine.includes(a.ids[0]);
@@ -184,18 +193,65 @@ function start(root: HTMLElement) {
   const shooter = () => match!.field!.units[match!.turn];
 
   /** Runs every action that is ready. Shots animate one at a time. */
+  /** Whether this screen is catching up: just (re)joined, just picked up a running match, or just
+   * met a player with history it missed. Its snapshot says so, for the other screens. */
+  const catchingUp = () => mode === 'online' && Date.now() < catchUpUntil;
+
+  /** Keeps this screen's catchUp flag in step with catchingUp(), publishing only on a change. */
+  function syncCatchUpFlag() {
+    if (mode === 'online' && snaps.has(me) && !!snapOf(me).catchUp !== catchingUp()) {
+      if (catchingUp()) snapOf(me).catchUp = true; else delete snapOf(me).catchUp;
+      publish();
+    }
+  }
+
+  /** Records the next turn if this screen is the committer, and keeps a copy of the history. */
+  const timeDisplay = $('[data-turn-clock]');
+  const meter = $('[data-accuracy]');
+  const marker = $('[data-accuracy-marker]');
+  const meterPosition = () => 1 - 4 * Math.abs(((ascent?.meterMs ?? 0) % METER_CYCLE_MS) / METER_CYCLE_MS - 0.5);
+  function turnClock() {
+    if (!match || !host || match.phase !== 'play') return;
+    const clock = snaps.get(Room.committerFor(host, goneIds()))?.clock;
+    return clock?.turn === match.log.length ? clock : undefined;
+  }
+  function record() {
+    if (!match || !host) return;
+    syncCatchUpFlag();
+    const gone = goneIds();
+    const committer = Room.committerFor(host, gone);
+    let changed = mine.includes(committer) && Room.commit(match, host, snaps, gone, committer, (turnClock()?.until ?? Infinity) <= Date.now());
+    if (mode === 'online' && host.order.includes(me) && Room.mirror(match, host, snaps, me)) changed = true;
+    if (changed) publish();
+  }
+
   function step() {
-    if (!match || !host || anim || paused) return render();
-    // A round's result stays up until it's dismissed, but the host keeps recording turns for
-    // everyone else while it's showing.
+    if (!match || !host) return render();
+    // Two copies of the history disagreed and the earlier player's won: start again from it.
+    if (mode === 'online' && Room.diverged(match, host, snaps, roomView())) {
+      anim = null; banner = null; ghosts = { round: -1, paths: {} };
+      clearAscent();
+      match = Room.replay(host, snaps, roomView()).match;
+      // A request made for a turn in the old timeline must not fire in the new one.
+      for (const id of mine) {
+        const turns = snapOf(id).turns;
+        for (const k of Object.keys(turns)) if (Number(k) >= match.log.length) delete turns[Number(k)];
+      }
+      publish();
+      say('Caught up with the room.');
+    }
+    syncCatchUpFlag(); // also while paused or animating, so the flag never sticks on
+    if (anim || paused) return render();
+    // A round's result stays up until it's dismissed, but the committer keeps recording turns
+    // for everyone else while it's showing.
     if (banner) {
-      if (amHost() && Room.commit(match, host, snaps, goneIds())) publish();
+      record();
       return render();
     }
     for (let guard = 0; guard < 50; guard++) {
-      // The host records each turn once; everyone, the host included, then plays that record.
-      if (amHost() && Room.commit(match, host, snaps, goneIds())) publish();
-      const action = Room.nextAction(match, host, snaps);
+      // The committer records each turn once; everyone, the committer included, then plays that record.
+      record();
+      const action = Room.nextAction(match, host, snaps, roomView());
       if (action.kind === 'fire') {
         const before = structuredClone(match.field!) as Field;
         before.units[match.turn].angle = action.shot.angle;
@@ -211,7 +267,7 @@ function start(root: HTMLElement) {
         if (ghosts.round !== match.round) ghosts = { round: match.round, paths: {} };
         ghosts.paths[shooterIndex] = result.path;
         // match.field is the same object until the next round starts, so keep a copy to draw.
-        anim = { phase: staged ? 'flight' : 'lift', t: 0, pos: 0, path: result.path, before, after: match.field!, blast: result.blast, weapon: result.weapon, events: result.events, shooter: shooterIndex };
+        anim = { phase: staged ? 'flight' : 'lift', t: 0, pos: 0, path: result.path, flightSamples: result.flightSamples, before, after: match.field!, blast: result.blast, weapon: result.weapon, hit: result.hit, scored: false, shooter: shooterIndex };
         drag = null;
         if (staged) beep('fire');
         return render();
@@ -228,10 +284,15 @@ function start(root: HTMLElement) {
     render();
   }
 
-  /** In local games this screen is the host. Online, the room creator is. */
-  const amHost = () => !!host && mine.includes(host.order[0]);
+  /** Players this screen gives up on after 30 seconds without a snapshot. Their turns are
+   * skipped, and if the committer is one of them the next player in the order takes over. */
+  /** How this screen sees the room, for room.mjs: who has gone, who it is, and whether it has
+   * just (re)joined, or just picked up a match already under way: then it accepts the turns its
+   * stand-in recorded without it. */
+  function roomView() {
+    return { gone: goneIds(), me, rejoined: catchingUp() };
+  }
 
-  /** Players the host gives up on after 30 seconds without a snapshot. Their turns are skipped. */
   function goneIds() {
     if (mode !== 'online' || !host) return [];
     const now = Date.now();
@@ -240,7 +301,7 @@ function start(root: HTMLElement) {
     return host.order.filter(id => id !== me && now - (seen.get(id) ?? 0) > 30_000);
   }
 
-  const canAct = () => myTurn() && !anim && !paused && !banner && !howto;
+  const canAct = () => (turnClock()?.until ?? Infinity) > Date.now() && myTurn() && !anim && !paused && !banner && !howto;
 
   /** Ends this screen's balloon climb, and takes its "rising" flag back down. */
   function clearAscent() {
@@ -253,7 +314,7 @@ function start(root: HTMLElement) {
     if (!match || !canAct()) return;
     const id = host!.order[match.turn];
     if (!ascent) {
-      ascent = { turn: match.log.length, elapsed: 0, held: 0, nudged: false };
+      ascent = { turn: match.log.length, elapsed: 0, meterMs: 0 };
       // Let the other screens show this balloon rising too (display only).
       snapOf(id).rising = match.log.length;
       publish();
@@ -264,7 +325,11 @@ function start(root: HTMLElement) {
     if (ascent.elapsed < LIFT_TIME) return;
     const u = shooter();
     u.weapon = G.readyWeapon(match, match.turn);
-    snapOf(id).turns[match.log.length] = { angle: u.angle, power: u.power, weapon: u.weapon };
+    const position = meterPosition();
+    const offset = Math.abs(position) <= 0.16 ? 0 : Math.round(position * 12);
+    const angle = Math.max(0, Math.min(180, u.angle + offset));
+    say(offset === 0 ? 'Centered release.' : `Release drifted by ${Math.abs(offset)} degrees.`, true);
+    snapOf(id).turns[match.log.length] = { angle, power: u.power, weapon: u.weapon };
     delete snapOf(id).rising;
     publish();
     step();
@@ -274,7 +339,8 @@ function start(root: HTMLElement) {
   let last = performance.now();
   function frame(now: number) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const frameMs = now - last;
+    const dt = Math.min(0.05, frameMs / 1000);
     last = now;
     if (anim && !paused) advance(dt);
     if (ascent && !paused && ascent.elapsed < LIFT_TIME) {
@@ -284,17 +350,26 @@ function start(root: HTMLElement) {
         renderHud();
       }
     } else if (ascent && canAct()) {
-      // Waiting at the release point: nudge, then release, so one crew cannot stall the match.
-      ascent.held += dt;
-      if (!ascent.nudged && ascent.held >= NUDGE_AFTER) {
-        ascent.nudged = true;
-        say(`Press Release rocket. It goes by itself in ${AUTO_RELEASE_AFTER - NUDGE_AFTER} seconds.`, true);
-        renderHud();
-      } else if (ascent.held >= AUTO_RELEASE_AFTER) {
-        say('Rocket released automatically.', true);
-        fireNow();
-      }
+      ascent.meterMs += frameMs;
     }
+    meter.hidden = !ascent || ascent.elapsed < LIFT_TIME || !canAct();
+    if (!meter.hidden) marker.style.left = `${50 + 50 * meterPosition()}%`;
+    if (host && match?.phase === 'play' && !anim) {
+      const committer = Room.committerFor(host, goneIds());
+      if (!turnClock() && !banner && !howto && mine.includes(committer)) {
+        snapOf(committer).clock = { turn: match.log.length, until: Date.now() + TURN_MS };
+        publish();
+      }
+      const clock = turnClock();
+      if (clock && paused && mode === 'local') clock.until += frameMs;
+      const remaining = Math.max(0, Math.ceil(((clock?.until ?? Date.now() + TURN_MS) - Date.now()) / 1000));
+      if (timeDisplay.textContent !== `${remaining} s`) timeDisplay.textContent = `${remaining} s`;
+      timeDisplay.hidden = !clock;
+      if (clock && remaining === 0 && mine.includes(committer) && !paused && !banner) {
+        say('Time expired. Turn passed to the next crew.', true);
+        step();
+      }
+    } else timeDisplay.hidden = true;
     view.draw(scene(), paused ? 0 : dt, sceneSeed());
   }
   requestAnimationFrame(frame);
@@ -308,12 +383,16 @@ function start(root: HTMLElement) {
       if (a.t >= LIFT_TIME) { a.phase = 'flight'; a.t = 0; beep('fire'); renderHud(); }
     } else if (a.phase === 'flight') {
       const prev = Math.floor(a.pos);
-      a.pos = Math.min(a.path.length - 1, a.pos + dt * 60 * (reduced ? 4 : FLIGHT_SPEED));
+      a.pos = Math.min(a.path.length - 1, a.pos + dt * G.FLIGHT_SAMPLES_PER_SECOND * (reduced ? 4 : FLIGHT_SPEED));
       for (let i = prev + 1; i <= Math.floor(a.pos); i += 2) view.trailPuff(a.path[i][0], a.path[i][1]);
+      if (!a.scored && a.hit.points && a.pos >= a.hit.at) {
+        a.scored = true;
+        hitFeedback(a);
+      }
       if (a.pos >= a.path.length - 1) {
         a.phase = 'boom'; a.t = 0;
-        if (a.blast) { view.boom(a.blast.x, a.blast.y, a.blast.r, true); beep('boom'); }
-        hitFeedback(a);
+        if (a.blast) { view.boom(a.blast.x, a.blast.y, a.blast.r, !a.blast.air); beep('boom'); }
+        if (!a.scored) hitFeedback(a);
       }
     } else if (a.phase === 'boom' && a.t >= (a.blast ? BOOM_TIME : 0.2)) { a.phase = 'settle'; a.t = 0; }
     else if (a.phase === 'settle' && a.t >= SETTLE_TIME) { a.phase = 'rest'; a.t = 0; }
@@ -321,9 +400,10 @@ function start(root: HTMLElement) {
   }
 
   function hitFeedback(a: NonNullable<typeof anim>) {
-    const points = a.events.find(e => e.type === 'scan')?.points ?? 0;
-    const { x, y } = a.before.target;
-    view.float(x, y + 22, points ? `+${points}` : 'Miss');
+    const { hit } = a;
+    const frame = hit.points ? hit.at : a.pos;
+    const { x, y } = G.targetPosition(a.before, frame / G.FLIGHT_SAMPLES_PER_SECOND);
+    view.float(x, y + 22, hit.points ? `${hit.label} +${hit.points}` : 'Miss', hit.bullseye ? '#fff4af' : '#ffdd87');
   }
 
   /** What the canvas shows right now, including a shot in progress. */
@@ -350,7 +430,7 @@ function start(root: HTMLElement) {
           : { ...pad, ...G.balloonPosition(before.units[i], before.wind, lift) };
       });
       const away = phase === 'flight' || phase === 'boom' || phase === 'settle';
-      return { ...before, terrain: reshaped ? after.terrain : before.terrain, pads, units, colors, names, released: away ? shooter : undefined, active: -1, preview: null, drag: null,
+      return { ...before, target: G.targetPosition(before, Math.min(anim.pos, anim.flightSamples) / G.FLIGHT_SAMPLES_PER_SECOND), terrain: reshaped ? after.terrain : before.terrain, pads, units, colors, names, released: away ? shooter : undefined, active: -1, preview: null, drag: null,
         shot: phase === 'flight' ? { path: anim.path, pos: anim.pos } : null };
     }
     const act = canAct() && match.phase === 'play';
@@ -368,17 +448,18 @@ function start(root: HTMLElement) {
     const units = progress > 0 ? pads.map((u, i) => i === match!.turn
       ? { ...u, ...G.balloonPosition(u, match!.field!.wind, progress) } : u) : pads;
     return {
-      target: match.field.target, terrain: match.field.terrain, pads, units, wind: match.field.wind, colors, names,
+      target: G.targetPosition(match.field), terrain: match.field.terrain, pads, units, wind: match.field.wind, colors, names,
       active: match.phase === 'play' ? match.turn : -1,
-      preview: act ? G.aimPreview(match, 40) : null, drag: act ? drag : null, shot: null,
+      preview: act ? G.aimPreview(match, 40) : null,
+      targetPreview: act ? Array.from({ length: 9 }, (_, i) => G.targetPosition(match!.field!, i / 4)) : undefined, drag: act ? drag : null, shot: null,
       ghost: act && ghosts.round === match.round ? ghosts.paths[match.turn] ?? null : null,
     };
   }
   function finishShot() {
-    const points = anim!.events.find(e => e.type === 'scan')?.points ?? 0;
-    const score = points === 3 ? 'Through the ring! +3 points.' : points === 1 ? 'Outer scan! +1 point.' : 'Missed the ring.';
-    const { blast, weapon } = anim!;
-    const impact = blast?.cutDepth
+    const { blast, weapon, hit } = anim!;
+    const score = hit.bullseye ? `Bullseye award! +${hit.points} points.`
+      : hit.points ? `${hit.label}! +${hit.points} point${hit.points === 1 ? '' : 's'}.` : 'Missed the target.';
+    const impact = blast?.air ? 'Rocket burst at the target.' : blast?.cutDepth
       ? `${G.WEAPON[weapon].name} impact: ${G.WEAPON[weapon].impact.name.toLowerCase()}.`
       : blast ? 'Hit bedrock.' : '';
     const moved = blast?.moved.map(({ crew }) => match!.players[crew].name) ?? [];
@@ -412,6 +493,17 @@ function start(root: HTMLElement) {
     turnToast();
   }
 
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-forecast]')) {
+    button.addEventListener('click', () => {
+      if (!match || match.phase !== 'play') return;
+      const id = mode === 'online' ? me : mine[match.turn];
+      if (!snaps.has(id)) return;
+      snapOf(id).forecast = { turn: match.log.length, high: button.dataset.forecast === 'high' };
+      publish();
+      renderHud();
+    });
+  }
+
   function renderHud() {
     const playing = match?.phase === 'play';
     const turn = playing ? match!.turn : -1;
@@ -420,11 +512,17 @@ function start(root: HTMLElement) {
     const field = anim?.before ?? match?.field;
     const pad = anim ? anim.before.units[anim.shooter] : u;
     hud.air.hidden = !pad;
+    $('[data-pressure]').hidden = !pad;
     if (field && pad) {
       const ground = pad.y * G.METRES_PER_PIXEL;
       const release = ground + G.LIFT * G.METRES_PER_PIXEL;
       const wind = field.wind === 0 ? 'calm' : `${Math.abs(field.wind)}/10 ${field.wind < 0 ? 'left' : 'right'}`;
-      hud.air.textContent = `Simulated wind · ${wind} | Standard pressure · pad ${ground} m: ${Math.round(G.pressureHpa(ground))} hPa → release ${release} m: ${Math.round(G.pressureHpa(release))} hPa`;
+      hud.air.textContent = `Simulated wind · ${wind} | Standard pressure · pad ${ground} m: ${Math.round(G.pressureHpa(ground))} hPa → release ${release} m`;
+      const forecasts = [...snaps.values()].map(s => s.forecast).filter(f => f?.turn === match?.log.length);
+      const actual = Math.round(G.pressureHpa(release));
+      const correct = forecasts.filter(f => f?.high === (actual >= 900)).length;
+      $('[data-forecast-result]').textContent = forecasts.length ? `Release pressure: ${actual} hPa. Correct crew forecasts: ${correct}/${forecasts.length}.` : '';
+
     }
     hud.angle.textContent = u ? `${u.angle}°` : '—';
     hud.power.textContent = u ? String(u.power) : '—';
@@ -450,7 +548,6 @@ function start(root: HTMLElement) {
     const label = rising ? 'Balloon rising…' : ascent ? 'Release rocket' : 'Launch balloon';
     if (hud.launch.textContent !== label) hud.launch.textContent = label;
     hud.launch.setAttribute('aria-disabled', String(!act || rising));
-    if (ascent?.nudged) hud.launch.dataset.nudge = 'true'; else delete hud.launch.dataset.nudge;
     // When it is not this screen's turn, the controls make way for a short note.
     let wait = '';
     if (anim || (playing && !act)) {
@@ -468,7 +565,7 @@ function start(root: HTMLElement) {
       return `<span class="now-n">Step ${i + 1} of ${STEPS.length}</span> ${esc(text)} <a href="#step-${id}">How?</a>`;
     };
     const now = playing && act && p ? (rising ? 'Balloon rising…' : ascent
-      ? step('launch', 'Balloon ready. Adjust your aim and press Release rocket.')
+      ? step('launch', 'Balloon ready. Release when the marker crosses the center.')
       : step('aim', `${p.name}: aim at the gold ring, then press Launch balloon.`))
       : playing && wait ? esc(wait)
       : match?.phase === 'shop' && !banner && !howto ? step('shop', 'Each crew chooses rockets, then presses Done.')
@@ -580,7 +677,7 @@ function start(root: HTMLElement) {
 
   function scoresHtml() {
     return `<ol class="people">${[...match!.players].sort((a, b) => b.score - a.score)
-      .map(p => `<li><i style="background:${p.color}"></i> ${esc(p.name)}: ${p.score} points, ${p.credits} credits</li>`).join('')}</ol>`;
+      .map(p => `<li><i style="background:${p.color}"></i> ${esc(p.name)}: ${p.score} points, ${p.bullseyes} bullseyes, ${p.credits} credits</li>`).join('')}</ol>`;
   }
 
   function shopHtml() {
@@ -611,6 +708,8 @@ function start(root: HTMLElement) {
     const code = joinCode.toUpperCase().replace(/[\s-]/g, '');
     if (!Room.ROOM_CODE.test(code)) { menuNote = 'Room codes have 5 letters and numbers, like K7QX2.'; return renderOverlay(); }
     menuNote = '';
+    // A Join pressed while the page is still reopening its saved seat replaces that attempt.
+    if (resumeAttempt && resumeAttempt === joinAttempt) { joinAttempt++; joining = false; }
     void startOnline(code, false);
   }
 
@@ -626,7 +725,7 @@ function start(root: HTMLElement) {
     else if (act === 'to-local') { menuStep = 'local'; render(); }
     else if (act === 'to-online') { menuStep = 'online'; menuNote = ''; render(); }
     else if (act === 'to-join') { menuStep = 'join'; menuNote = ''; render(); }
-    else if (act === 'back') { menuStep = menuStep === 'join' ? 'online' : 'home'; menuNote = ''; render(); }
+    else if (act === 'back') { joinAttempt++; joining = false; menuStep = menuStep === 'join' ? 'online' : 'home'; menuNote = ''; render(); }
     else if (act === 'local') startLocal(Number(btn.dataset.n));
     else if (act === 'create') void startOnline(Room.newRoomCode(cryptoRandom), true);
     else if (act === 'join') joinTyped();
@@ -671,57 +770,163 @@ function start(root: HTMLElement) {
   }
 
   let joining = false;
-  async function startOnline(code: string, creator: boolean) {
+  /** Bumped whenever a join in progress is abandoned (Back, leaving the room), so it stops. */
+  let joinAttempt = 0;
+  /** The attempt that is reopening a saved seat on its own after a reload, while it runs. */
+  let resumeAttempt = 0;
+  /** A room whose saved seat this tab must not take: it was told the seat is open in another tab
+   * and promised a new player. */
+  let freshSeatRoom: string | null = null;
+  /** Gives up this tab's claim on its seat in the room it is in (see claimSeat). */
+  let releaseSeat: (() => void) | null = null;
+  /** Saves this tab's seat (player id and ticket, which a token renewal may change). */
+  let keepSeat: (() => void) | null = null;
+  const seatLocks = () => (typeof navigator !== 'undefined' ? navigator.locks : undefined);
+  /** `resume` is set when the page opens itself back into a room it has a saved seat for. */
+  async function startOnline(code: string, creator: boolean, resume = false) {
     // One room at a time: a double tap on Join must not open two connections.
     if (joining || link) return;
     joining = true;
-    const { RoomLink } = await import('./net').catch(() => ({ RoomLink: null })).finally(() => { joining = false; });
-    if (mode !== 'menu' || link) return; // left, or already joined, while the code loaded
+    const attempt = ++joinAttempt;
+    resumeAttempt = resume ? attempt : 0;
+    const done = () => { if (attempt === joinAttempt) joining = false; };
+    const abandoned = () => attempt !== joinAttempt || mode !== 'menu' || !!link;
+    const { RoomLink } = await import('./net').catch(() => ({ RoomLink: null })).finally(done);
+    if (abandoned()) return; // went back, left, or already joined while the code loaded
     if (!RoomLink) { menuNote = 'Online play could not load. Try playing on this computer.'; return renderOverlay(); }
+    // The seat (player id and ticket) this tab held in this room before a reload, so a player in
+    // a match keeps playing instead of coming back as a watcher. Only one tab may use a seat: a
+    // tab opened from this one carries a copy of it, and two players under one id would clash.
+    let store: Storage | undefined;
+    try { store = sessionStorage; } catch { /* storage blocked: no seat to keep */ }
+    let saved = freshSeatRoom === code ? null : loadSeat(store, code);
+    releaseSeat?.(); releaseSeat = null;
+    if (saved) {
+      joining = true;
+      const claim = await claimSeat(seatLocks(), code, saved.player).finally(done);
+      const release = typeof claim === 'function' ? claim : null;
+      if (abandoned()) { release?.(); return; }
+      if (release) releaseSeat = release;
+      else {
+        saved = null;
+        if (resume) {
+          // Join from here comes in as a new player, as this note says, even once the other tab closes.
+          freshSeatRoom = code;
+          menuNote = claim === 'unavailable'
+            ? 'This browser can’t check whether the room is open in another tab. Press Join to come in as a new player.'
+            : 'This room is already open in another tab. Press Join to come in as a new player.';
+          return renderOverlay();
+        }
+      }
+    } else if (resume) return;
     snaps.clear(); seen.clear();
     host = null; match = null; banner = null; shopPick = {}; paused = false; lastTurnKey = '';
     mode = 'online';
     history.replaceState(null, '', `#room=${code}`);
+    // Was this page already in this room before a reload? (Session storage survives a reload of
+    // the same tab, nothing else.)
+    firstLive = true; notLiveSince = null;
+    try {
+      rejoiningRoom = sessionStorage.getItem('rockoon-room') === code;
+      sessionStorage.setItem('rockoon-room', code);
+    } catch { rejoiningRoom = false; }
     const thisLink: RoomLink = link = new RoomLink(code, {
       status(s: LinkStatus, detail?: string) {
         if (link !== thisLink) return; // a room this screen has already left
-        if (s === 'live') liveSince = Date.now();
+        if (s === 'live') {
+          liveSince = Date.now();
+          // Catch up only on evidence this screen may have missed turns: back after more than a
+          // few seconds offline, or this page reloaded into a room it was already in. A token
+          // renewal or the first connection to a new room isn't that.
+          const wasAway = notLiveSince !== null && liveSince - notLiveSince > 5_000;
+          rejoinedSession = wasAway || (firstLive && rejoiningRoom);
+          if (rejoinedSession) catchUpUntil = liveSince + 30_000;
+          if (wasAway || firstLive) metSinceLive.clear();
+          firstLive = false; notLiveSince = null;
+        } else notLiveSince ??= Date.now();
         netDetail = detail ?? '';
         net.textContent = s === 'live' ? `Room ${code}, you are ${thisLink.callsign}` : s === 'connecting' ? (detail || 'Connecting…') : s === 'offline' ? 'Offline' : '';
         render();
       },
       peer(id: string, snap: Snapshot) {
         snaps.set(id, snap as Snap);
+        if (match) renderHud();
         seen.set(id, Date.now());
+        // The first word from a player since this screen went live, carrying history this screen
+        // hasn't played: catch up from it for a while (see roomView).
+        // Only after this screen itself came back (it may have missed turns), and only for a
+        // player in this match carrying the same match settings. A screen that has been here all
+        // along has missed nothing, so history it hasn't seen is not a reason to catch up.
+        const s = snap as Snap;
+        if (rejoinedSession && host && match && host.order.includes(id) && !metSinceLive.has(id) && (!s.host || JSON.stringify(s.host) === JSON.stringify(host))) {
+          metSinceLive.add(id);
+          // Shots this screen hasn't played, or a shop it hasn't (a stand-in may have closed one
+          // without this screen's picks): either way it must catch up before sending its own.
+          const unplayedShot = Object.keys(s.log ?? {}).some(k => Number(k) >= match!.log.length);
+          const unplayedShop = Object.keys(s.shopLog ?? {}).some(r => Number(r) > match!.round && !match!.played?.[`S${Number(r)}`]);
+          if (unplayedShot || unplayedShop) catchUpUntil = Math.max(catchUpUntil, Date.now() + 30_000);
+        }
         adoptHost();
         step();
       },
       // A player's broadcast also goes away for a moment whenever a connection renews, so
       // leaving is judged only by how long it has been since their last snapshot (goneIds).
       leave() { render(); },
-    });
+    }, undefined, saved ?? undefined);
     bringIntoView();
     const ok = await thisLink.start();
     if (!ok || link !== thisLink) return;
     me = link.player;
     mine = [me];
-    if (!snaps.has(me)) snaps.set(me, { cs: link.callsign, joined: Date.now(), creator, turns: {}, shops: {} });
+    // Back in the seat this tab held: it is still the room maker if it was, and keeps its place.
+    const kept = saved?.player === me ? saved : null;
+    if (kept?.creator) creator = true;
+    if (!kept) {
+      // A new seat: claim it, so a tab opened from this one starts its own instead of sharing it.
+      releaseSeat?.(); releaseSeat = null;
+      void claimSeat(seatLocks(), code, me).then(claim => {
+        const release = typeof claim === 'function' ? claim : null;
+        if (link === thisLink) releaseSeat = release; else release?.();
+      });
+    }
+    if (freshSeatRoom === code) freshSeatRoom = null;
+    const joined = kept?.joined ?? Date.now();
+    // Requests and history this player sent before a reload are not restored: peers may have
+    // settled them differently while it was away. It catches up from the room, and re-sends a
+    // turn or shop the room is still waiting on.
+    if (!snaps.has(me)) snaps.set(me, { p: Room.ROOM_PROTOCOL, cs: link.callsign, joined, creator, turns: {}, shops: {} });
+    keepSeat = () => {
+      // A renewal that came back with a different id (its ticket no longer valid) is not this
+      // seat: keep the saved one rather than pair this seat's id with another seat's ticket.
+      if (store && link === thisLink && thisLink.player === me) saveSeat(store, code, { player: me, ticket: thisLink.ticket, creator, joined });
+    };
+    keepSeat();
     publish();
     render();
   }
 
-  /** Follows the room creator's match once it starts. */
+  /** Follows the room's match once it starts: from the creator, or, if the creator has left,
+   * from any player in the match who carries a copy. */
   function adoptHost() {
     if (host) return;
-    for (const [id, s] of snaps) {
-      if (s.host && s.host.order[0] === id && s.creator) {
-        host = s.host;
-        // Catch up without animating everything that already happened.
-        match = Room.replay(host, snaps).match;
-        say(host.order.includes(me) ? 'The game has started.' : 'The game has started. You are watching.');
-        return;
-      }
-    }
+    const carriers = [...snaps].filter(([id, s]) => s.host && s.host.order.includes(id) && s.host.names[id] === s.cs);
+    // The creator's settings first; without the creator, the settings most players carry. (A
+    // made-up copy can only mislead a screen that has no other copy to compare with, and it
+    // can't change anyone else's match.)
+    const byCreator = carriers.find(([id, s]) => s.creator && s.host!.order[0] === id);
+    const groups = new Map<string, typeof carriers>();
+    for (const c of carriers) { const key = JSON.stringify(c[1].host); groups.set(key, [...(groups.get(key) ?? []), c]); }
+    const best = [...groups.values()].sort((a, b) => b.length - a.length)[0];
+    const pick = byCreator ?? best?.[0];
+    if (!pick) return;
+    host = pick[1].host!;
+    adoptedAt = Date.now();
+    // Picking up a match already under way is catching up; a match that has only just started
+    // (nothing recorded yet, as when this screen starts it) is not.
+    if ([...snaps.values()].some(s => Object.keys(s.log ?? {}).length || Object.keys(s.shopLog ?? {}).length)) catchUpUntil = adoptedAt + 30_000;
+    // Catch up without animating everything that already happened.
+    match = Room.replay(host, snaps, roomView()).match;
+    say(host.order.includes(me) ? 'The game has started.' : 'The game has started. You are watching.');
   }
 
   function hostStart() {
@@ -739,6 +944,9 @@ function start(root: HTMLElement) {
 
   function quit() {
     link?.stop(); link = null;
+    joinAttempt++; joining = false;
+    releaseSeat?.(); releaseSeat = null; keepSeat = null;
+    try { sessionStorage.removeItem('rockoon-room'); } catch { /* storage blocked */ }
     mode = 'menu'; menuStep = 'home'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
     snaps.clear(); seen.clear(); mine = []; me = ''; lastTurnKey = '';
     pauseBtn.setAttribute('aria-pressed', 'false');
@@ -749,6 +957,18 @@ function start(root: HTMLElement) {
 
   // Re-check the room now and then: players who have gone, and the host's committed turns.
   setInterval(() => { if (mode === 'online') { if (!anim) step(); else renderOverlay(); } }, 5_000);
+
+  // Leaving or reloading the page: close the relay session now. Left to time out, the relay keeps
+  // it for several seconds, and a reloaded page coming back under the same player id collides
+  // with it (a duplicate announce), which makes the relay drop everyone's sessions for a while.
+  let parked = false;
+  addEventListener('pagehide', e => {
+    if (!link) return;
+    link.stop(); link = null;
+    // Kept in the back/forward cache: coming back reloads, which resumes the seat.
+    parked = e.persisted;
+  });
+  addEventListener('pageshow', e => { if (e.persisted && parked) location.reload(); });
 
   // ---- controls ----
   function adjust(kind: 'angle' | 'power' | 'weapon', delta: number) {
@@ -862,4 +1082,11 @@ function start(root: HTMLElement) {
   }
 
   render();
+  // Reloaded into a room this tab has a seat in: go straight back in, without pressing Join.
+  {
+    const code = joinCode.toUpperCase();
+    let saved = null;
+    try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
+    if (saved) void startOnline(code, false, true);
+  }
 }

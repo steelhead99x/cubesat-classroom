@@ -135,7 +135,7 @@ export class LiveSky {
     const res = await fetch(this.#endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ game: 'catch-the-pass' }),
+      body: JSON.stringify({ game: 'catch-the-pass', crew: new URLSearchParams(location.search).get('crew') }),
       credentials: 'same-origin',
       cache: 'no-store',
       signal: this.#abort?.signal,

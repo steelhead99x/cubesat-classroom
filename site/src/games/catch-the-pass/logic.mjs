@@ -53,6 +53,8 @@ export const LEVELS = [
     goal: [5, 10, 16], tip: 'Low battery, and the satellite enters Earth\u2019s shadow. Hold the transmitter (Space) when you cannot hear it, and use fast SFs.' },
   { id: 5, name: 'Yagi sprint', duration: 34, maxEl: 70, antenna: 'yagi', link: -2, battery: 60, charge: 1.4, drain: 1.5, interference: 12, bursts: 3, eclipse: [0.65, 1],
     goal: [8, 16, 25], tip: 'Try the Yagi for a stronger signal. Its narrow beam takes precise aiming.' },
+  { id: 6, name: 'Twilight handoff', duration: 42, maxEl: 42, antenna: 'yagi', link: -2, battery: 44, charge: 1.4, drain: 1.6, interference: 10, bursts: 3, eclipse: [0.48, 1],
+    goal: [5, 10, 17], tip: 'Catch the weak signal early. Save battery through the noise so you can keep listening after sunset.' },
 ];
 
 /** The shared live pass: everyone in the live sky flies the same one at the same time. */
@@ -202,6 +204,7 @@ export function createGame(level, seed = 1, antenna = level.antenna, receiver = 
     packet: freshPacket(),
     /** For the debrief: lost packets by cause, seconds resting or in safe mode, and a trace. */
     causes: { pointing: 0, weak: 0, noise: 0, receiver: 0 },
+    /** Too-weak losses by the spreading factor each packet was sent on, so the debrief names the right one. */
     weakBySf: { 7: 0, 9: 0, 12: 0 },
     restS: 0, safeS: 0,
     /** @type {{ t: number, snr: number, floor: number, el: number, on: boolean }[]} every half second */
@@ -366,42 +369,28 @@ export function liveSlot(nowMs) {
  * time the satellite could not send. Returns { cause, text }, or null after a clean pass.
  */
 export function debrief(game) {
+  // The setting the weak packets were sent on, not the one selected now.
+  const weakSf = Object.entries(game.weakBySf ?? {}).sort((a, b) => b[1] - a[1] || Number(b[0]) - Number(a[0]))[0];
+  const sentSf = weakSf && weakSf[1] > 0 ? Number(weakSf[0]) : game.sf;
+  const sfName = { 7: 'Fast', 9: 'Middle', 12: 'Far' }[sentSf];
   const top = LOSS_CAUSES.map(c => [c, game.causes[c]]).sort((a, b) => b[1] - a[1])[0];
   const plural = n => (n === 1 ? '1 packet was' : `${n} packets were`);
   if (game.safeS >= 3 && (!top || game.safeS * 0.7 > top[1])) {
-    return { cause: 'battery', ...LEARN.battery, text: `The battery ran flat, so the satellite sent nothing for ${Math.round(game.safeS)} s. In Earth\u2019s shadow, rest it (Sending: resting) when you cannot hear it, and use faster settings.` };
+    return { cause: 'battery', text: `The battery ran flat, so the satellite sent nothing for ${Math.round(game.safeS)} s. In Earth\u2019s shadow, rest it (Sending: resting) when you cannot hear it, and use faster settings.` };
   }
   if (!top || top[1] === 0) {
     return game.restS >= 5
-      ? { cause: 'rest', ...LEARN.battery, text: `The satellite rested for ${Math.round(game.restS)} s. Resting saves battery, but it sends nothing while it rests.` }
+      ? { cause: 'rest', text: `The satellite rested for ${Math.round(game.restS)} s. Resting saves battery, but it sends nothing while it rests.` }
       : null;
   }
   const [cause, n] = top;
-  if (cause === 'weak') {
-    const names = { 7: 'Fast', 9: 'Middle', 12: 'Far' };
-    const used = SF_ORDER.filter(sf => game.weakBySf[sf] > 0).map(sf => names[sf]);
-    const settings = used.length ? ` on ${used.join(' and ')}` : '';
-    const advice = game.weakBySf[12] > 0
-      ? 'Try a higher-gain antenna or a pass that rises higher in the sky.'
-      : 'Try Far (SF12) when the satellite is low, and compare the signal with the needed line.';
-    return { cause, ...LEARN.weak, text: `${plural(n)} too weak to decode${settings} even with the antenna on target. ${advice}` };
-  }
   const text = {
     pointing: `${plural(n)} lost while the antenna pointed away. Keep the circle on the satellite, and move ahead of it when it is high and fast.`,
+    weak: sentSf === 12
+      ? `${plural(n)} too weak to decode even at Far (SF12) with the antenna on target. Very low in the sky the signal is too faint for any setting; rest the satellite then to save battery.`
+      : `${plural(n)} too weak to decode at ${sfName} even with the antenna on target. When the satellite is low and far away, switch to Far (SF12).`,
     noise: `${plural(n)} drowned out by noise. Keep the antenna away from the busy device on the right horizon, and expect short noise bursts.`,
     receiver: `${plural(n)} lost at the receiver. Keep the pedal engaged, tuned to 915.000 MHz, and the gain out of the red.`,
   }[cause];
-  return { cause, ...LEARN[cause], text };
+  return { cause, text };
 }
-
-/**
- * Where to read more for each debrief: the How to play step (an anchor on the game page) and a
- * glossary entry or lesson (a path on the site).
- */
-export const LEARN = {
-  pointing: { step: 'track', stepTitle: 'Keep the circle on the satellite', learn: '/wiki/ground-station/', learnTitle: 'Ground station' },
-  weak: { step: 'radio', stepTitle: 'Pick a radio setting', learn: '/wiki/lora/', learnTitle: 'LoRa and spreading factors' },
-  noise: { step: 'track', stepTitle: 'Keep the circle on the satellite', learn: '/wiki/rssi-snr/', learnTitle: 'RSSI and SNR' },
-  receiver: { step: 'receiver', stepTitle: 'Tune the receiver', learn: '/quests/follow-the-doppler/', learnTitle: 'Lesson: Follow the Doppler shift' },
-  battery: { step: 'battery', stepTitle: 'Look after the battery', learn: '/quests/light-and-shadow/', learnTitle: 'Lesson: Light and shadow' },
-};

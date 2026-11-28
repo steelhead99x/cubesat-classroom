@@ -1,0 +1,28 @@
+{
+  "name": "cubesat-class",
+  "description": "Read-only learning tools for CubeSat Classroom (cubesatclass.org): search and cite lessons, quests, the glossary, games and parts lists, explain concepts at three levels, and quiz learners 13 and up.",
+  "category": "education",
+  "source": {
+    "source": "url",
+    "url": "https://github.com/steelhead99x/cubesat-classroom.git",
+    "sha": "<40-char commit sha: run git ls-remote at submit time>",
+    "path": "mcp/plugin/cubesat-class"
+  },
+  "homepage": "https://cubesatclass.org/",
+  "keywords": [
+    "cubesat classroom",
+    "cubesatclass",
+    "cubesatclass.org",
+    "cubesat class"
+  ],
+  "domains": [
+    "cubesatclass.org",
+    "cubesat.club"
+  ],
+  "version": "0.1.0",
+  "author": {
+    "name": "hi-kd (CubeSat Classroom)",
+    "email": "hello@cubesat.club",
+    "url": "https://cubesatclass.org/"
+  }
+}

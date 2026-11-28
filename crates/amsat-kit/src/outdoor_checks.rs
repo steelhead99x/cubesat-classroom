@@ -45,6 +45,22 @@ pub fn rules(o: &Outdoor) -> Check {
         o.wall >= 2.4 && o.floor >= 2.4,
         "outdoor walls and back must be at least 2.4 mm",
     )?;
+    require(
+        o.skin >= 1.6 && o.skin < o.wall,
+        "the isogrid skin must be at least 1.6 mm (four 0.4 mm perimeters) to hold water",
+    )?;
+    require(
+        o.rib_w >= 2.0,
+        "the isogrid ribs must be at least 2 mm wide",
+    )?;
+    require(
+        o.band >= o.skirt_h + 2.0,
+        "the O-ring would press on the isogrid: the solid band at the top must reach 2 mm past the skirt",
+    )?;
+    require(
+        o.lid_skin >= 1.6 && o.lid_skin < o.lid_t,
+        "the lid's skin over its isogrid must be at least 1.6 mm",
+    )?;
     let squeeze = o.oring_squeeze();
     require(
         (0.18..=0.3).contains(&squeeze),
@@ -145,26 +161,23 @@ pub fn verify(d: &Design, o: &Outdoor, payload: &Payload) -> Check {
         format!("the {name} boards stand too tall for the lid"),
     )?;
     let lid = outdoor::lid_in_place(d, o, 0.0)?;
-    // The lid: sits on the rim and over the lugs' catches, can't lift off, and goes on with its
-    // latches pushed in.
-    require(
-        overlap(&lid.translate(0.0, 0.0, 0.3), &body) > 1e-3,
-        "nothing holds the lid down: the lugs don't catch it",
-    )?;
-    // A finger can only go in as far as the slit behind it allows.
-    let push = (o.lug_reach + 0.15).min(o.latch_slit - 0.2);
-    let pushed = outdoor::lid_in_place(d, o, push)?;
-    for dz in [0.5, 1.0, 2.0, 3.0] {
-        require(
-            overlap(&pushed.translate(0.0, 0.0, dz), &body) < 1e-3,
-            "the lid can't be pressed on past its lugs",
-        )?;
-    }
+    lid_latches(o, &body, &|f| outdoor::lid_in_place(d, o, f))?;
     require(
         overlap(&lid, &inside) < 1e-3,
         format!("the lid's skirt hits the {name} boards or plate"),
     )?;
     require(overlap(&lid, &body) < 1e-3, "the lid collides with the box")?;
+    // Each port's seal needs a flat face: no isogrid pocket under its outside body.
+    let pockets = outdoor::wall_pockets(o);
+    for p in &o.ports {
+        require(
+            overlap(&port_outside(o, p), &pockets) < 1e-3,
+            format!(
+                "the {} sits on the isogrid: its seal needs a flat face",
+                p.kind.name()
+            ),
+        )?;
+    }
     // Ports: each on a flat part of its wall below the rim's slope, with room for its nut.
     let flat = o.cavity / 2.0 - o.cavity_chamfer;
     let obstacles = union_all(&[
@@ -225,6 +238,99 @@ pub fn verify_uno_nano(d: &Design, o: &Outdoor) -> Check {
             boards: uno_nano(d),
         },
     )
+}
+
+pub fn verify_battery_lead(d: &Design, o: &Outdoor, plate: &Manifold, boards: &Manifold) -> Check {
+    let z = o.plate_z(d);
+    let gauge = outdoor::battery_lead_gauge(d, o);
+    let obstacle = outdoor::body(d, o, o.thread_clear)
+        .union(&plate.translate(0.0, 0.0, z))
+        .union(&boards.translate(0.0, 0.0, z))
+        .union(&outdoor::cell(d, o));
+    require(
+        overlap(&gauge, &obstacle) < 1e-3,
+        "the battery connector path is obstructed",
+    )
+}
+
+pub fn verify_service_plate(d: &Design, o: &Outdoor) -> Check {
+    require(
+        d.snap_angle(1).is_some() && d.snap_columns.len() == 3,
+        "the service plate expects three stock snap pins",
+    )?;
+    let boards = uno_nano(d);
+    let grips = outdoor::service_plate_grips(d);
+    require(
+        overlap(&grips, &boards) < 1e-3,
+        "the grips intersect the installed Uno or Nano",
+    )?;
+    for (i, [x, y]) in d.plate_holes().into_iter().enumerate() {
+        if i != 1
+            && let Some(angle) = d.snap_angle(i)
+        {
+            let zone = finger_zone(d, x, y, angle, d.column_fit(i), 0.0, d.plate_t + 5.0);
+            require(
+                overlap(&grips, &zone) < 1e-3,
+                "a grip obstructs a snap finger",
+            )?;
+        }
+    }
+    let make = |tooth_r| outdoor::service_plate(d, tooth_r);
+    verify(
+        d,
+        o,
+        &Payload {
+            name: "two-snap Uno/Nano",
+            make: &make,
+            boards: boards.clone(),
+        },
+    )?;
+    verify_battery_lead(d, o, &make(None)?, &boards)
+}
+
+/// Return the optional restraint lid in its own frame once it clears the
+/// hardware and catches the plate rim at all four stops on upward travel.
+pub fn xiao_retention_lid(d: &Design, o: &Outdoor) -> Result<Manifold, String> {
+    let plate_z = o.plate_z(d);
+    let plate = xiao::xiao_plate(d, None, 0.0).translate(0.0, 0.0, plate_z);
+    let boards = xiao::boards(d).translate(0.0, 0.0, plate_z);
+    let body = outdoor::body(d, o, o.thread_clear);
+    let stops = outdoor::xiao_plate_stops(d, o);
+    // Check contact before the plate teeth can pass the locking pin's full-radius head.
+    let lift = 0.6_f64.min(d.pin_head_r - d.pin_r - d.pin_bite + d.pin_cap - EPS);
+    let lifted = plate.translate(0.0, 0.0, lift);
+    for (i, stop) in stops.iter().enumerate() {
+        let name = i + 1;
+        require(
+            overlap(stop, &body) < 1e-3 && overlap(stop, &boards) < 1e-3,
+            format!("restraint foot {name} hits the box or boards"),
+        )?;
+        for p in &o.ports {
+            require(
+                overlap(stop, &port_inside(o, p)) < 1e-3,
+                format!("restraint foot {name} hits a port keep-out"),
+            )?;
+        }
+        let plate_top = plate_z + d.plate_t;
+        let contact = stop
+            .slice_to_cross_section(plate_top + 0.36)
+            .intersection(&plate.slice_to_cross_section(plate_top - 0.01))
+            .area();
+        require(
+            contact >= 18.0 && overlap(stop, &plate) < 1e-3,
+            format!("restraint foot {name} needs a clear seat on the rigid plate rim"),
+        )?;
+        require(
+            lift > 0.0 && overlap(stop, &lifted) > 1.0,
+            format!("restraint foot {name} does not catch the lifted plate"),
+        )?;
+    }
+    let lid = outdoor::lid(d, o, 0.0)?.union(&union_all(&stops).translate(0.0, 0.0, -o.top));
+    require(
+        lid.decompose().len() == 1,
+        "restraint lid must be a single solid",
+    )?;
+    Ok(lid)
 }
 
 /// The XIAO plate and boards, for the XIAO case: each board goes in and is held.
@@ -326,6 +432,80 @@ pub fn verify_xiao(d: &Design, o: &Outdoor) -> Check {
 }
 
 /// Deliberately broken outdoor designs: the checks must reject every one.
+/// The lid on a box: it sits on the rim and under the lugs' catches, can't lift off, goes on
+/// with its latches pushed in, and can't slide sideways off a catch, because its skirt holds
+/// it square in the opening.
+/// `lid` builds the lid in place on the box, with its fingers pushed in by the given amount.
+pub fn lid_latches(
+    o: &Outdoor,
+    body: &Manifold,
+    lid: &dyn Fn(f64) -> Result<Manifold, String>,
+) -> Check {
+    require(
+        outdoor::latches_on_edges(o),
+        "a latch finger, its slit or its lug runs onto a corner chamfer",
+    )?;
+    let make = lid;
+    let lid = make(0.0)?;
+    require(overlap(&lid, body) < 1e-3, "the lid collides with the box")?;
+    require(
+        overlap(&lid.translate(0.0, 0.0, 0.3), body) > 1e-3,
+        "nothing holds the lid down: the lugs don't catch it",
+    )?;
+    // A finger can only go in as far as the slit behind it allows.
+    let push = (o.lug_reach + 0.15).min(o.latch_slit - 0.2);
+    let pushed = make(push)?;
+    for dz in [0.5, 1.0, 2.0, 3.0] {
+        require(
+            overlap(&pushed.translate(0.0, 0.0, dz), body) < 1e-3,
+            "the lid can't be pressed on past its lugs",
+        )?;
+    }
+    // Pushed sideways away from a lug by as far as its catch reaches, the lid must hit the box
+    // wall: otherwise the lug just shoves the lid aside instead of bending the finger.
+    for a in o.latch_angles() {
+        let r = a.to_radians();
+        let away = lid.translate(-o.lug_reach * r.cos(), -o.lug_reach * r.sin(), 0.0);
+        require(
+            overlap(&away, body) > 1e-3,
+            "the lid can slide sideways off its catches: nothing holds it square",
+        )?;
+    }
+    Ok(())
+}
+
+/// The latch coupon: its box and lid go together exactly like the real ones.
+pub fn verify_latch_coupon(d: &Design, o: &Outdoor) -> Check {
+    let c = outdoor::latch_coupon_case(o);
+    let body = outdoor::latch_coupon_box(&c);
+    lid_latches(&c, &body, &|f| {
+        Ok(outdoor::latch_coupon_lid(d, &c, f)?.translate(0.0, 0.0, c.top))
+    })
+}
+
+/// Latch coupons that must be refused, each by a different check. `o` is the real case.
+pub fn broken_latch_coupons() -> Vec<(&'static str, Outdoor)> {
+    let o = Outdoor::default();
+    let with = |f: &dyn Fn(&mut Outdoor)| {
+        let mut o = o.clone();
+        f(&mut o);
+        o
+    };
+    vec![
+        (
+            "latch coupon lid loose between its skirt and lugs: it could slide off a catch",
+            with(&|o| {
+                o.skirt_clear = 1.2;
+                o.lug_gap = 1.5;
+            }),
+        ),
+        (
+            "latch coupon fingers too long for its lid's straight edge",
+            with(&|o| o.latch_tab = 12.0),
+        ),
+    ]
+}
+
 pub fn broken_designs() -> Vec<(&'static str, Design, Outdoor, bool)> {
     let with = |f: &dyn Fn(&mut Outdoor)| {
         let mut o = Outdoor::default();
@@ -338,6 +518,36 @@ pub fn broken_designs() -> Vec<(&'static str, Design, Outdoor, bool)> {
             "outdoor walls too thin",
             d.clone(),
             with(&|o| o.wall = 2.0),
+            false,
+        ),
+        (
+            "isogrid skin 1 mm thin: it may not hold water",
+            d.clone(),
+            with(&|o| o.skin = 1.0),
+            false,
+        ),
+        (
+            "isogrid ribs 1.2 mm wide",
+            d.clone(),
+            with(&|o| o.rib_w = 1.2),
+            false,
+        ),
+        (
+            "isogrid reaching up where the O-ring presses",
+            d.clone(),
+            with(&|o| o.band = 8.0),
+            false,
+        ),
+        (
+            "lid skin 1 mm over its isogrid",
+            d.clone(),
+            with(&|o| o.lid_skin = 1.0),
+            false,
+        ),
+        (
+            "isogrid pocket under the cable gland's seal",
+            d.clone(),
+            with(&|o| o.port_pad = -8.0),
             false,
         ),
         (

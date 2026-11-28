@@ -601,6 +601,7 @@ function init(root: HTMLElement) {
       'Radio noise matters as much as signal. SNR is signal compared with noise.',
       'A CubeSat lives on its solar panels. In Earth\u2019s shadow every packet spends stored energy.',
       'High-gain antennas hear farther, but only where they point.',
+      'Saving energy during noise leaves more packets for the end of the pass.',
     ];
     const tip = G.debrief(game);
     show(`<h3>${s ? 'Pass complete!' : 'Loss of signal'}</h3>
@@ -718,7 +719,8 @@ function init(root: HTMLElement) {
       rows.push({ cs: (sky?.status === 'live' ? sky.callsign : 'You') + ' (you)', rx: game.rx, score: game.score });
       rows.sort((a, b) => b.score - a.score);
       const total = rows.reduce((n, r) => n + r.rx, 0);
-      $('[data-total]').textContent = `${rows.length} station${rows.length === 1 ? '' : 's'} · ${total} packets caught together this pass`;
+      const locks = Number(game.locked) + [...stations.values()].filter(v => !v.demo && v.state.slot === liveSlot && v.state.locked).length;
+      $('[data-total]').textContent = `${rows.length} station${rows.length === 1 ? '' : 's'} · ${total} packets caught together this pass · Dual lock: ${locks}/2 stations tracking`;
       hudEl.board.replaceChildren(...rows.slice(0, 8).map(r => Object.assign(document.createElement('li'), { textContent: `${r.cs}: ${r.rx} packets, ${r.score} credits` })));
     }
   }
@@ -755,6 +757,9 @@ function init(root: HTMLElement) {
     // Elevation grid
     ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '11px "IBM Plex Mono", monospace'; ctx.lineWidth = 1;
     ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.setLineDash([2, 6]);
+    for (const az of [-60, -30, 0, 30, 60]) {
+      ctx.beginPath(); ctx.moveTo(toX(az), pad.t); ctx.lineTo(toX(az), gy); ctx.stroke();
+    }
     for (const el of [30, 60]) { ctx.beginPath(); ctx.moveTo(pad.l, toY(el)); ctx.lineTo(w - pad.r, toY(el)); ctx.stroke(); ctx.fillText(el + '°', 6, toY(el) + 4); }
     ctx.setLineDash([]);
     // Ground: two rows of hills and a ground station dish that points where your antenna points

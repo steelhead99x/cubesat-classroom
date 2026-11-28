@@ -7,6 +7,7 @@ import { patch } from '../../games/patches.mjs';
 import { icon } from '../../games/icons.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+import { FIELD_GAMES } from '../../games/field-games.mjs';
 const games = [
   {
     href: base + '/games/catch-the-pass/',
@@ -26,6 +27,52 @@ const games = [
     theme: 'rockoon',
     patch: 'rockoon',
   },
+  {
+    href: base + '/games/keep-the-lights-on/',
+    name: 'Keep the Lights On',
+    text: 'Run a 1U power budget through sunlight and eclipse. Switch the radio and camera, and stay above the safe-mode floor.',
+    mode: 'Solo or live crew challenge',
+    time: 'About 2–3 minutes',
+    theme: 'power',
+    patch: 'power',
+  },
+  {
+    href: base + '/games/make-the-link/',
+    name: 'Make the Link',
+    text: 'Close a UHF radio link during a pass. Pick transmit power, bitrate and a ground antenna, and catch packets before the CubeSat sets.',
+    mode: 'Solo or live crew challenge',
+    time: 'About 1 minute per pass',
+    theme: 'link',
+    patch: 'link',
+  },
+  {
+    href: base + '/games/hold-the-point/',
+    name: 'Hold the Point',
+    text: 'Keep a CubeSat pointed with a reaction wheel. Stay inside the error limit during a contact, and do not let the wheel fill up.',
+    mode: 'Solo or live crew challenge',
+    time: 'About 1 minute',
+    theme: 'point',
+    patch: 'point',
+  },
+  {
+    href: base + '/games/read-the-beacon/',
+    name: 'Read the Beacon',
+    text: 'Decode a short telemetry frame, trust it only when the CRC passes, and repair a flipped nibble when you cannot ask again.',
+    mode: 'Solo or live crew challenge',
+    time: 'About 2 minutes',
+    theme: 'beacon',
+    patch: 'beacon',
+  },
+  {
+    href: base + '/games/pick-the-orbit/',
+    name: 'Pick the Orbit',
+    text: 'Set altitude and inclination, then lock in a circular orbit that fits the mission.',
+    mode: 'Solo or live crew challenge',
+    time: 'About 5 minutes',
+    theme: 'orbit',
+    patch: 'orbit',
+  },
+  ...FIELD_GAMES.map(g => ({ href: base + "/games/" + g.id + "/", name: g.name, text: g.brief, mode: g.mode ?? "Field observer and live crew", time: g.time ?? "One field observation per round", theme: g.patch, patch: g.patch })),
 ];
 ---
 <Base title="Games | CubeSat Classroom" description="Free browser games about satellites and radio, from the CubeSat Classroom project." canonical={siteOrigin + '/games/'}>

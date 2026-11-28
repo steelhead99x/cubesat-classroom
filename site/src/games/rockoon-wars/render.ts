@@ -7,6 +7,7 @@ type Unit = { x: number; y: number; angle: number; power: number; weapon: string
 export type Scene = {
   pads: Unit[];
   target: { x: number; y: number }; terrain: number[]; units: Unit[]; wind: number; colors: string[]; names: string[];
+  targetPreview?: { x: number; y: number }[];
   released?: number;
   active: number; // whose turn it is (-1 for none)
   preview: number[][] | null; // aim dots
@@ -128,9 +129,25 @@ export class Renderer {
     if (!scene) return;
     this.#world(shx, shy);
     ctx.save();
-    ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(scene.target.x, scene.target.y, G.TARGET_RADIUS, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(scene.target.x, scene.target.y, 2, 0, Math.PI * 2); ctx.fill();
+    if (scene.targetPreview) {
+      ctx.beginPath();
+      scene.targetPreview.forEach(({ x, y }, i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+      ctx.setLineDash([3, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#ffe27a99';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (let i = G.TARGET_RINGS.length - 1; i >= 0; i--) {
+      const ring = G.TARGET_RINGS[i];
+      ctx.beginPath();
+      ctx.arc(scene.target.x, scene.target.y, ring.radius, 0, Math.PI * 2);
+      ctx.fillStyle = hexA(ring.color, ring.points === 10 ? 1 : 0.17);
+      ctx.fill();
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
     ctx.restore();
     if (scene.ghost) this.#drawGhost(scene.ghost);
     if (scene.preview) {
@@ -196,6 +213,8 @@ export class Renderer {
     const sun = x.createRadialGradient(w * 0.78, this.screenY(140), 0, w * 0.78, this.screenY(140), Math.max(w, h) * 0.45);
     sun.addColorStop(0, 'rgba(255,214,150,.55)'); sun.addColorStop(0.25, 'rgba(255,170,120,.18)'); sun.addColorStop(1, 'rgba(255,170,120,0)');
     x.fillStyle = sun; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#ffdeaa';
+    x.beginPath(); x.arc(w * 0.78, this.screenY(140), Math.max(4, w * 0.016), 0, Math.PI * 2); x.fill();
     // Two ranges of far-off mountains
     for (const [layer, color, base, amp] of [[0, '#3b3576', 170, 90], [1, '#2c2a5e', 120, 70]] as const) {
       const pr = G.rng(seed * 13 + layer * 101);
