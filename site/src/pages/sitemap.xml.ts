@@ -16,6 +16,7 @@ export async function GET() {
     '/games/',
     '/games/catch-the-pass/',
     '/games/rockoon-wars/',
+    '/rockoon/workbook/',
     '/hardware/',
     '/wiki/',
     ...terms.map(term => `/wiki/${term.id}/`),
