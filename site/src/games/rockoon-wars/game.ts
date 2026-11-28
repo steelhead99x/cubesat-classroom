@@ -1095,6 +1095,16 @@ function start(root: HTMLElement) {
     if (handled) e.preventDefault();
   }
 
+  window.addEventListener('hashchange', () => {
+    if (mode !== 'menu' || link) return;
+    const code = new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase() ?? '';
+    if (!Room.ROOM_CODE.test(code)) return;
+    joinCode = code;
+    menuStep = 'join';
+    menuNote = '';
+    render();
+  });
+
   render();
   // Reloaded into a room this tab has a seat in: go straight back in, without pressing Join.
   {
