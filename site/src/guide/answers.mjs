@@ -225,6 +225,18 @@ export const byQuest = {
       professional: 'Attitude control is a budget of torque and stored momentum against disturbances. Saturation during a contact is a real failure mode, which is why operators leave margin and plan unload time.',
     },
   },
+  'read-the-beacon': {
+    hint: {
+      beginner: 'On Clean copy every frame should pass the CRC. Read the temperature and voltage, then press Accept. Do not press Accept if the CRC says Fail.',
+      intermediate: 'When the CRC fails, try Retransmit first. If you have no retransmits left, select the nibble that looks wrong and try new hex digits until the CRC passes.',
+      professional: 'The CRC is computed over the first six bytes with the SMBUS polynomial 0x07. Work one flipped-bit example by hand, then confirm that only the matching nibble repair makes the CRC pass.',
+    },
+    why: {
+      beginner: 'A number from a satellite is only useful if you know it arrived intact. A checksum is a quick way to notice a flipped bit.',
+      intermediate: 'Asking the CubeSat to send the frame again uses time and power. Repairing a nibble on the ground saves a retransmit, but only if you can find the mistake.',
+      professional: 'A CRC detects errors. It does not, by itself, tell you which bit flipped, and a clever enough set of flips can still pass. That is why real links also use coding, sequence numbers and timeouts.',
+    },
+  },
 };
 
 export const questTopics = [

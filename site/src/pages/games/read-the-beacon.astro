@@ -1,0 +1,188 @@
+---
+import Base from '../../layouts/Base.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import { LEVELS } from '../../games/read-the-beacon/logic.mjs';
+import { siteOrigin } from '../../origin';
+import GameSteps from '../../components/GameSteps.astro';
+import { icon } from '../../games/icons.mjs';
+import { STEPS, KEYS } from '../../games/read-the-beacon/steps.mjs';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const hex = '0123456789ABCDEF'.split('');
+---
+<Base title="Read the Beacon | CubeSat Classroom games" description="Decode a CubeSat beacon frame, trust the CRC, and repair a flipped bit or ask for a retransmit. A free browser game." canonical={siteOrigin + '/games/read-the-beacon/'}>
+  <SiteHeader slot="header" home={base + '/'} current="games" />
+  <div class="shell py-8 sm:py-12">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Read the Beacon</span><a class="all" href={base + '/games/'}>← All games</a></nav>
+    <h1>Read the Beacon</h1>
+    <p class="lede mt-2">Read a short telemetry frame, trust it only when the CRC passes, and repair a flipped nibble when you cannot ask again.</p>
+
+    <section class="rtb mt-5" data-rtb aria-labelledby="rtb-title">
+      <h2 id="rtb-title" class="sr-only">Game</h2>
+      <div class="top">
+        <div class="tabs" role="tablist" aria-label="Play mode">
+          <button type="button" data-mode="missions" aria-pressed="true"><Fragment set:html={icon('levels')} /> Levels</button>
+          <button type="button" data-mode="live" aria-pressed="false"><Fragment set:html={icon('globe')} /> Play with others</button>
+        </div>
+
+        <div class="tools">
+          <button type="button" data-pause class="start">Start</button>
+          <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
+          <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
+        </div>
+      </div>
+      <div class="levels" role="group" aria-label="Levels">
+        {LEVELS.map((level, i) => (
+          <button type="button" data-level={i} aria-pressed={i === 0 ? 'true' : 'false'}>
+            <span class="n">{i + 1}</span> {level.name} <span data-stars class="stars-mini">☆☆☆</span>
+          </button>
+        ))}
+      </div>
+      <div data-live class="live-note" hidden>
+        <p data-class-status aria-live="polite">Not connected.</p>
+        <p class="small">Everyone in the class room shares telemetry over MoQ. Stations are anonymous call signs. There are no names and no chat. If the relay is offline, you can still play on this computer.</p>
+      </div>
+
+      <div class="dash">
+        <dl class="numbers">
+          <div><dt>Frame</dt><dd data-frame>—</dd></div>
+          <div><dt>Accepted</dt><dd data-got>0/5</dd></div>
+          <div><dt>Retransmits</dt><dd data-retran>0</dd></div>
+          <div><dt>CRC</dt><dd data-crc>—</dd></div>
+        </dl>
+        <div class="meter">
+          <span class="t-label"><Fragment set:html={icon('check', 15)} /> Checksum</span>
+          <div class="bar" aria-hidden="true"><i data-crc-bar></i></div>
+        </div>
+      </div>
+      <p class="now" data-now></p>
+      <div class="stage">
+        <svg data-stage viewBox="0 0 640 400" role="img" aria-label="Beacon pass and current telemetry frame" aria-describedby="rtb-keys"></svg>
+        <div class="overlay" data-overlay></div>
+      </div>
+      <p class="sr-only" data-status role="status" aria-live="polite"></p>
+
+      <dl class="fields">
+        <div><dt>Sequence</dt><dd data-seq>—</dd></div>
+        <div><dt>Temperature</dt><dd data-temp>—</dd></div>
+        <div><dt>Battery</dt><dd data-volts>—</dd></div>
+        <div><dt>Flags</dt><dd data-flags>—</dd></div>
+      </dl>
+
+      <div class="nibbles" data-nibbles role="group" aria-label="Frame nibbles"></div>
+      <div class="pad" role="group" aria-label="Hex pad">
+        {hex.map(h => <button type="button" data-hex={h} disabled>{h}</button>)}
+      </div>
+      <div class="actions">
+        <button type="button" data-accept disabled>Accept</button>
+        <button type="button" data-retransmit disabled>Retransmit</button>
+        <button type="button" data-skip disabled>Skip</button>
+      </div>
+    </section>
+
+    <div class="class-board" data-class-panel hidden>
+      <h3 class="t-label">Stations playing now</h3>
+      <p data-class-total class="small">Press “Play with others” to join.</p>
+      <ol data-class-board class="log"></ol>
+      <h3 class="t-label">Heard in the class</h3>
+      <ul data-class-feed class="log"></ul>
+    </div>
+
+    <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="rtb-keys" /></div>
+    <p class="note mt-6">A desk model of a 7-byte CubeSat beacon. The CRC-8 check uses the SMBUS polynomial. The fields are a classroom scale, not a flight design. Play with others shares telemetry over Media over QUIC (MoQ) on the same relay as Catch the Pass.</p>
+  </div>
+  <SiteFooter slot="footer" />
+</Base>
+
+<script>
+  import '../../games/read-the-beacon/game';
+</script>
+
+<style>
+
+
+  .rtb { --line: #2b3a85; --panel: #121a46; --gold: #ffd23f; background: #0b1240; color: #e8ecff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
+  .rtb button { min-height: 44px; padding: .45rem .85rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; font: 700 .95rem var(--font-sans); touch-action: manipulation; }
+  .rtb button:hover:not(:disabled) { filter: brightness(1.15); }
+  .rtb button[aria-pressed="true"] { background: var(--gold); color: #0b1240; border-color: var(--gold); }
+  .rtb button:disabled { opacity: .5; cursor: not-allowed; }
+  .top { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+  .tools { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+  .tools .start { min-width: 6.5rem; background: linear-gradient(#ffe27a, #ffc62e); color: #0b1240; border-color: #ffc62e; box-shadow: 0 3px 0 #b88a10; }
+  .tools .ico { width: 2.75rem; padding: 0; display: inline-grid; place-items: center; }
+  .levels { display: flex; flex-wrap: wrap; gap: .4rem; margin: .55rem 0 .2rem; }
+  .levels button { display: inline-flex; align-items: center; gap: .4rem; }
+  .levels .n { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; background: #0b1240; color: var(--gold); font: 700 .8rem var(--font-mono); }
+  .stars-mini { font-size: .85rem; letter-spacing: .05em; }
+  .dash { display: grid; grid-template-columns: 1fr minmax(9rem, 16rem); gap: .4rem 1rem; align-items: center; margin-top: .55rem; padding: .45rem .7rem; border-radius: .7rem; background: rgb(8 12 36 / .9); border: 1px solid var(--line); }
+  .numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem .75rem; font-family: var(--font-mono); margin: 0; }
+  .numbers dt { font-size: .64rem; letter-spacing: .04em; text-transform: uppercase; opacity: .75; line-height: 1.2; }
+  .numbers dd { font-size: 1.05rem; font-weight: 800; font-variant-numeric: tabular-nums; margin: 0; }
+  .meter { display: grid; gap: .25rem; font-family: var(--font-mono); }
+  .meter .t-label { font-size: .7rem; line-height: 1.25; }
+  .bar.mid { background: #2b3a85; }
+  .bar i.hot { background: #ff7979; }
+  .bar { height: .5rem; background: #183a31; border-radius: 999px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #ff7979; }
+  .bar i.ok { background: #76e7a2; }
+  .now { min-height: 2.4rem; margin: .45rem .2rem 0; font-size: .92rem; color: #d6dcff; }
+  .stage { position: relative; aspect-ratio: 16 / 10; min-height: 16rem; background: #070b28; border-radius: .7rem; overflow: hidden; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .overlay { position: absolute; inset: 0; display: grid; align-content: safe center; justify-items: center; gap: .6rem; padding: 1rem; text-align: center; background: rgb(6 10 32 / .72); backdrop-filter: blur(2px); border-radius: .7rem; overflow: auto; }
+  .overlay[hidden] { display: none; }
+  .overlay :global(.card) { display: grid; gap: .7rem; justify-items: center; max-width: 36rem; }
+  .overlay :global(.patch) { width: 7rem; height: auto; }
+  .overlay :global(h3) { font-size: clamp(1.4rem, 3vw, 2rem); }
+  .overlay :global(p) { max-width: 36rem; margin: 0; color: #d6dcff; }
+  .overlay :global(.stars) { font-size: 2.4rem; color: var(--gold); letter-spacing: .1em; margin: 0; }
+  .overlay :global(.goal) { font-family: var(--font-mono); font-size: .9rem; color: var(--gold); }
+  .overlay :global(.row) { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
+  .overlay :global(button) { justify-self: center; min-height: 46px; padding: .5rem 1.1rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; font: 700 1rem var(--font-sans); }
+  .overlay :global(button.go) { min-height: 56px; background: linear-gradient(#ffe27a, #ffc62e); color: #0b1240; border-color: #ffc62e; box-shadow: 0 4px 0 #b88a10; font-size: 1.2rem; padding-inline: 1.6rem; }
+  .overlay :global(.steps) { list-style: none; padding: 0; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); max-width: 46rem; width: 100%; margin: 0 auto; }
+  .overlay :global(.steps li) { display: grid; gap: .3rem; justify-items: center; padding: .8rem; border-radius: .8rem; background: #18225a; border: 1px solid var(--line); color: #e8ecff; font-size: .9rem; }
+  .overlay :global(.steps .pic) { display: grid; place-items: center; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: #0b1240; border: 1px solid var(--line); color: var(--gold); }
+  .deck { display: grid; gap: .7rem; margin-top: .7rem; }
+  .group { display: grid; gap: .3rem; }
+  .group .t-label { font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; opacity: .8; }
+  .group div { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .group small { display: block; font: 600 .72rem var(--font-mono); opacity: .8; }
+  .note { color: var(--color-muted); max-width: 48rem; }
+  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; font-size: .9rem; color: var(--color-muted); }
+  .crumbs a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
+  .crumbs [aria-current] { font-weight: 600; color: var(--color-ink, inherit); }
+  .crumbs .all { margin-left: auto; padding: 0 .9rem; border-radius: 999px; background: var(--color-mist); border: 1px solid var(--color-line); text-decoration: none; }
+  @media (max-width: 520px) {
+    .dash { grid-template-columns: minmax(0, 1fr); }
+    .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .group div button { flex: 1 1 6.5rem; }
+  }
+
+  .fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem .75rem; font-family: var(--font-mono); margin: .55rem 0 0; padding: .45rem .7rem; border-radius: .7rem; background: rgb(8 12 36 / .9); border: 1px solid var(--line); }
+  .fields dt { font-size: .64rem; letter-spacing: .04em; text-transform: uppercase; opacity: .75; }
+  .fields dd { margin: 0; font-size: 1.05rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .nibbles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr)); gap: .35rem; margin-top: .7rem; }
+  .nibbles :global(.byte) { display: grid; gap: .2rem; justify-items: center; min-width: 0; }
+  .nibbles :global(.byte-label) { font: 600 .62rem var(--font-mono); letter-spacing: .04em; text-transform: uppercase; opacity: .75; }
+  .nibbles :global(.byte div) { display: flex; gap: .25rem; width: 100%; }
+  .nibbles :global(button) { flex: 1; min-width: 44px; min-height: 44px; padding: .2rem 0; font: 700 1.05rem var(--font-mono); border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; }
+  .nibbles :global(button[aria-pressed="true"]) { background: var(--gold); color: #0b1240; border-color: var(--gold); }
+  .pad { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .3rem; margin-top: .45rem; }
+  .pad button { min-height: 44px; font: 700 1rem var(--font-mono); }
+  .actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+  .actions button { flex: 1 1 6.5rem; }
+  @media (max-width: 520px) {
+    .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nibbles { grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr)); }
+    .pad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+  .tabs button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
+  .live-note { margin-top: .55rem; }
+  .live-note .small { color: #bfc9ec; font-size: .9rem; margin: .25rem 0 0; }
+  .class-board { margin-top: .7rem; }
+  .class-board .log { list-style: none; padding: 0; margin: .3rem 0 0; display: grid; gap: .3rem; font-family: var(--font-mono); font-size: .85rem; }
+  @media (max-width: 480px) { .tabs { width: 100%; } .tabs button { flex: 1; } }
+</style>
