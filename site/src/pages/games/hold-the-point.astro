@@ -17,7 +17,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell game-page game-point py-8 sm:py-12">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Hold the Point</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <GameHeading name="Hold the Point" art="point">Nudge a reaction wheel to keep the CubeSat pointed, stay inside {LIMIT_DEG}° during the contact, and leave room in the wheel.</GameHeading>
+    <GameHeading name="Hold the Point" art="point">Hold the CubeSat inside {LIMIT_DEG}°. Drag left or right — the wheel stores momentum, then it cannot help you.</GameHeading>
 
     <section class="htp mt-5" data-htp aria-labelledby="htp-title">
       <h2 id="htp-title" class="sr-only">Game</h2>
@@ -30,6 +30,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <div class="tools">
           <button type="button" data-pause class="start">Start</button>
           <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
+          <button type="button" data-mute aria-pressed="true" aria-label="Sound is muted" title="Sound is muted">Muted</button>
           <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
         </div>
       </div>
@@ -46,28 +47,28 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <p class="small">Everyone in the class room shares telemetry over MoQ. Stations are anonymous call signs. There are no names and no chat. If the relay is offline, you can still play on this computer.</p>
       </div>
 
-      <div class="dash">
-        <dl class="numbers">
-          <div><dt>Error</dt><dd data-error>—</dd></div>
-          <div><dt>Rate</dt><dd data-rate>—</dd></div>
-          <div><dt>Hold</dt><dd data-hold>0/12 s</dd></div>
-          <div><dt>Window</dt><dd data-window>—</dd></div>
-        </dl>
-        <div class="meter">
-          <span class="t-label"><Fragment set:html={icon('aim', 15)} /> Inside {LIMIT_DEG}°</span>
-          <div class="bar" aria-hidden="true"><i data-error-bar></i></div>
-          <span class="t-label">Wheel</span>
-          <div class="bar mid" aria-hidden="true"><i data-wheel-bar></i></div>
-        </div>
-      </div>
-      <p class="now" data-now></p>
       <div class="play-layout">
       <div class="stage">
         <svg data-stage viewBox="0 0 640 400" role="img" aria-label="CubeSat pointing error and reaction wheel" aria-describedby="htp-keys"></svg>
+        <div class="hud" data-hud>
+          <div class="hud-row">
+            <span>Error <strong data-error>—</strong></span>
+            <span>Rate <strong data-rate>—</strong></span>
+            <span>Hold <strong data-hold>0/12 s</strong></span>
+            <span data-window class="flag">—</span>
+          </div>
+          <div class="meter">
+            <span class="t-label">Inside {LIMIT_DEG}°</span>
+            <div class="bar" aria-hidden="true"><i data-error-bar></i></div>
+            <span class="t-label">Wheel</span>
+            <div class="bar mid" aria-hidden="true"><i data-wheel-bar></i></div>
+          </div>
+        </div>
         <div class="overlay" data-overlay></div>
       </div>
         <div class="play-controls">
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
+      <p class="now" data-now></p>
 
       <div class="deck">
         <div class="group" role="group" aria-label="Wheel torque">
@@ -170,4 +171,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .class-board { margin-top: .7rem; }
   .class-board .log { list-style: none; padding: 0; margin: .3rem 0 0; display: grid; gap: .3rem; font-family: var(--font-mono); font-size: .85rem; }
   @media (max-width: 480px) { .tabs { width: 100%; } .tabs button { flex: 1; } }
+
+  .htp[data-playing="1"] .levels, .htp:not([data-levels="1"]) .levels { display: none; }
+  .htp[data-levels="1"]:not([data-playing="1"]) .levels { display: flex; }
+  .hud { position: absolute; left: 0; right: 0; top: 0; padding: .45rem .6rem .3rem; background: linear-gradient(rgb(7 11 40 / .88), rgb(7 11 40 / 0)); pointer-events: none; z-index: 1; }
+  .hud-row { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font: 700 .78rem var(--font-mono); color: #d6dcff; }
+  .hud-row .flag { color: var(--gold, #ffd23f); }
+  .stage { position: relative; }
+  .overlay { z-index: 2; }
+  .tools [data-mute] { min-width: 5.2rem; }
+
 </style>
