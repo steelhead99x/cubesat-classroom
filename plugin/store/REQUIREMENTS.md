@@ -1,6 +1,6 @@
 # Store requirements, from official sources only
 
-Checked on 28 Nov 2026 (Pacific). Where a fact comes from a page I read myself, the URL is given. Where a fact is **not published**, it says so. Third-party blog posts were used only to find the official pages and are not cited as proof.
+Checked on 28 Nov 2026 (Pacific). Every fact has its page URL. Where a fact is **not published**, it says so. Third-party blog posts were used only to find the official pages and are not cited as proof.
 
 ## 1. Is there a public Grok plugin store submission process?
 

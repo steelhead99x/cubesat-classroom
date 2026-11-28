@@ -47,7 +47,7 @@ Needs the project owner
 - [ ] OK to deploy the MCP Worker and add its address. Nothing is deployed.
 - [ ] OK to merge the follow-up PR with the connector clauses and support page
 - [ ] **Decide which account owns the public repo.** xAI's review says a branded plugin sourced from a personal GitHub account "reads as a possible impersonation and will be questioned" and that sourcing from an official org "is the single biggest thing that speeds up review". The repo is `steelhead99x/cubesat-classroom`. Options: create a GitHub org (for example `cubesatclass`) and move the repo or publish `plugin/` there as its own repo; or submit as is and explain it in the PR notes.
-- [ ] Press submit on each form: the xAI form (https://x.ai/bot/marketplace/submit-a-plugin), the Cursor form (https://cursor.com/marketplace/publish), and, if wanted, the Claude and OpenAI portals. Open the xAI PR (a pull request on someone else's repo) or ask for a go-ahead for me to open it.
+- [ ] Press submit on each form: the xAI form (https://x.ai/bot/marketplace/submit-a-plugin), the Cursor form (https://cursor.com/marketplace/publish), and, if wanted, the Claude and OpenAI portals. Open the xAI PR (a pull request on someone else's repo) or give the maintainer a go-ahead to open it.
 - [ ] First and last name on the xAI form, and a Cursor account for the publisher identity check. The form is private to xAI. The public pages stay on "hi-kd".
 - [ ] Confirm the organization handle `cubesatclass` is free on the xAI form.
 
