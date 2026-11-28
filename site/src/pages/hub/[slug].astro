@@ -11,8 +11,13 @@ export function getStaticPaths() {
 
 const { hub } = Astro.props;
 const homeFor = (item: typeof hubs[number]) => item.home ?? 'https://' + item.host + (item.path ?? '/');
+// The public, indexed site is cubesatclass.org, so this page's canonical is the
+// org hub URL even when the same HTML is the home page of a hub host. The Worker
+// rewrites the canonical back to the hub origin when serving cubesatclass.io or
+// cubesatclass.dev at /, so those hubs stay unchanged.
+const canonical = 'https://' + classroomHost + '/hub/' + hub.slug + '/';
 ---
-<Base title={hub.name + ' | CubeSat Classroom'} description={hub.description} canonical={homeFor(hub)}>
+<Base title={hub.name + ' | CubeSat Classroom'} description={hub.description} canonical={canonical}>
   <SiteHeader slot="header" home={'https://' + classroomHost + '/'} label="Project sites"
     links={[...hubs.map(item => ({ label: item.name, href: homeFor(item), current: item.host === hub.host })), { label: 'Games', href: 'https://' + classroomHost + '/games/' }]} />
   <PageHero>

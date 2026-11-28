@@ -6,7 +6,8 @@ import { MAX_PLAYERS, WEAPON } from './logic.mjs';
 
 export const ROOM_LIFETIME_MS = 3 * 60 * 60_000;
 const LOBBY_LEASE_MS = 30_000;
-const PHASE_MS = 120_000;
+const SHOP_MS = 120_000;
+const TURN_MS = 15_000;
 const MAX_SEATS = 16;
 const randomHex = size => Array.from(crypto.getRandomValues(new Uint8Array(size)), byte => byte.toString(16).padStart(2, '0')).join('');
 const knownWeapon = id => typeof id === 'string' && Object.hasOwn(WEAPON, id);
@@ -32,7 +33,7 @@ function commit(room, action, now) {
   room.actions.push(action);
   room.rising = null;
   room.picks = {};
-  room.deadline = room.match.phase === 'over' ? null : now + PHASE_MS;
+  room.deadline = room.match.phase === 'over' ? null : now + (room.match.phase === 'play' ? TURN_MS : SHOP_MS);
 }
 
 function advance(room, now) {
@@ -53,7 +54,7 @@ function command(room, seat, input, now) {
     const names = Object.fromEntries(room.seats.slice(0, MAX_PLAYERS).map(s => [s.player, s.callsign]));
     room.host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], order, names, rounds: Math.max(3, order.length) };
     room.match = matchFor(room.host);
-    room.deadline = now + PHASE_MS;
+    room.deadline = now + SHOP_MS;
   } else if (room.match && input.version === room.actions.length) {
     if (input.kind === 'shop' && room.match.phase === 'shop' && room.host.order.includes(seat.player)) {
       if (Array.isArray(input.buys) && input.buys.length <= 40 && input.buys.every(knownWeapon)

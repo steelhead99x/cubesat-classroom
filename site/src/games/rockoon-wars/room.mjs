@@ -32,7 +32,7 @@ import { WEAPON, createMatch, buy, startRound, fire, skip } from './logic.mjs';
  * session under <player>/<session> instead of <player> (see net.ts), which a v5 client can't
  * follow.
  */
-export const ROOM_PROTOCOL = 6;
+export const ROOM_PROTOCOL = 7;
 export const ROOM_NAMESPACE = `rockoon-battle-v${ROOM_PROTOCOL}`;
 
 const ID = /^[0-9a-f]{12}$/;
@@ -79,6 +79,13 @@ export function cleanSnapshot(raw) {
   }
   // Display only: the turn number whose balloon this player has lifted but not yet released,
   // so other screens can show it rising. It never changes the match.
+  if (raw.forecast && int(raw.forecast.turn, 0, 9999) !== null && typeof raw.forecast.high === 'boolean') {
+    out.forecast = { turn: raw.forecast.turn, high: raw.forecast.high };
+  }
+  const clockTurn = int(raw.clock?.turn, 0, 9999), until = int(raw.clock?.until, 0, 1e14);
+  if (clockTurn !== null && until !== null) out.clock = { turn: clockTurn, until };
+  const notice = int(raw.notice, 1, Number.MAX_SAFE_INTEGER);
+  if (notice !== null) out.notice = notice;
   const rising = int(raw.rising, 0, 9999);
   if (rising !== null) out.rising = rising;
   // This player is catching up (it has just rejoined, or just met a player with history it
@@ -381,7 +388,7 @@ function unmark(snap, ref) {
  * this screen has given up on. `id` is the committer (committerFor). Writes into that player's
  * own snapshot and returns true when it added an entry.
  */
-export function commit(match, host, snapshots, gone = [], id = host.order[0]) {
+export function commit(match, host, snapshots, gone = [], id = host.order[0], expired = false) {
   const get = getter(snapshots);
   const mine = get(id);
   if (!mine || match.phase === 'over') return false;
@@ -400,7 +407,7 @@ export function commit(match, host, snapshots, gone = [], id = host.order[0]) {
   if (historyEntry(host, get, 'log', k, owner, gone)) return false;
   const shot = get(owner)?.turns?.[k];
   if (shot) mine.log[k] = { angle: shot.angle, power: shot.power, weapon: shot.weapon };
-  else if (gone.includes(owner)) mine.log[k] = 'skip';
+  else if (expired || gone.includes(owner)) mine.log[k] = 'skip';
   else return false;
   unmark(mine, `L${k}`);
   return true;
