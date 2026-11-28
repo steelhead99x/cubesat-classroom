@@ -1,6 +1,13 @@
-// Game rules for /games/read-the-beacon/. A compact 7-byte beacon frame and a
-// desk-model CRC-8 check, so a class can talk about sync, sequence, flags and
-// why a bad checksum means "do not trust this packet."
+// Game rules for /games/read-the-beacon/. A real-time downlink pass:
+// 7-byte classroom frames stream in, some with a flipped bit. Keep a frame
+// only when you trust it. Drop it when the CRC should fail. A wrong call,
+// or letting the window close, costs you the pass.
+//
+// The CRC-8/SMBUS check (polynomial 0x07, init 0, no final XOR) is a desk
+// model. Flight amateur frames on AX.25 use a 16-bit FCS (AX.25 2.2 §4.4.2;
+// the same CRC-CCITT as ISO/IEC 3309). Timing is slowed so a person can
+// judge a frame; a real 1200 bit/s BPSK beacon (FUNcube-1 / AO-73 on
+// 145.935 MHz, AMSAT-UK) would deliver these 56 bits in about 47 ms.
 
 export const SYNC = 0xa5;
 export const FRAME_LEN = 7;
@@ -58,59 +65,6 @@ export function flipBit(bytes, byteIndex, bit) {
   return out;
 }
 
-export function setNibble(bytes, nibbleIndex, value) {
-  const out = Uint8Array.from(bytes);
-  const i = nibbleIndex >> 1;
-  if (i < 0 || i >= out.length) return out;
-  const nibble = value & 0x0f;
-  out[i] = nibbleIndex % 2 === 0 ? ((nibble << 4) | (out[i] & 0x0f)) : ((out[i] & 0xf0) | nibble);
-  return out;
-}
-
-export const LEVELS = [
-  {
-    id: 'clean-copy',
-    name: 'Clean copy',
-    summary: 'Five clean frames in a row. Accept each one after you have read the temperature and voltage.',
-    frames: 5,
-    flip: 0,
-    retran: 0,
-    need: 5,
-  },
-  {
-    id: 'bit-flip',
-    name: 'A flipped bit',
-    summary: 'Some frames have one bit flipped. The CRC will fail. Use a retransmit to get a clean copy.',
-    frames: 6,
-    flip: 3,
-    retran: 3,
-    need: 6,
-  },
-  {
-    id: 'nibble-repair',
-    name: 'Repair a nibble',
-    summary: 'You only get one retransmit. Fix the other bad frames by correcting a hex nibble until the CRC passes.',
-    frames: 6,
-    flip: 3,
-    retran: 1,
-    need: 6,
-  },
-  {
-    id: 'noisy-pass',
-    name: 'A noisy pass',
-    summary: 'A longer, noisier pass. Accept every good frame, and spend your two retransmits carefully.',
-    frames: 8,
-    flip: 5,
-    retran: 2,
-    need: 7,
-  },
-  {
-    id: 'last-downlink', name: 'Last downlink',
-    summary: 'Recover nine of ten frames before contact ends. Six are damaged and you can request only one repeat.',
-    frames: 10, flip: 6, retran: 1, need: 9,
-  },
-];
-
 function mulberry(seed) {
   let a = seed >>> 0;
   return () => {
@@ -134,20 +88,101 @@ function makeClean({ seq, rng }) {
 }
 
 function corrupt(clean, rng) {
-  // Flip one data bit, never the CRC itself, so a nibble repair or a retransmit can fix it.
+  // Flip one data bit, never the CRC itself.
   const byteIndex = 1 + Math.floor(rng() * 5);
   const bit = Math.floor(rng() * 8);
   return { bytes: flipBit(clean, byteIndex, bit), byteIndex, bit };
 }
 
+/** Passes get shorter, noisier and stingier with repeats. showCrc fades out so you have to judge the bits. */
+export const LEVELS = [
+  {
+    id: 'first-lock',
+    name: 'First lock',
+    summary: 'A clean 1200 bit/s-style pass, slowed so you can see each frame. Keep the good ones. Drop the two that fail the CRC.',
+    frames: 8,
+    flip: 2,
+    retran: 2,
+    need: 6,
+    windowMs: 2800,
+    gapMs: 350,
+    showCrc: true,
+    noise: 0,
+  },
+  {
+    id: 'bit-flip',
+    name: 'Flipped bits',
+    summary: 'Four frames arrive with one bit flipped. The CRC will fail. Spend repeats only when you are unsure.',
+    frames: 10,
+    flip: 4,
+    retran: 2,
+    need: 8,
+    windowMs: 2200,
+    gapMs: 280,
+    showCrc: true,
+    noise: 0.08,
+  },
+  {
+    id: 'weak-snr',
+    name: 'Weak signal',
+    summary: 'The beacon is down in the noise. The CRC hint is gone. Judge each frame before the window closes.',
+    frames: 10,
+    flip: 5,
+    retran: 2,
+    need: 7,
+    windowMs: 1800,
+    gapMs: 220,
+    showCrc: false,
+    noise: 0.18,
+  },
+  {
+    id: 'short-pass',
+    name: 'Short pass',
+    summary: 'A low, fast pass. Ten frames, tight windows, one repeat. Recover eight good copies before loss of signal.',
+    frames: 10,
+    flip: 5,
+    retran: 1,
+    need: 8,
+    windowMs: 1400,
+    gapMs: 160,
+    showCrc: false,
+    noise: 0.22,
+  },
+  {
+    id: 'last-downlink',
+    name: 'Last downlink',
+    summary: 'Twelve frames, six damaged, one repeat, no hint. Miss two good frames or keep two bad ones and the log is ruined.',
+    frames: 12,
+    flip: 6,
+    retran: 1,
+    need: 9,
+    windowMs: 1200,
+    gapMs: 120,
+    showCrc: false,
+    noise: 0.3,
+  },
+];
+
 export function createGame(level, seed = 1) {
   const rng = mulberry((seed ^ 0x9e3779b9) >>> 0);
   const source = [];
+  let t = 0;
   for (let seq = 0; seq < level.frames; seq++) {
     const clean = makeClean({ seq, rng });
     const shouldFlip = seq < level.flip;
     const hit = shouldFlip ? corrupt(clean, rng) : { bytes: Uint8Array.from(clean), byteIndex: -1, bit: -1 };
-    source.push({ clean, heard: Uint8Array.from(hit.bytes), flipByte: hit.byteIndex, flipBit: hit.bit });
+    const arriveAt = t;
+    const deadline = t + level.windowMs;
+    source.push({
+      clean,
+      heard: Uint8Array.from(hit.bytes),
+      flipByte: hit.byteIndex,
+      flipBit: hit.bit,
+      arriveAt,
+      deadline,
+      call: null, // 'keep' | 'drop' | 'miss' | 'repeat-keep' later stored as keep after fix
+    });
+    t = deadline + level.gapMs;
   }
   return {
     level,
@@ -162,69 +197,160 @@ export function createGame(level, seed = 1) {
     retranLeft: level.retran,
     accepted: [],
     rejected: 0,
+    droppedGood: 0,
+    missed: 0,
+    combo: 0,
+    maxCombo: 0,
+    score: 0,
+    flashes: [], // { kind, seq, at } for juice; trimmed by the drawer
     stars: 0,
+    passMs: t - level.gapMs,
   };
 }
 
-export function currentDecode(game) {
-  return decodeFrame(game.current);
+export function currentIndex(game) {
+  if (game.ended) return -1;
+  for (let i = 0; i < game.source.length; i++) {
+    const f = game.source[i];
+    if (f.call == null && game.t >= f.arriveAt && game.t <= f.deadline) return i;
+  }
+  return -1;
 }
 
-export function accept(game) {
+export function currentFrame(game) {
+  const i = currentIndex(game);
+  return i < 0 ? null : game.source[i];
+}
+
+export function currentDecode(game) {
+  const f = currentFrame(game);
+  if (!f) return decodeFrame(game.current);
+  return decodeFrame(f.heard);
+}
+
+function resolve(game, call) {
   if (game.ended) return game;
-  const read = decodeFrame(game.current);
-  if (!read.ok) {
+  const i = currentIndex(game);
+  if (i < 0) return game;
+  const frame = game.source[i];
+  const read = decodeFrame(frame.heard);
+  const correct = (call === 'keep' && read.ok) || (call === 'drop' && !read.ok);
+  frame.call = call;
+  game.index = i;
+  game.current = Uint8Array.from(frame.heard);
+  if (call === 'keep' && read.ok) {
+    game.accepted.push(read);
+    game.combo += 1;
+    game.maxCombo = Math.max(game.maxCombo, game.combo);
+    game.score += 100 + Math.min(5, game.combo - 1) * 20;
+    game.flashes.push({ kind: 'keep', seq: i, at: game.t, ok: true });
+  } else if (call === 'drop' && !read.ok) {
+    game.combo += 1;
+    game.maxCombo = Math.max(game.maxCombo, game.combo);
+    game.score += 150 + Math.min(5, game.combo - 1) * 20;
+    game.flashes.push({ kind: 'drop', seq: i, at: game.t, ok: true });
+  } else if (call === 'keep' && !read.ok) {
     game.rejected += 1;
-    return game;
+    game.combo = 0;
+    game.score = Math.max(0, game.score - 80);
+    game.flashes.push({ kind: 'keep', seq: i, at: game.t, ok: false });
+  } else if (call === 'drop' && read.ok) {
+    game.droppedGood += 1;
+    game.combo = 0;
+    game.score = Math.max(0, game.score - 60);
+    game.flashes.push({ kind: 'drop', seq: i, at: game.t, ok: false });
   }
-  game.accepted.push(read);
-  advance(game);
+  maybeFinish(game);
   return game;
 }
 
+export function keep(game) { return resolve(game, 'keep'); }
+export function drop(game) { return resolve(game, 'drop'); }
+
+/** Spend one repeat: replace the current heard frame with the clean copy and briefly extend the window. */
 export function retransmit(game) {
   if (game.ended || game.retranLeft <= 0) return game;
+  const i = currentIndex(game);
+  if (i < 0) return game;
+  const frame = game.source[i];
+  if (decodeFrame(frame.heard).ok) return game; // don't waste a repeat on a clean frame
   game.retranLeft -= 1;
-  game.current = Uint8Array.from(game.source[game.index].clean);
+  frame.heard = Uint8Array.from(frame.clean);
+  frame.deadline = Math.max(frame.deadline, game.t + Math.min(900, game.level.windowMs * 0.6));
+  game.current = Uint8Array.from(frame.heard);
+  game.score = Math.max(0, game.score - 15);
+  game.flashes.push({ kind: 'repeat', seq: i, at: game.t, ok: true });
   return game;
 }
 
-export function repairNibble(game, nibbleIndex, value) {
+export function tick(game, dtMs) {
   if (game.ended) return game;
-  game.current = setNibble(game.current, nibbleIndex, value);
-  return game;
-}
-
-function advance(game) {
-  if (game.index + 1 >= game.level.frames) {
-    finish(game);
-    return;
+  const dt = Math.max(0, dtMs);
+  game.t += dt;
+  for (const frame of game.source) {
+    if (frame.call == null && game.t > frame.deadline) {
+      frame.call = 'miss';
+      game.missed += 1;
+      game.combo = 0;
+      game.score = Math.max(0, game.score - 40);
+      game.flashes.push({ kind: 'miss', seq: frame.clean[1], at: game.t, ok: false });
+    }
   }
-  game.index += 1;
-  game.current = Uint8Array.from(game.source[game.index].heard);
+  const i = currentIndex(game);
+  if (i >= 0) {
+    game.index = i;
+    game.current = Uint8Array.from(game.source[i].heard);
+  }
+  maybeFinish(game);
+  return game;
 }
 
-export function skipFrame(game) {
-  if (game.ended) return game;
-  advance(game);
-  return game;
+function maybeFinish(game) {
+  if (game.ended) return;
+  const allCalled = game.source.every(f => f.call != null);
+  const pastEnd = game.t >= game.passMs && allCalled;
+  if (!allCalled && !pastEnd) return;
+  if (!allCalled) return;
+  finish(game);
 }
 
 function finish(game) {
   game.ended = true;
   const need = game.level.need;
-  game.won = game.accepted.length >= need;
+  const good = game.accepted.length;
+  game.won = good >= need && game.rejected <= 1;
+  const accuracy = (good + game.source.filter(f => f.call === 'drop' && !decodeFrame(f.heard).ok).length) / game.level.frames;
   if (game.won) {
-    const extra = game.accepted.length - need;
-    const leftover = game.retranLeft;
-    game.stars = leftover >= 1 && extra >= 0 && game.rejected === 0 ? 3 : extra >= 0 && game.rejected <= 1 ? 2 : 1;
-    if (game.accepted.length === game.level.frames && game.rejected === 0) game.stars = 3;
-    game.message = `You accepted ${game.accepted.length} good frames of ${game.level.frames}.`;
+    let stars = 1;
+    if (accuracy >= 0.8 && game.rejected === 0) stars = 2;
+    if (accuracy >= 0.95 && game.rejected === 0 && game.missed === 0 && game.maxCombo >= 4) stars = 3;
+    if (good === game.level.frames && game.rejected === 0 && game.droppedGood === 0 && game.missed === 0) stars = 3;
+    game.stars = stars;
+    game.score += stars * 50 + game.retranLeft * 25;
+    game.message = `${good} good frames in the log, ${game.rejected} bad kept, ${game.droppedGood} good dropped, ${game.missed} missed.`;
   } else {
-    game.message = `You needed ${need} good frames, and accepted ${game.accepted.length}. Use a retransmit or repair a nibble when the CRC fails.`;
+    game.stars = 0;
+    game.message = `You needed ${need} good frames in the log. You kept ${good}, let ${game.missed} time out, and trusted ${game.rejected} that failed the CRC.`;
   }
+}
+
+export function windowProgress(game) {
+  const f = currentFrame(game);
+  if (!f) return 0;
+  const span = f.deadline - f.arriveAt;
+  if (span <= 0) return 1;
+  return Math.max(0, Math.min(1, (game.t - f.arriveAt) / span));
+}
+
+export function passProgress(game) {
+  if (game.passMs <= 0) return 1;
+  return Math.max(0, Math.min(1, game.t / game.passMs));
 }
 
 export function starsFor(game) {
   return game.ended && game.won ? game.stars : 0;
 }
+
+// Back-compat aliases used by older call sites / docs examples.
+export const accept = keep;
+export const skipFrame = drop;
