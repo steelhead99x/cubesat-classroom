@@ -2,34 +2,32 @@
 title: Read the Beacon
 patch: Telemetry
 order: 15
-summary: Decode a short CubeSat beacon, trust a frame only when its CRC passes, and repair a flipped nibble when you cannot ask again.
+summary: Catch a CubeSat beacon during a short pass. Keep a frame only when you trust its CRC, and drop it when a bit has flipped.
 minutes: 15
 skill: Telemetry decoding
 tool:
   name: Read the Beacon
-  href: /games/read-the-beacon/#step-crc
-  note: A game. Everything you see is a desk model of a 7-byte beacon. The CRC-8 check uses the SMBUS polynomial. The fields are a classroom scale, not a flight design.
+  href: /games/read-the-beacon/#step-keep
+  note: A game. The 7-byte frame and CRC-8/SMBUS check are a classroom model. Real amateur AX.25 beacons use a 16-bit FCS, and a 1200 bit/s beacon would send these 56 bits in about 47 ms; the game slows that so you can judge each frame.
 beginner:
   steps:
-    - Open the game and play level 1, **Clean copy**. Read the temperature and voltage on each frame. Press Accept only when the CRC says Pass.
-    - Write down the sequence numbers and voltages you accepted, and how many stars you earned. A star opens the next level.
-    - Play level 2, **A flipped bit**. When the CRC fails, press Retransmit, then Accept the clean copy.
-    - Press **Play with others** to join the class room over MoQ. If the relay is offline, you can still play on this computer.
-  check: You have a list of accepted voltages from Clean copy, and you know what you pressed when a CRC failed on A flipped bit.
-  discuss: Why is it safer to throw away a frame with a bad CRC than to write its temperature in your log?
+    - "Open the game and press Start on **First lock**. Keep each frame whose CRC passes. Drop the ones that fail. Write the number of good frames you logged and your score."
+    - "Play **Flipped bits**. When a frame fails the CRC, try a Repeat once, then Keep the clean copy. Count how many repeats you had left."
+    - "Press **Play with others** to join the class room over MoQ. If the relay is offline, you can still play on this computer."
+  check: You have a score from First lock, and you know what you pressed when a CRC failed on Flipped bits.
+  discuss: Why is it safer to drop a frame with a bad CRC than to write its temperature in your log?
 intermediate:
   steps:
-    - Levels open in order. The game remembers stars in this browser.
-    - Play **A flipped bit** and count how many retransmits you used. Then play **Repair a nibble**. You only get one retransmit, so fix at least one frame with the hex pad.
-    - On a repaired frame, write the byte you changed and whether the CRC passed afterwards.
-    - Play **A noisy pass**. Make a table of level, frames accepted, retransmits used, and frames you repaired or skipped.
-  check: Your table has at least three runs, and you can say in one sentence when you would rather retransmit than repair.
-  discuss: A retransmit costs time and power on the CubeSat. What do you give up by repairing on the ground instead, and what do you keep?
+    - "Passes open in order. The game remembers stars in this browser."
+    - "Play **Weak signal**. There is no CRC hint. Make a table of kept, dropped, missed and repeats used."
+    - "Play **Short pass**. The windows are tighter and you have one repeat. Compare your score with Weak signal."
+  check: Your table has at least two later passes, and you can say in one sentence when you would rather spend a repeat than drop the frame.
+  discuss: A retransmit costs time and power on the CubeSat, and the pass will not wait. What do you give up by asking for a repeat, and what do you keep?
 professional:
   steps:
-    - Read `crc8`, `encodeFrame` and `decodeFrame` in `site/src/games/read-the-beacon/logic.mjs`. The check is CRC-8/SMBUS over the first six bytes.
-    - Take one failed frame from **Repair a nibble**. Work out the CRC of the six data bytes by hand or with a short programme, then find the nibble that makes the CRC match. Compare that with what the game accepts.
-    - If you use an SI (Super Intelligence) assistant to check the arithmetic, you still write the working yourself.
-  check: You have a CRC value and a repaired nibble, with working, and one observation from the game that agrees or disagrees with them.
-  discuss: A CRC detects many flipped bits, but not all patterns, and it does not tell you which bit failed. Which of your conclusions would change with a stronger code, and which would not?
+    - "Read `crc8`, `encodeFrame` and `decodeFrame` in `site/src/games/read-the-beacon/logic.mjs`. The check is CRC-8/SMBUS over the first six bytes."
+    - "Work out the CRC of a six-byte body by hand or with a short programme, then flip one data bit and show that the check fails. Compare that with a failed frame in **Last downlink**."
+    - "If you use an SI (Super Intelligence) assistant to check the arithmetic, you still write the working yourself."
+  check: You have a CRC value and a flipped-bit counter-example, with working, and one observation from the game that agrees or disagrees with them.
+  discuss: A CRC detects many flipped bits, but not all patterns, and it does not tell you which bit failed. Which of your conclusions would change with a 16-bit AX.25 FCS, and which would not?
 ---
