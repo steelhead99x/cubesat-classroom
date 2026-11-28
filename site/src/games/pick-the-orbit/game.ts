@@ -1,4 +1,4 @@
-// Pick the Orbit: drawing, input and the mission loop. The rules are in logic.mjs.
+// Pick the Orbit: place a circular LEO on a globe, then launch. Rules in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
@@ -8,16 +8,52 @@ type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-pto]');
 if (root) init(root);
 
+function makeSound(key: string) {
+  let ctx: AudioContext | null = null;
+  let muted = true;
+  try { muted = localStorage.getItem(key) !== '0'; } catch { /* private mode */ }
+  const ensure = () => {
+    if (muted) return null;
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return null;
+    ctx ??= new AC();
+    if (ctx.state === 'suspended') void ctx.resume();
+    return ctx;
+  };
+  const tone = (freq: number, dur: number, type: OscillatorType, gain = 0.04, slide = 0) => {
+    const ac = ensure(); if (!ac) return;
+    const o = ac.createOscillator(); const g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, ac.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), ac.currentTime + dur);
+    g.gain.setValueAtTime(gain, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
+  };
+  return {
+    get muted() { return muted; },
+    setMuted(v: boolean) {
+      muted = v;
+      try { localStorage.setItem(key, muted ? '1' : '0'); } catch { /* private mode */ }
+      if (!muted) ensure();
+    },
+    tick() { tone(520, 0.04, 'sine', 0.02); },
+    launch() { tone(200, 0.18, 'sawtooth', 0.05, 400); setTimeout(() => tone(880, 0.12, 'square', 0.035), 160); },
+    win() { tone(392, 0.12, 'square', 0.04); setTimeout(() => tone(523, 0.12, 'square', 0.04), 100); setTimeout(() => tone(659, 0.2, 'square', 0.045), 200); },
+    fail() { tone(180, 0.32, 'triangle', 0.05, -80); },
+    hit() { tone(990, 0.1, 'square', 0.035); },
+  };
+}
+const buzz = (ms: number) => { try { navigator.vibrate?.(ms); } catch { /* no haptic */ } };
+
 function init(root: HTMLElement) {
   const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const overlay = $('[data-overlay]');
   const statusLine = $('[data-status]');
-  const svg = $<SVGSVGElement>('svg[data-stage]');
-  const altInput = $<HTMLInputElement>('[data-alt]');
-  const incInput = $<HTMLInputElement>('[data-inc]');
+  const canvas = $<HTMLCanvasElement>('canvas[data-stage]');
+  const ctx = canvas.getContext('2d')!;
+  const sound = makeSound('pick-the-orbit:muted');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const bestKey = 'pick-the-orbit:best';
-  const howtoKey = 'pick-the-orbit:how-to-seen';
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
     try {
@@ -28,161 +64,382 @@ function init(root: HTMLElement) {
           if (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3) out[l.id] = v as number;
         }
       }
-    } catch { /* private mode or bad JSON */ }
+    } catch { /* private mode */ }
     return out;
   })();
 
-  let levelIndex = 0, game: Game | null = null, running = false, helpOpen = false, afterHelp: string | null = null;
+  let levelIndex = 0, game: Game | null = null, running = false, helpOpen = false;
+  let raf = 0, lastTs = 0, drag: 'alt' | 'inc' | 'raan' | null = null, hover: 'alt' | 'inc' | 'raan' | null = null;
+  let animT = 0, flashHit = 0;
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   const announce = (t: string) => { statusLine.textContent = t; };
   const unlocked = (i: number) => i === 0 || (best[G.LEVELS[i - 1].id] ?? 0) >= 1;
+
   function paintLevels() {
     levelButtons.forEach((b, i) => {
       const s = best[G.LEVELS[i].id] ?? 0, lock = !unlocked(i);
       b.disabled = lock; b.setAttribute('aria-pressed', String(i === levelIndex));
       const stars = b.querySelector('[data-stars]');
-      if (stars) stars.textContent = lock ? 'locked' : '★'.repeat(s) + '☆'.repeat(3 - s);
+      if (stars) stars.textContent = lock ? 'locked' : (s ? '★'.repeat(s) + '☆'.repeat(3 - s) : '');
       b.setAttribute('aria-label', `Mission ${i + 1}, ${G.LEVELS[i].name}, ${lock ? 'locked' : s + ' of 3 stars'}`);
     });
   }
-  const seenHowto = () => { try { return localStorage.getItem(howtoKey) === '1'; } catch { return false; } };
-  const markHowto = () => { try { localStorage.setItem(howtoKey, '1'); } catch { /* private mode */ } };
   function setOverlay(html: string | null) {
     if (!html) { overlay.innerHTML = ''; overlay.hidden = true; return; }
     overlay.hidden = false; overlay.innerHTML = html;
   }
-  const helpCard = () => `<div class="card"><h3>How to play</h3><ul class="steps">${STEPS.map((s, i) => `<li><span class="pic">${icon(s.pic, 22)}</span><strong>${i + 1}. ${s.title}</strong><span>${s.text}</span></li>`).join('')}</ul><div class="row"><button type="button" class="go" data-act="close-help">Got it</button></div></div>`;
+  const helpCard = () => `<div class="card"><h3>How to play</h3><ul class="steps">${STEPS.map((s, i) => `<li><span class="pic">${icon(s.pic, 22)}</span><strong>${i + 1}. ${s.title}</strong><span>${s.text}</span></li>`).join('')}</ul><div class="row"><button type="button" class="go" data-act="close-help">Back to the globe</button></div></div>`;
   const idleCard = () => {
     const level = G.LEVELS[levelIndex];
-    return `<div class="card">${patch('orbit', 'Pick the Orbit')}<h3>${level.name}</h3><p class="goal">${level.summary}</p>
-      <p>A circular low-Earth orbit. Period and eclipse depend on altitude. The highest latitude you fly over depends on inclination.</p>
-      <div class="row"><button type="button" class="go" data-act="start">Start</button><button type="button" data-act="help">How to play</button></div></div>`;
+    const window = level.windowMs ? ` You have ${(level.windowMs / 1000).toFixed(0)} seconds to launch.` : '';
+    return `<div class="card slim">${patch('orbit', 'Pick the Orbit')}<h3>${level.name}</h3><p class="goal">${level.summary}${window}</p>
+      <div class="row"><button type="button" class="go" data-act="start">Plan this mission</button></div></div>`;
   };
   const endCard = (g: Game) => {
     const s = G.starsFor(g), next = levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1);
-    return `<div class="card"><h3>${g.won ? 'Mission fit' : 'Not yet'}</h3>${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>` : ''}<p>${g.message}</p>
-      <div class="row"><button type="button" class="go" data-act="${next && g.won ? 'next' : 'again'}">${next && g.won ? 'Next mission' : 'Try again'}</button><button type="button" data-act="help">How to play</button></div></div>`;
+    return `<div class="card slim"><h3>${g.won ? 'Orbit holds' : 'Mission missed'}</h3>
+      ${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p><p class="score">${g.score} points</p>` : ''}<p>${g.message}</p>
+      <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next mission' : 'Replan'}</button><button type="button" data-act="restart">Same mission</button></div></div>`;
   };
-  function showIdle() { running = false; helpOpen = false; game = null; setOverlay(seenHowto() ? idleCard() : helpCard()); if (!seenHowto()) helpOpen = true; paintHud(); draw(); }
-  function start() {
-    markHowto(); helpOpen = false;
-    game = G.createGame(G.LEVELS[levelIndex]);
-    running = true;
-    altInput.value = String(game.altKm);
-    incInput.value = String(game.incDeg);
-    setOverlay(null);
-    announce(`Started ${G.LEVELS[levelIndex].name}.`);
-    paintHud(); draw();
+
+  function paintMute() {
+    const btn = root.querySelector<HTMLButtonElement>('[data-mute]');
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', String(!sound.muted));
+    btn.setAttribute('aria-label', sound.muted ? 'Sound is off' : 'Sound is on');
+    btn.title = sound.muted ? 'Sound off' : 'Sound on';
+    btn.innerHTML = icon(sound.muted ? 'sound-off' : 'sound-on', 18);
   }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; setOverlay(helpCard()); }
-  function closeHelp() { helpOpen = false; markHowto(); if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; } if (!game) { setOverlay(idleCard()); return; } if (game.ended) { setOverlay(endCard(game)); return; } setOverlay(null); }
-  function recordStars(g: Game) {
-    if (!g.won) return;
+
+  function preview() {
+    const g = game ?? G.createGame(G.LEVELS[levelIndex], 1);
+    return G.evaluate(g.level, g.altKm, g.incDeg, g.raanDeg);
+  }
+
+  function paintHud() {
+    const g = game;
+    const ev = preview();
+    const set = (sel: string, v: string) => { const el = root.querySelector(sel); if (el) el.textContent = v; };
+    set('[data-alt-read]', `${Math.round(g?.altKm ?? 500)} km`);
+    set('[data-inc-read]', `${(g?.incDeg ?? 55).toFixed(1)}°`);
+    set('[data-period]', `${ev.periodMin.toFixed(1)} min`);
+    set('[data-passes]', ev.passes.toFixed(1));
+    set('[data-eclipse]', `${(ev.eclipse * 100).toFixed(1)}%`);
+    set('[data-lat]', `${ev.maxLat.toFixed(1)}°`);
+    const fit = root.querySelector('[data-fit]');
+    if (fit) {
+      fit.textContent = ev.ok ? 'On target' : 'Not yet';
+      fit.className = ev.ok ? 'ok' : '';
+    }
+    const bar = root.querySelector<HTMLElement>('[data-fit-bar]');
+    if (bar) bar.style.width = ev.ok ? '100%' : `${Math.max(8, 40 + ev.hits.filter(h => h.ok).length * 20)}%`;
+    const clock = root.querySelector('[data-window]');
+    if (clock) {
+      const left = g && running && !g.launched ? G.windowLeft(g) : null;
+      clock.textContent = left == null ? (g?.level.windowMs ? 'Open' : '—') : `${Math.ceil(left / 1000)} s`;
+    }
+    const now = root.querySelector('[data-now]');
+    if (now) {
+      if (!running) now.textContent = 'Drag the orbit on the globe, then launch.';
+      else if (g?.ended) now.textContent = g.message;
+      else if (ev.ok) now.textContent = 'The track crosses every target. Launch when you are ready.';
+      else now.textContent = ev.reasons[0] ?? 'Adjust the orbit until the track hits each target.';
+    }
+    const list = root.querySelector('[data-targets]');
+    if (list) {
+      list.replaceChildren(...ev.hits.map(h => {
+        const li = document.createElement('li');
+        li.className = h.ok ? 'ok' : '';
+        li.textContent = `${h.name}: ${h.passes} pass${h.passes === 1 ? '' : 'es'} (need ${h.need})`;
+        return li;
+      }));
+    }
+    const launchBtn = root.querySelector<HTMLButtonElement>('[data-launch]');
+    if (launchBtn) {
+      launchBtn.disabled = !running || !g || !!g.launched;
+      launchBtn.textContent = g?.launched ? 'Launched' : 'Launch';
+    }
+    const startBtn = root.querySelector<HTMLButtonElement>('[data-pause]');
+    if (startBtn) startBtn.textContent = !running || (g && g.ended) ? 'Start' : 'Replan';
+    paintMute();
+  }
+
+  function sizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+
+  function layout() {
+    const w = canvas.width, h = canvas.height;
+    const cx = w * 0.48, cy = h * 0.52, r = Math.min(w, h) * 0.32;
+    return { w, h, cx, cy, r };
+  }
+
+  function project(lat: number, lon: number, cx: number, cy: number, r: number) {
+    const la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
+    const x = cx + r * Math.cos(la) * Math.sin(lo);
+    const y = cy - r * Math.sin(la);
+    const z = Math.cos(la) * Math.cos(lo);
+    return { x, y, z, front: z >= 0 };
+  }
+
+  function draw() {
+    sizeCanvas();
+    const { w, h, cx, cy, r } = layout();
+    const g = game ?? G.createGame(G.LEVELS[levelIndex], 1);
+    const ev = game?.sim && game.launched ? game.sim : G.evaluate(g.level, g.altKm, g.incDeg, g.raanDeg);
+    ctx.clearRect(0, 0, w, h);
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#02010c'); bg.addColorStop(1, '#0a1638');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,.7)';
+    for (let i = 0; i < 50; i++) ctx.fillRect(((i * 89) % 200) / 200 * w, ((i * 47) % 160) / 200 * h, 1.2, 1.2);
+
+    // Earth
+    const earth = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.2, cx, cy, r);
+    earth.addColorStop(0, '#4aa3ff'); earth.addColorStop(0.55, '#1a5fbf'); earth.addColorStop(1, '#06214a');
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = earth; ctx.fill();
+    // simple land blobs (not a map, just a globe cue)
+    const lands = [
+      [15, -90, 28, 40], [40, 10, 22, 18], [0, 20, 30, 22], [10, 80, 22, 18],
+      [-20, 130, 26, 20], [-40, -70, 18, 14], [70, 40, 16, 20],
+    ];
+    for (const [lat, lon, a, b] of lands) {
+      const p = project(lat, lon, cx, cy, r);
+      if (!p.front) continue;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, a * r / 140, b * r / 140, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(40,140,80,.55)'; ctx.fill();
+    }
+    // night cap
+    ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2);
+    ctx.fillStyle = 'rgba(0,0,20,.28)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(200,220,255,.35)'; ctx.lineWidth = 2; ctx.stroke();
+
+    // ground track
+    ctx.beginPath();
+    let started = false;
+    for (const p of ev.track) {
+      const q = project(p.lat, p.lon, cx, cy, r);
+      if (!q.front) { started = false; continue; }
+      if (!started) { ctx.moveTo(q.x, q.y); started = true; } else ctx.lineTo(q.x, q.y);
+    }
+    ctx.strokeStyle = ev.ok ? 'rgba(140,255,190,.9)' : 'rgba(255,210,63,.85)';
+    ctx.lineWidth = 2; ctx.stroke();
+
+    // targets
+    for (const t of g.level.targets) {
+      const q = project(t.lat, t.lon, cx, cy, r);
+      if (!q.front) continue;
+      const hit = ev.hits.find(h => h.id === t.id);
+      ctx.beginPath(); ctx.arc(q.x, q.y, 6 * r / 140, 0, Math.PI * 2);
+      ctx.fillStyle = hit?.ok ? '#8dffb0' : '#ff6b5a';
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = `${Math.round(11 * w / 640)}px ui-sans-serif, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillText(t.name, q.x + 8, q.y - 6);
+    }
+
+    // orbit ellipse in the image plane, tilted by inclination, sized by altitude
+    const scale = 1 + (g.altKm - 300) / 1800;
+    const rx = r * scale * 1.18, ry = r * scale * (0.22 + 0.78 * Math.cos(g.incDeg * Math.PI / 180));
+    const rot = (90 - g.incDeg) * Math.PI / 180 * 0.15;
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate(rot);
+    ctx.beginPath(); ctx.ellipse(0, 0, rx, Math.max(8, ry), 0, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = hover === 'alt' ? 5 : 3; ctx.stroke();
+    // inclination handle (top of ellipse)
+    const hx = 0, hy = -ry;
+    ctx.beginPath(); ctx.arc(hx, hy, hover === 'inc' ? 11 : 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd23f'; ctx.fill();
+    ctx.strokeStyle = '#0b1240'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+
+    // satellite (planning: fixed; after launch: moving)
+    const u = game?.launched ? animT * 0.0008 : 0.15;
+    const satAng = u * Math.PI * 2;
+    const sx = cx + Math.cos(satAng + rot) * rx;
+    const sy = cy + Math.sin(satAng + rot) * ry;
+    ctx.fillStyle = '#e8f0ff';
+    ctx.fillRect(sx - 7, sy - 4, 14, 8);
+    ctx.fillStyle = '#7ec8ff';
+    ctx.fillRect(sx - 16, sy - 3, 8, 6);
+    ctx.fillRect(sx + 8, sy - 3, 8, 6);
+
+    if (flashHit > 0) {
+      ctx.fillStyle = `rgba(140,255,190,${flashHit})`;
+      ctx.fillRect(0, 0, w, h);
+      flashHit *= 0.85;
+    }
+
+    ctx.fillStyle = 'rgba(232,236,255,.85)';
+    ctx.font = `${Math.round(13 * w / 640)}px ui-monospace, monospace`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`${Math.round(g.altKm)} km  ·  ${g.incDeg.toFixed(1)}°  ·  ${ev.periodMin.toFixed(1)} min`, 16, 28);
+  }
+
+  function canvasPoint(ev: PointerEvent) {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = canvas.width / rect.width;
+    return { x: (ev.clientX - rect.left) * dpr, y: (ev.clientY - rect.top) * dpr, dpr };
+  }
+
+  function hitHandle(p: { x: number; y: number }): 'alt' | 'inc' | 'raan' | null {
+    if (!game || game.launched) return null;
+    const { cx, cy, r } = layout();
+    const g = game;
+    const scale = 1 + (g.altKm - 300) / 1800;
+    const rx = r * scale * 1.18, ry = r * scale * (0.22 + 0.78 * Math.cos(g.incDeg * Math.PI / 180));
+    const rot = (90 - g.incDeg) * Math.PI / 180 * 0.15;
+    const hx = cx + Math.sin(rot) * ry, hy = cy - Math.cos(rot) * ry;
+    if (Math.hypot(p.x - hx, p.y - hy) < 22) return 'inc';
+    const dx = p.x - cx, dy = p.y - cy;
+    const xr = dx * Math.cos(-rot) - dy * Math.sin(-rot);
+    const yr = dx * Math.sin(-rot) + dy * Math.cos(-rot);
+    const dist = Math.hypot(xr / rx, yr / Math.max(8, ry));
+    if (Math.abs(dist - 1) < 0.14) return 'alt';
+    if (Math.hypot(dx, dy) < r) return 'raan';
+    return null;
+  }
+
+  function loop(ts: number) {
+    raf = requestAnimationFrame(loop);
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(80, ts - lastTs);
+    lastTs = ts;
+    if (running && game && !game.ended && !helpOpen) {
+      const before = game.launched;
+      G.tick(game, dt);
+      if (game.launched && !before) afterLaunch();
+      if (game.launched) animT += reduced.matches ? 0 : dt;
+      publish();
+    }
+    paintHud();
+    draw();
+  }
+
+  function saveBest(g: Game) {
+    const prev = best[g.level.id] ?? 0;
     const s = G.starsFor(g);
-    if (s > (best[g.level.id] ?? 0)) { best[g.level.id] = s; try { localStorage.setItem(bestKey, JSON.stringify(best)); } catch { /* private mode */ } }
+    if (s > prev) {
+      best[g.level.id] = s;
+      try { localStorage.setItem(bestKey, JSON.stringify(best)); } catch { /* private mode */ }
+    }
     paintLevels();
   }
-  function paintHud() {
-    const g = game, level = g?.level ?? G.LEVELS[levelIndex];
-    const alt = g?.altKm ?? 500, inc = g?.incDeg ?? 50;
-    $('[data-alt-out]').textContent = `${Math.round(alt)} km`;
-    $('[data-inc-out]').textContent = `${inc.toFixed(1)}°`;
-    $('[data-period]').textContent = `${G.periodMin(alt).toFixed(1)} min`;
-    $('[data-passes]').textContent = G.passesPerDay(alt).toFixed(1);
-    $('[data-eclipse]').textContent = `${(G.eclipseFraction(alt) * 100).toFixed(1)}%`;
-    $('[data-lat]').textContent = `${G.maxLatitude(inc).toFixed(1)}°`;
-    $('[data-now]').textContent = level.summary;
-    const fit = G.fits(level, alt, inc);
-    const bar = $('[data-fit-bar]');
-    bar.style.width = fit.ok ? '100%' : '40%';
-    bar.classList.toggle('ok', fit.ok);
-    $('[data-fit]').textContent = !g ? '—' : fit.ok ? 'Fits' : 'Not yet';
-    altInput.disabled = !g || g.ended;
-    incInput.disabled = !g || g.ended;
-    ($('[data-confirm]') as HTMLButtonElement).disabled = !g || g.ended;
-    ($('[data-pause]') as HTMLButtonElement).textContent = running && g && !g.ended ? 'Confirm' : 'Start';
-    publish();
 
-  }
-  function draw() {
-    const g = game;
-    const alt = g?.altKm ?? 500, inc = g?.incDeg ?? 50;
-    const rx = 90 + ((alt - G.ALT_MIN) / (G.ALT_MAX - G.ALT_MIN)) * 70;
-    const tilt = (inc / 90) * 55;
-    const satAngle = reduced.matches ? 20 : 20;
-    const satX = 320 + rx * Math.cos(satAngle * Math.PI / 180);
-    const satY = 200 + (rx * 0.55) * Math.sin(satAngle * Math.PI / 180);
-    svg.innerHTML = `
-      <rect width="640" height="400" fill="#070b28"/>
-      <circle cx="320" cy="200" r="72" fill="#1d2a6b"/>
-      <circle cx="320" cy="200" r="74" fill="none" stroke="#87cdf5" stroke-width="3" opacity=".6"/>
-      <g fill="none" stroke="#779bc2" opacity=".65"><ellipse cx="320" cy="200" rx="32" ry="72"/><path d="M248 200h144M320 128v144"/></g>
-      <ellipse cx="320" cy="200" rx="72" ry="22" fill="none" stroke="#6fd3a0" stroke-width="2"/>
-      <g transform="translate(320 200) rotate(${(-tilt).toFixed(1)})">
-        <ellipse cx="0" cy="0" rx="${rx.toFixed(1)}" ry="${(rx * 0.55).toFixed(1)}" fill="none" stroke="#ffd23f" stroke-width="3"/>
-      </g>
-      <g transform="translate(${satX.toFixed(1)} ${satY.toFixed(1)})">
-        <rect x="-10" y="-8" width="20" height="16" rx="2" fill="#fff"/>
-        <rect x="-22" y="-6" width="10" height="12" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
-        <rect x="12" y="-6" width="10" height="12" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
-      </g>
-      <text x="24" y="36" fill="#a4c9ff" font-size="13" font-family="IBM Plex Mono, ui-monospace, monospace">${Math.round(alt)} km  ·  ${inc.toFixed(1)}°  ·  ${G.periodMin(alt).toFixed(1)} min</text>
-    `;
-  }
-  function applySliders() {
-    if (!game || game.ended) return;
-    G.setAlt(game, Number(altInput.value));
-    G.setInc(game, Number(incInput.value));
-    paintHud(); draw();
-  }
-  function lockIn() {
-    if (!game || game.ended) return;
-    G.confirm(game);
-    recordStars(game);
+  function afterLaunch() {
+    if (!game) return;
+    sound.launch();
+    buzz(12);
+    if (game.won) {
+      sound.win(); flashHit = 0.28;
+      const hits = game.sim?.hits.filter(h => h.ok).length ?? 0;
+      if (hits) sound.hit();
+    } else { sound.fail(); buzz(30); }
+    saveBest(game);
     setOverlay(endCard(game));
     announce(game.message);
-    paintHud();
-  }
-  function again() {
-    if (!game) { start(); return; }
-    game = G.reset(game);
-    running = true;
-    altInput.value = String(game.altKm);
-    incInput.value = String(game.incDeg);
-    setOverlay(null);
-    paintHud(); draw();
-    announce('Try a different orbit.');
+    publish(true);
+    if (mode === 'live' && classroom) classroom.sendEvent({ kind: game.won ? 'holds' : 'missed', text: game.message });
   }
 
-  levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; showIdle(); paintLevels(); }));
-  $('[data-pause]').addEventListener('click', () => { if (!game || game.ended || !running) start(); else lockIn(); });
+  function start() {
+    const level = G.LEVELS[levelIndex];
+    game = G.createGame(level, (Math.random() * 0xffff) | 0);
+    running = true; helpOpen = false; lastTs = 0; animT = 0;
+    setOverlay(null);
+    announce(level.summary);
+    paintHud();
+    publish(true);
+  }
+
+  function doLaunch() {
+    if (!game || game.launched || !running) return;
+    G.launch(game);
+    afterLaunch();
+  }
+
+  function showIdle() {
+    running = false; helpOpen = false; game = null;
+    setOverlay(idleCard());
+    paintHud(); draw();
+  }
+  function openHelp() { helpOpen = true; setOverlay(helpCard()); }
+  function closeHelp() { helpOpen = false; if (!running) setOverlay(idleCard()); else if (game?.ended) setOverlay(endCard(game)); else setOverlay(null); }
+
+  canvas.addEventListener('pointerdown', ev => {
+    if (!game || game.launched || !running || helpOpen) return;
+    const kind = hitHandle(canvasPoint(ev));
+    if (!kind) return;
+    drag = kind;
+    canvas.setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+  });
+  canvas.addEventListener('pointermove', ev => {
+    const p = canvasPoint(ev);
+    hover = hitHandle(p);
+    canvas.style.cursor = hover ? (hover === 'raan' ? 'grab' : 'ns-resize') : 'default';
+    if (!drag || !game) return;
+    const { cy, r } = layout();
+    if (drag === 'inc') {
+      const next = Math.max(G.INC_MIN, Math.min(G.INC_MAX, 90 - ((p.y - cy) / r) * 70));
+      if (Math.abs(next - game.incDeg) >= 0.4) sound.tick();
+      G.setInc(game, next);
+    } else if (drag === 'alt') {
+      const d = Math.hypot(p.x - layout().cx, p.y - cy);
+      const next = G.ALT_MIN + (d / (r * 1.5) - 0.8) * (G.ALT_MAX - G.ALT_MIN);
+      G.setAlt(game, next);
+    } else if (drag === 'raan') {
+      const { cx } = layout();
+      G.setRaan(game, Math.atan2(p.x - cx, cy - p.y) * 180 / Math.PI);
+    }
+    paintHud();
+  });
+  canvas.addEventListener('pointerup', () => { drag = null; });
+  canvas.addEventListener('pointercancel', () => { drag = null; });
+
+  $('[data-pause]').addEventListener('click', () => start());
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
-  $('[data-confirm]').addEventListener('click', () => lockIn());
-  altInput.addEventListener('input', applySliders);
-  incInput.addEventListener('input', applySliders);
+  $('[data-mute]').addEventListener('click', () => { sound.setMuted(!sound.muted); paintMute(); if (!sound.muted) sound.tick(); });
+  $('[data-launch]').addEventListener('click', () => doLaunch());
+  $('[data-inc-up]').addEventListener('click', () => { if (game && !game.launched) { G.setInc(game, game.incDeg + 2); paintHud(); } });
+  $('[data-inc-dn]').addEventListener('click', () => { if (game && !game.launched) { G.setInc(game, game.incDeg - 2); paintHud(); } });
+  $('[data-alt-up]').addEventListener('click', () => { if (game && !game.launched) { G.setAlt(game, game.altKm + 25); paintHud(); } });
+  $('[data-alt-dn]').addEventListener('click', () => { if (game && !game.launched) { G.setAlt(game, game.altKm - 25); paintHud(); } });
+  levelButtons.forEach((b, i) => b.addEventListener('click', () => {
+    if (!unlocked(i)) return;
+    levelIndex = i; paintLevels(); if (!running || (game && game.ended)) showIdle();
+  }));
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
     const act = btn.getAttribute('data-act');
-    if (act === 'start') start();
-    else if (act === 'again') again();
+    if (act === 'start' || act === 'restart') start();
     else if (act === 'help') openHelp();
     else if (act === 'close-help') closeHelp();
-    else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
+    else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ev.target.tagName === 'TEXTAREA') return;
+    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
     const k = ev.key;
-    if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else lockIn(); }
-    else if (k === 'p' || k === 'P' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); }
+    if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!running || game?.ended) start(); else doLaunch(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (!game || game.ended || helpOpen) return;
-    else if (k === 'ArrowUp') { ev.preventDefault(); G.setAlt(game, game.altKm + 10); altInput.value = String(game.altKm); paintHud(); draw(); }
-    else if (k === 'ArrowDown') { ev.preventDefault(); G.setAlt(game, game.altKm - 10); altInput.value = String(game.altKm); paintHud(); draw(); }
-    else if (k === 'ArrowLeft') { ev.preventDefault(); G.setInc(game, game.incDeg - 1); incInput.value = String(Math.round(game.incDeg * 10) / 10); paintHud(); draw(); }
-    else if (k === 'ArrowRight') { ev.preventDefault(); G.setInc(game, game.incDeg + 1); incInput.value = String(Math.round(game.incDeg * 10) / 10); paintHud(); draw(); }
+    else if (k === 'm' || k === 'M') { ev.preventDefault(); sound.setMuted(!sound.muted); paintMute(); }
+    else if (k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); }
+    else if (!game || game.launched || helpOpen || !running) return;
+    else if (k === 'ArrowUp') { ev.preventDefault(); G.setAlt(game, game.altKm + (ev.shiftKey ? 50 : 15)); paintHud(); }
+    else if (k === 'ArrowDown') { ev.preventDefault(); G.setAlt(game, game.altKm - (ev.shiftKey ? 50 : 15)); paintHud(); }
+    else if (k === 'ArrowLeft') { ev.preventDefault(); G.setInc(game, game.incDeg - (ev.shiftKey ? 5 : 1)); paintHud(); }
+    else if (k === 'ArrowRight') { ev.preventDefault(); G.setInc(game, game.incDeg + (ev.shiftKey ? 5 : 1)); paintHud(); }
+    else if (k === '[') { ev.preventDefault(); G.setRaan(game, game.raanDeg - 8); paintHud(); }
+    else if (k === ']') { ev.preventDefault(); G.setRaan(game, game.raanDeg + 8); paintHud(); }
   });
-
 
   // ---- The class room over MoQ ----
   type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
@@ -195,16 +452,15 @@ function init(root: HTMLElement) {
   function snapshot() {
     const g = game;
     const level = g?.level ?? G.LEVELS[levelIndex];
-    const alt = g?.altKm ?? 500;
-    const inc = g?.incDeg ?? 50;
+    const ev = g ? G.evaluate(level, g.altKm, g.incDeg, g.raanDeg) : G.evaluate(level, 500, 55, 0);
     return {
       level: level.id ?? level.name,
-      altKm: alt,
-      incDeg: inc,
-      periodMin: G.periodMin(alt),
-      passes: G.passesPerDay(alt),
-      eclipse: G.eclipseFraction(alt),
-      fit: G.fits(level, alt, inc).ok,
+      altKm: g?.altKm ?? 500,
+      incDeg: g?.incDeg ?? 55,
+      periodMin: ev.periodMin,
+      passes: ev.passes,
+      eclipse: ev.eclipse,
+      fit: ev.ok,
     };
   }
   function publish(force = false) {
@@ -231,15 +487,15 @@ function init(root: HTMLElement) {
     const crew = [local, ...peers.values()].filter(s => s.level === local.level);
     const first = crew.filter(s => s.incDeg < 45);
     const second = crew.filter(s => s.incDeg > 80);
-    const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
+    const paired = first.length > 0 && second.length > 0;
     const result = root.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
-      ? (paired ? 'Team goal met!' : `Same mission: ${crew.length} station(s). First role: ${first.length} · second role: ${second.length}`)
-      : 'Join the live class to try the team goal.';
+      ? (paired ? 'The class has both a low-inclination and a polar plan on this mission.' : `Same mission: ${crew.length} station(s).`)
+      : 'Join the live class to compare plans.';
     if (board) {
       board.replaceChildren(...[...peers.values()].slice(0, 12).map(s => {
         const li = document.createElement('li');
-        li.textContent = `${s.cs}: ${Math.round(s.altKm)} km / ${s.incDeg.toFixed(1)}° · ${s.periodMin.toFixed(1)} min${s.fit ? ' · fits' : ''}`;
+        li.textContent = `${s.cs}: ${Math.round(s.altKm)} km / ${s.incDeg.toFixed(1)}° · ${s.periodMin.toFixed(1)} min${s.fit ? ' · on target' : ''}`;
         return li;
       }));
     }
@@ -247,16 +503,13 @@ function init(root: HTMLElement) {
   }
   async function joinClass() {
     peers.clear(); feed.length = 0; paintClassBoard();
-    if (classStatus) classStatus.textContent = 'Connecting to the MoQ relay…';
     const { ClassRoom } = await import('./net').catch(() => ({ ClassRoom: null }));
-    if (mode !== 'live') return;
     if (!ClassRoom) {
       if (classStatus) classStatus.textContent = 'The class room could not load. You can still play on this computer.';
-      root.dataset.sky = 'offline';
       return;
     }
     classroom ??= new ClassRoom({
-      status: (s: ClassStatus, detail?: string) => {
+      status(s: ClassStatus, detail?: string) {
         if (mode !== 'live' && s !== 'off') return;
         const text: Record<ClassStatus, string> = {
           off: 'Not connected.',
@@ -300,5 +553,7 @@ function init(root: HTMLElement) {
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 
-  paintLevels(); showIdle();
+  paintLevels(); paintMute(); showIdle();
+  raf = requestAnimationFrame(loop);
+  window.addEventListener('resize', () => draw());
 }
