@@ -11,8 +11,8 @@ Repo: https://github.com/xai-org/plugin-marketplace. Process: its [CONTRIBUTING.
 4. `python3 scripts/generate-plugin-index.py`, then `python3 scripts/validate-catalog.py`, then `python3 scripts/generate-plugin-index.py --check`. `grok/dry-run.sh` runs all three against a throwaway clone.
 5. Open the PR with the template. Suggested answers:
 
-- Plugin name: cubesat-classroom
-- Type: remote source (path `plugin` in the repo)
+- Plugin name: cubesat-class
+- Type: remote source (path `mcp/plugin/cubesat-class` in the repo)
 - Homepage: https://cubesatclass.org/
 - Own or right to distribute: yes, a volunteer project by hi-kd. Licence MIT OR Apache-2.0.
 - Source repo under an official org: **no, see the ownership note in the README.** The repo is under a personal GitHub account.

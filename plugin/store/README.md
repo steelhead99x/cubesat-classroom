@@ -2,7 +2,7 @@
 
 Everything needed to list the CubeSat Classroom connector, plugin and skill in plugin stores, with Grok first. Plain copy for ages 13 and up, SI wording. **Nothing here has been submitted or deployed.** The owner presses submit.
 
-The connector, plugin and skill themselves are built in other PRs (`mcp/`, `plugin/`). This folder only holds the listing.
+The connector, plugin and skill themselves are built in other PRs (`mcp/`, `mcp/plugin/cubesat-class/`). This folder only holds the listing.
 
 | File | What it is |
 | --- | --- |
@@ -10,7 +10,7 @@ The connector, plugin and skill themselves are built in other PRs (`mcp/`, `plug
 | [listing.json](listing.json) | Single source for names, descriptions, URLs, categories, keywords, support contact |
 | [forms/](forms) | Paste-ready values for each store form, generated from `listing.json` |
 | [assets/](assets) | Icon as SVG and PNG at 1024, 512, 256, 128 and 48 px, in the site's navy plate style, plus five screenshots at 1600 by 1000 |
-| [grok/](grok) | Draft `plugin.json`, `.mcp.json`, catalog entry and own-marketplace file for Grok Build, and `dry-run.sh`, which runs xAI's own catalog checks |
+| [grok/](grok) | Fallback drafts of `plugin.json`, `.mcp.json` and the Grok catalog entry, and `dry-run.sh`, which runs xAI's own catalog checks |
 | [TESTING.md](TESTING.md) | Five positive and three negative test cases, for every form that asks |
 | [INSTALL-NOW.md](INSTALL-NOW.md) | Official ways to use it today with no review |
 | [scripts/](scripts) | `check-listing.mjs` (limits and wording), `build-forms.mjs` |
@@ -19,7 +19,7 @@ Check it: `node plugin/store/scripts/check-listing.mjs --live`. Rebuild forms: `
 
 ## Listing at a glance
 
-- Name: CubeSat Classroom. Plugin id: `cubesat-classroom`.
+- Name: CubeSat Classroom. Plugin id: `cubesat-class`.
 - Short description: Learn satellites and radio.
 - One-liner: Search and cite CubeSat Classroom lessons, quests, the glossary, games and parts lists. Read-only, free, no sign-in, for learners 13 and up.
 - Category: education for Grok (free text), Education and Reference proposed for Claude, Education for OpenAI. Confirm against each dashboard.
@@ -40,13 +40,13 @@ Done
 
 Needs the MCP and plugin PRs (other worker)
 - [ ] Final MCP address. `https://mcp.cubesatclass.org/mcp` is only proposed. The server's path is `/mcp`.
-- [ ] `plugin/` merged with a manifest, `.mcp.json`, the skill, a README that declares the network endpoint and "no credentials", and `assets/logo.svg`. Compare with the drafts in `grok/`.
-- [ ] A marketplace file at the repo root for Claude Code and Grok Build (see `grok/own-marketplace.json`)
+- [ ] `mcp/plugin/cubesat-class/` merged (the MCP worker's PR) with a manifest, `.mcp.json`, the skill, a README that declares the network endpoint and "no credentials", and `assets/logo.svg`. Compare with the drafts in `grok/`.
+- [ ] The root `.claude-plugin/marketplace.json` from the MCP worker's PR (Grok Build reads it too)
 
 Needs the project owner
 - [ ] OK to deploy the MCP Worker and add its address. Nothing is deployed.
 - [ ] OK to merge the follow-up PR with the connector clauses and support page
-- [ ] **Decide which account owns the public repo.** xAI's review says a branded plugin sourced from a personal GitHub account "reads as a possible impersonation and will be questioned" and that sourcing from an official org "is the single biggest thing that speeds up review". The repo is `steelhead99x/cubesat-classroom`. Options: create a GitHub org (for example `cubesatclass`) and move the repo or publish `plugin/` there as its own repo; or submit as is and explain it in the PR notes.
+- [ ] **Decide which account owns the public repo.** xAI's review says a branded plugin sourced from a personal GitHub account "reads as a possible impersonation and will be questioned" and that sourcing from an official org "is the single biggest thing that speeds up review". The repo is `steelhead99x/cubesat-classroom`. Options: create a GitHub org (for example `cubesatclass`) and move the repo or publish `mcp/plugin/cubesat-class/` there as its own repo; or submit as is and explain it in the PR notes.
 - [ ] Press submit on each form: the xAI form (https://x.ai/bot/marketplace/submit-a-plugin), the Cursor form (https://cursor.com/marketplace/publish), and, if wanted, the Claude and OpenAI portals. Open the xAI PR (a pull request on someone else's repo) or give the maintainer a go-ahead to open it.
 - [ ] First and last name on the xAI form, and a Cursor account for the publisher identity check. The form is private to xAI. The public pages stay on "hi-kd".
 - [ ] Confirm the organization handle `cubesatclass` is free on the xAI form.

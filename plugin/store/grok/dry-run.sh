@@ -3,7 +3,8 @@
 # it clones the catalog into a temp folder, adds the entry, and runs the same three commands CI runs.
 # It never pushes, opens a PR or submits anything.
 #
-#   bash plugin/store/grok/dry-run.sh            # local-source test using plugin/ in this repo
+#   bash plugin/store/grok/dry-run.sh            # local-source test of the plugin folder (mcp/plugin/cubesat-class if present, else the drafts here)
+#   PLUGIN_DIR=/path/to/plugin bash plugin/store/grok/dry-run.sh   # test a specific plugin folder
 #   bash plugin/store/grok/dry-run.sh <sha>      # remote-source test; <sha> must already be pushed to GitHub
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,7 +21,7 @@ sha = sys.argv[2]
 if sha:
     entry["source"]["sha"] = sha
 else:
-    entry["source"] = {"type": "local", "path": "./external_plugins/cubesat-classroom"}
+    entry["source"] = {"type": "local", "path": "./external_plugins/cubesat-class"}
 cat = json.load(open(".grok-plugin/marketplace.json"))
 assert all(p["name"] != entry["name"] for p in cat["plugins"]), "name already in catalog"
 cat["plugins"].append(entry)
@@ -28,14 +29,19 @@ json.dump(cat, open(".grok-plugin/marketplace.json", "w"), indent=2)
 open(".grok-plugin/marketplace.json", "a").write("\n")
 PY
 if [ -z "$SHA" ]; then
-  mkdir -p external_plugins/cubesat-classroom
-  cp -R "$REPO_ROOT/plugin/." external_plugins/cubesat-classroom/
-  rm -rf external_plugins/cubesat-classroom/store
-  mkdir -p external_plugins/cubesat-classroom/.grok-plugin external_plugins/cubesat-classroom/assets
-  [ -f external_plugins/cubesat-classroom/.grok-plugin/plugin.json ] || cp "$HERE/plugin.json" external_plugins/cubesat-classroom/.grok-plugin/plugin.json
-  [ -f external_plugins/cubesat-classroom/.mcp.json ] || cp "$HERE/.mcp.json" external_plugins/cubesat-classroom/.mcp.json
-  [ -f external_plugins/cubesat-classroom/assets/logo.svg ] || cp "$HERE/../assets/logo.svg" external_plugins/cubesat-classroom/assets/logo.svg
-  [ -f external_plugins/cubesat-classroom/README.md ] || printf '# CubeSat Classroom plugin\n\nSee https://cubesatclass.org/\n' > external_plugins/cubesat-classroom/README.md
+  SRC="${PLUGIN_DIR:-$REPO_ROOT/mcp/plugin/cubesat-class}"
+  mkdir -p external_plugins/cubesat-class
+  if [ -d "$SRC" ]; then
+    echo "Testing plugin folder: $SRC"
+    cp -R "$SRC/." external_plugins/cubesat-class/
+  else
+    echo "No plugin folder at $SRC yet; testing the drafts in plugin/store/grok"
+    mkdir -p external_plugins/cubesat-class/.grok-plugin external_plugins/cubesat-class/assets
+    cp "$HERE/plugin.json" external_plugins/cubesat-class/.grok-plugin/plugin.json
+    cp "$HERE/.mcp.json" external_plugins/cubesat-class/.mcp.json
+    cp "$HERE/../assets/logo.svg" external_plugins/cubesat-class/assets/logo.svg
+    printf '# CubeSat Classroom plugin\n\nSee https://cubesatclass.org/\n' > external_plugins/cubesat-class/README.md
+  fi
 fi
 python3 scripts/generate-plugin-index.py
 python3 scripts/validate-catalog.py
@@ -43,6 +49,6 @@ python3 scripts/generate-plugin-index.py --check
 python3 - <<'PY'
 import json
 idx = json.load(open(".grok-plugin/plugin-index.json"))
-print(json.dumps(idx["plugins"]["cubesat-classroom"], indent=1)[:1500])
+print(json.dumps(idx["plugins"]["cubesat-class"], indent=1)[:1500])
 PY
 echo "DRY RUN OK"

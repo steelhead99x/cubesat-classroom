@@ -73,8 +73,17 @@ for (const s of L.screenshots) {
 }
 // Grok plugin drafts
 for (const f of ['grok/plugin.json', 'grok/.mcp.json', 'grok/marketplace-entry.json']) { try { JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); ok(`json: ${f}`); } catch (e) { bad(`json: ${f}`, e.message); } }
-const mcp = JSON.parse(fs.readFileSync(path.join(root, 'grok/.mcp.json'), 'utf8')).mcpServers['cubesat-classroom'];
-mcp.type === 'http' && mcp.url === L.mcpUrl && !mcp.headers ? ok('grok .mcp.json: http, no headers, matches listing') : bad('grok .mcp.json', 'must be type http, no headers, same URL as listing.json');
+const mcpFiles = ['grok/.mcp.json'];
+const realPlugin = path.resolve(root, '../../mcp/plugin/cubesat-class');
+if (fs.existsSync(path.join(realPlugin, '.mcp.json'))) mcpFiles.push(path.relative(root, path.join(realPlugin, '.mcp.json')));
+for (const f of mcpFiles) {
+  const mcp = JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')).mcpServers[L.mcpServerKey];
+  mcp && mcp.type === 'http' && mcp.url === L.mcpUrl && !mcp.headers ? ok(`${f}: http, no headers, matches listing`) : bad(f, 'must be type http, no headers, same URL as listing.json, under the key ' + L.mcpServerKey);
+}
+if (fs.existsSync(path.join(realPlugin, 'plugin.json'))) {
+  const man = JSON.parse(fs.readFileSync(path.join(realPlugin, 'plugin.json'), 'utf8'));
+  man.name === L.id ? ok('plugin.json name matches listing id') : bad('plugin.json name', `${man.name} != ${L.id}`);
+}
 
 if (live) {
   for (const k of ['homepage', 'privacyUrl', 'termsUrl', 'supportUrl', 'supportUrlFallback', 'repo']) {

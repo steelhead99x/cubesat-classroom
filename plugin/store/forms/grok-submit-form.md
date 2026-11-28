@@ -22,7 +22,7 @@ Form: https://x.ai/bot/marketplace/submit-a-plugin (fields and limits read from 
 
 Notes
 - The form has no field for screenshots, a privacy policy, terms or categories. Those live in the plugin and on the site.
-- Use the repository URL instead of the MCP address if the endpoint is not yet live: `https://github.com/steelhead99x/cubesat-classroom`. The repository has no `plugin/` folder until the plugin PR merges.
+- Use the repository URL instead of the MCP address if the endpoint is not yet live: `https://github.com/steelhead99x/cubesat-classroom`. The repository has no `mcp/plugin/cubesat-class` folder until the connector PR merges.
 - The logo must be 1:1 with a background plate. `assets/logo-512.png` is a navy square plate with the site mark.
 - The organization handle must be unique. Check it is free before submitting.
 

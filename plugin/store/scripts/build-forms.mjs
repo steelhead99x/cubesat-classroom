@@ -35,7 +35,7 @@ ${row('Testing Instructions', L.testingInstructions, 600)}
 
 Notes
 - The form has no field for screenshots, a privacy policy, terms or categories. Those live in the plugin and on the site.
-- Use the repository URL instead of the MCP address if the endpoint is not yet live: \`${L.repo}\`. The repository has no \`plugin/\` folder until the plugin PR merges.
+- Use the repository URL instead of the MCP address if the endpoint is not yet live: \`${L.repo}\`. The repository has no \`mcp/plugin/cubesat-class\` folder until the connector PR merges.
 - The logo must be 1:1 with a background plate. \`assets/logo-512.png\` is a navy square plate with the site mark.
 - The organization handle must be unique. Check it is free before submitting.
 `);
@@ -72,7 +72,7 @@ ${warn}
 
 | What | Value |
 | --- | --- |
-| Repository link | ${L.repo} (public). Cursor reads \`plugin.json\` at the plugin root or \`.cursor-plugin/plugin.json\`. |
+| Repository link | ${L.repo} (public). Cursor reads \`plugin.json\` at the repo root or \`.cursor-plugin/plugin.json\`. The plugin lives in \`mcp/plugin/cubesat-class\`, so rely on the root marketplace file (multi-plugin repo) and confirm in the form that Cursor finds it; if not, publish the plugin folder as its own repo. |
 | Plugin name | ${L.id} (lowercase kebab-case, unique) |
 | Description | ${L.oneLiner} |
 | Logo | \`assets/logo.svg\` committed in the repo and referenced by relative path |
@@ -97,7 +97,7 @@ ${warn}
 | 3 Listing: one-liner (200) | ${L.oneLiner} (${n(L.oneLiner)}) |
 | 3 Listing: description (2000) | See below (${n(L.longDescription)}) |
 | 3 Listing: categories (1 to 5) | ${L.claudeCategories.join(', ')} (confirm exact titles in the portal) |
-| 3 Listing: documentation URL | https://github.com/steelhead99x/cubesat-classroom/tree/main/plugin |
+| 3 Listing: documentation URL | https://github.com/steelhead99x/cubesat-classroom/tree/main/mcp/plugin/cubesat-class |
 | 3 Listing: privacy policy URL | ${L.privacyUrl} |
 | 3 Listing: support contact | ${L.supportEmail} |
 | 3 Listing: icon | \`assets/logo-512.png\` |

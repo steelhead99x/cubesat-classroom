@@ -13,7 +13,7 @@ Portal: https://claude.ai/directory/manage (any paid Claude plan). Guide: https:
 | 3 Listing: one-liner (200) | Search and cite CubeSat Classroom lessons, quests, the glossary, games and parts lists. Read-only, free, no sign-in, for learners 13 and up. (140) |
 | 3 Listing: description (2000) | See below (1609) |
 | 3 Listing: categories (1 to 5) | Education, Reference (confirm exact titles in the portal) |
-| 3 Listing: documentation URL | https://github.com/steelhead99x/cubesat-classroom/tree/main/plugin |
+| 3 Listing: documentation URL | https://github.com/steelhead99x/cubesat-classroom/tree/main/mcp/plugin/cubesat-class |
 | 3 Listing: privacy policy URL | https://cubesatclass.org/privacy/ |
 | 3 Listing: support contact | hello@cubesat.club |
 | 3 Listing: icon | `assets/logo-512.png` |

@@ -1,5 +1,5 @@
 {
-  "name": "cubesat-classroom",
+  "name": "cubesat-class",
   "version": "0.1.0",
   "description": "Read-only learning tools for CubeSat Classroom (cubesatclass.org): search and cite lessons, quests, the glossary, games and hardware parts lists, explain concepts at three levels, and quiz learners 13 and up. No sign-in, no writes, no hardware control.",
   "author": {
