@@ -115,6 +115,8 @@ function init(root: HTMLElement) {
     svg.innerHTML = `
       <rect width="640" height="400" fill="#070b28"/>
       <circle cx="320" cy="200" r="72" fill="#1d2a6b"/>
+      <circle cx="320" cy="200" r="74" fill="none" stroke="#87cdf5" stroke-width="3" opacity=".6"/>
+      <g fill="none" stroke="#779bc2" opacity=".65"><ellipse cx="320" cy="200" rx="32" ry="72"/><path d="M248 200h144M320 128v144"/></g>
       <ellipse cx="320" cy="200" rx="72" ry="22" fill="none" stroke="#6fd3a0" stroke-width="2"/>
       <g transform="translate(320 200) rotate(${(-tilt).toFixed(1)})">
         <ellipse cx="0" cy="0" rx="${rx.toFixed(1)}" ry="${(rx * 0.55).toFixed(1)}" fill="none" stroke="#ffd23f" stroke-width="3"/>

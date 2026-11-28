@@ -1,5 +1,7 @@
 ---
 import CrewRoom from '../../components/CrewRoom.astro';
+import GameHeading from '../../components/GameHeading.astro';
+import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -13,10 +15,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Keep the Lights On | CubeSat Classroom games" description="Run a 1U CubeSat power budget through sunlight and eclipse. Switch the beacon, radio and camera, and stay above the safe-mode floor. A free browser game." canonical={siteOrigin + '/games/keep-the-lights-on/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell py-8 sm:py-12">
+  <div class="shell game-page game-power py-8 sm:py-12">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Keep the Lights On</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <h1>Keep the Lights On</h1>
-    <p class="lede mt-2">Charge the battery in sunlight, switch loads in the dark, and finish the orbit without falling into safe mode.</p>
+    <GameHeading name="Keep the Lights On" art="power">Charge the battery in sunlight, switch loads in the dark, and finish the orbit without falling into safe mode.</GameHeading>
 
     <section class="ktlo mt-5" data-ktlo aria-labelledby="ktlo-title">
       <h2 id="ktlo-title" class="sr-only">Game</h2>
@@ -58,10 +59,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         </div>
       </div>
       <p class="now" data-now></p>
+      <div class="play-layout">
       <div class="stage">
         <svg data-stage viewBox="0 0 640 400" role="img" aria-label="CubeSat orbit, sunlight and eclipse" aria-describedby="ktlo-keys"></svg>
         <div class="overlay" data-overlay></div>
       </div>
+        <div class="play-controls">
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
 
       <div class="deck">
@@ -76,6 +79,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           </div>
         </div>
         <button type="button" data-recover disabled>Recover</button>
+      </div>
+        </div>
       </div>
     </section>
 

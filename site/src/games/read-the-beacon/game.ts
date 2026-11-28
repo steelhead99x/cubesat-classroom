@@ -149,6 +149,7 @@ function init(root: HTMLElement) {
         <path d="M12 -8l14-16" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
       </g>
       <rect x="48" y="300" width="544" height="70" rx="10" fill="#121a46" stroke="#2b3a85"/>
+      <rect x="48" y="316" width="4" height="38" rx="2" fill="${ok ? '#76e7a2' : '#ffc467'}"/>
       <text x="64" y="330" fill="#a4c9ff" font-size="14" font-family="IBM Plex Mono, ui-monospace, monospace">FRAME ${g ? g.index + 1 : '–'}</text>
       <text x="64" y="356" fill="${ok ? '#76e7a2' : '#e8ecff'}" font-size="22" font-family="IBM Plex Mono, ui-monospace, monospace">${hex}</text>
     `;

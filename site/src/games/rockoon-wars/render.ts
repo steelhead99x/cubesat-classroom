@@ -213,6 +213,8 @@ export class Renderer {
     const sun = x.createRadialGradient(w * 0.78, this.screenY(140), 0, w * 0.78, this.screenY(140), Math.max(w, h) * 0.45);
     sun.addColorStop(0, 'rgba(255,214,150,.55)'); sun.addColorStop(0.25, 'rgba(255,170,120,.18)'); sun.addColorStop(1, 'rgba(255,170,120,0)');
     x.fillStyle = sun; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#ffdeaa';
+    x.beginPath(); x.arc(w * 0.78, this.screenY(140), Math.max(4, w * 0.016), 0, Math.PI * 2); x.fill();
     // Two ranges of far-off mountains
     for (const [layer, color, base, amp] of [[0, '#3b3576', 170, 90], [1, '#2c2a5e', 120, 70]] as const) {
       const pr = G.rng(seed * 13 + layer * 101);
