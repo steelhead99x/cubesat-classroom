@@ -1,7 +1,7 @@
 ---
 title: Hold the Point
 patch: Attitude
-order: 12
+order: 14
 summary: Keep a CubeSat pointed with a reaction wheel, stay inside the error limit during a contact, and do not let the wheel fill up.
 minutes: 15
 skill: Attitude control
