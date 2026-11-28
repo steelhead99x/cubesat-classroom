@@ -1,6 +1,6 @@
 # CubeSat Classroom plugin
 
-Packages the read-only `cubesat-class` MCP server (`https://mcp.cubesatclass.org/mcp`) and the `cubesat-class` tutoring skill, so an SI assistant can teach from [cubesatclass.org](https://cubesatclass.org/) and cite every page it uses.
+Packages the read-only `cubesat-class` MCP server (`https://mcp.cubesatclass.org/mcp`) and the `cubesat-class` tutoring skill, so a real-time intelligence assistant can teach from [cubesatclass.org](https://cubesatclass.org/) and cite every page it uses.
 
 Install in Claude Code:
 

@@ -1,6 +1,6 @@
 # CubeSat Classroom MCP server, plugin and skill
 
-A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server that lets an SI assistant search, read and cite the published [cubesatclass.org](https://cubesatclass.org/) lessons, quests, glossary, games and parts lists. It comes with a plugin package and an [Agent Skills](https://agentskills.io/) `SKILL.md` for tutoring.
+A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server that lets a real-time intelligence assistant search, read and cite the published [cubesatclass.org](https://cubesatclass.org/) lessons, quests, glossary, games and parts lists. It comes with a plugin package and an [Agent Skills](https://agentskills.io/) `SKILL.md` for tutoring.
 
 It is for learners 13 and up and the adults who guide them. There is no account, no sign-in, and nothing to configure.
 
@@ -84,7 +84,7 @@ Codex through `.agents/plugins/marketplace.json`.
 - **Prompt-injection safe output:** site text is returned inside `<cubesat_content source="..." trust="published-site-data">` markers that the text cannot close, with a note that it is data. Control, zero-width and bidi-override characters are removed. User text in prompts is quoted as a topic name.
 - **Ages 13 and up:** personal details (email, phone, address, "my name is", age, school) are never used or echoed, and requests about self-harm, sexual content, drugs, weapons, or radio jamming get a short redirect to a trusted adult or the licensing rules.
 - **Logging without personal data:** one JSON line per request with path, method, JSON-RPC method, tool name, status and time. No IP address, user agent, origin, query text or arguments.
-- **SI wording:** user-facing copy calls the assistant an SI assistant.
+- **Wording:** user-facing copy calls the assistant a real-time intelligence assistant or tutor (checked by `tests/guarantees.test.mjs`).
 
 The full review is in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
 

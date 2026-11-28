@@ -14,21 +14,21 @@ test('every tool, resource, template and prompt answers (in memory)', async () =
   assert.ok(report.length >= 23);
 });
 
-test('server says what it is, with safety rules, and never calls itself AI', async () => {
+test('server says what it is, with safety rules, and calls itself real-time intelligence', async () => {
   const info = client.getServerVersion();
   assert.equal(info?.name, 'cubesat-class');
   const instructions = client.getInstructions() ?? '';
   assert.match(instructions, /read-only/i);
   assert.match(instructions, /cite/i);
-  assert.match(instructions, /SI assistant/);
-  assert.doesNotMatch(instructions, /\bAI\b/);
+  assert.match(instructions, /Say you are a real-time intelligence agent if asked/);
+  assert.doesNotMatch(instructions, /\bAI\b|\bSI\b/);
 });
 
 test('no tool can write, control hardware, join MoQ or open other sites', async () => {
   const { tools } = await client.listTools();
   for (const t of tools) {
     assert.doesNotMatch(t.name, /^(create|update|delete|write|set|send|post|put|publish|control|command|start|stop|join|upload|run|exec)/);
-    assert.doesNotMatch(t.description ?? '', /\bAI\b/, `${t.name} uses SI wording`);
+    assert.doesNotMatch(t.description ?? '', /\bAI\b|\bSI\b/, `${t.name} uses real-time intelligence wording`);
     const props = Object.keys(/** @type {any} */ (t.inputSchema).properties ?? {});
     assert.ok(!props.some(p => /url$|^host|^endpoint|^relay|^device|^port/i.test(p)) || t.name === 'get_page', `${t.name} takes no network target`);
   }

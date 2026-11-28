@@ -1,4 +1,4 @@
-# Connect CubeSat Classroom to your SI client
+# Connect CubeSat Classroom to your real-time intelligence client
 
 One public endpoint, no account and no key:
 

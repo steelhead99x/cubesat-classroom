@@ -2,7 +2,7 @@
 
 ## Goal
 
-SI assistants (Claude, Codex, ChatGPT, Grok, Cursor, Gemini and other MCP clients) can search, read and cite the published cubesatclass.org lessons, quests, glossary, games and parts lists through one read-only MCP server, packaged as a plugin with a tutoring skill. It is safe for learners 13 and up: no write tools, no hardware or MoQ control, no accounts, no personal data, no secrets, and no fetching of other websites.
+real-time intelligence assistants (Claude, Codex, ChatGPT, Grok, Cursor, Gemini and other MCP clients) can search, read and cite the published cubesatclass.org lessons, quests, glossary, games and parts lists through one read-only MCP server, packaged as a plugin with a tutoring skill. It is safe for learners 13 and up: no write tools, no hardware or MoQ control, no accounts, no personal data, no secrets, and no fetching of other websites.
 
 ## Plan
 

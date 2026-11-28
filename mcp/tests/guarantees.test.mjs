@@ -1,5 +1,5 @@
 // Static checks on the source and config: nothing that could write, fetch, hold a secret or
-// reach hardware, and user-facing copy that says SI, never AI.
+// reach hardware, and user-facing copy that says real-time intelligence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -101,15 +101,20 @@ test('SKILL.md follows the Agent Skills format and always cites cubesatclass.org
   assert.match(m[2], /Cite a full `https:\/\/cubesatclass\.org\/\.\.\.` URL for every fact/);
 });
 
-test('user-facing copy says SI, never AI', () => {
+test('user-facing copy says real-time intelligence, never SI or AI', () => {
   const copy = [
     'src/server.mjs', 'src/http.mjs', 'README.md', 'plugin/cubesat-class/AGENTS.md', 'plugin/cubesat-class/README.md',
     'plugin/cubesat-class/skills/cubesat-class/SKILL.md', 'plugin/cubesat-class/skills/cubesat-class/references/tools.md',
     'plugin/cubesat-class/plugin.json', 'plugin/cubesat-class/.claude-plugin/plugin.json', 'plugin/cubesat-class/.cursor-plugin/plugin.json',
+    'clients/CLIENTS.md', '../.claude-plugin/marketplace.json', '../.cursor-plugin/marketplace.json', '../.agents/plugins/marketplace.json',
   ];
   for (const f of copy) {
     const text = stripComments(read(f));
     assert.doesNotMatch(text, /\bAI\b|\bA\.I\./, f); // case-sensitive: "claude.ai" is a hostname, not copy
     assert.doesNotMatch(text, /artificial intelligence/i, f);
+    assert.doesNotMatch(text, /\bSI\b|super ?intelligence/i, f); // project wording: "real-time intelligence"
+  }
+  for (const f of ['src/server.mjs', 'README.md', 'plugin/cubesat-class/AGENTS.md', 'plugin/cubesat-class/skills/cubesat-class/SKILL.md']) {
+    assert.match(read(f), /real-time intelligence/, f);
   }
 });
