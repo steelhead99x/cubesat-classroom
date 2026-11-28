@@ -5,7 +5,7 @@
   "source": {
     "source": "url",
     "url": "https://github.com/steelhead99x/cubesat-classroom.git",
-    "sha": "<the #145 merge commit: run node plugin/store/scripts/check-pin.mjs>",
+    "sha": "404a2073d0a4dd8914a04a5be29b53cee7e51dad",
     "path": "mcp/plugin/cubesat-class"
   },
   "homepage": "https://cubesatclass.org/",
