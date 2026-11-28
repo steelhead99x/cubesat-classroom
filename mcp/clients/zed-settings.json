@@ -1,0 +1,5 @@
+{
+  "context_servers": {
+    "cubesat-class": { "url": "https://mcp.cubesatclass.org/mcp" }
+  }
+}
