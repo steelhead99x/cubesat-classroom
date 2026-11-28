@@ -15,18 +15,19 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Read the Beacon | CubeSat Classroom games" description="A CubeSat beacon streams frames over a short pass. Keep the good ones, drop the frames that fail their CRC. A free browser game." canonical={siteOrigin + '/games/read-the-beacon/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page game-beacon py-8 sm:py-12">
+  <div class="shell game-page game-beacon">
+    <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Read the Beacon</span><a class="all" href={base + '/games/'}>← All games</a></nav>
     <GameHeading name="Read the Beacon" art="beacon">Frames stream in while the satellite is in view. Keep a good copy. Drop a broken one. Miss the window and it is gone.</GameHeading>
 
     <section class="rtb mt-5" data-rtb aria-labelledby="rtb-title">
       <h2 id="rtb-title" class="sr-only">Game</h2>
-      <div class="play">
+      <div class="play play-layout">
         <div class="stage">
           <canvas data-stage width="640" height="400" role="img" aria-label="Satellite pass, ground station and incoming beacon frames"></canvas>
           <div class="overlay" data-overlay></div>
         </div>
-        <div class="side">
+        <div class="side play-controls">
           <div class="top">
             <div class="tabs" role="tablist" aria-label="Play mode">
               <button type="button" data-mode="missions" aria-pressed="true"><Fragment set:html={icon('levels')} /> Levels</button>
@@ -76,6 +77,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       </div>
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
     </section>
+
+    </div>
 
     <div class="class-board" data-class-panel hidden>
       <h3 class="t-label">Stations playing now</h3>
