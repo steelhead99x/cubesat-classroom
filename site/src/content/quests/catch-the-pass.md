@@ -7,7 +7,7 @@ minutes: 15
 skill: Tracking and radio links
 tool:
   name: Catch the Pass
-  href: /games/catch-the-pass/#step-track
+  href: /games/catch-the-pass/
   note: A game. Everything you see is a desk simulation of a LoRa CubeSat at 915 MHz, sped up so a pass fits in under a minute.
 beginner:
   steps:

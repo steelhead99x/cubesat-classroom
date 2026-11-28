@@ -8,18 +8,17 @@ import SiteFooter from '../../components/SiteFooter.astro';
 import { ANTENNAS, DEFAULT_RECEIVER, LEVELS, receiverFrequency } from '../../games/catch-the-pass/logic.mjs';
 import { GAIN_MAX_DB } from '../../lib/pedal.mjs';
 import { siteOrigin } from '../../origin';
-import GameSteps from '../../components/GameSteps.astro';
 import { icon } from '../../games/icons.mjs';
-import { STEPS, KEYS } from '../../games/catch-the-pass/steps.mjs';
+import { KEYS } from '../../games/catch-the-pass/steps.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${text}</a>`;
 ---
 <Base title="Catch the Pass | CubeSat Classroom games" description="Track a CubeSat across the sky with a ground-station antenna, choose a LoRa spreading factor and download its packets before it sets. A free browser game." canonical={siteOrigin + '/games/catch-the-pass/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page game-pass py-8 sm:py-12">
+  <div class="shell game-page game-pass py-4 sm:py-8">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Catch the Pass</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <GameHeading name="Catch the Pass" art="pass">Keep your antenna on the CubeSat as it crosses the sky, and catch its packets before it sets.</GameHeading>
+    <GameHeading name="Catch the Pass" art="pass">Keep the circle on the CubeSat and catch its packets before it sets.</GameHeading>
 
     <section class="ctp mt-5" data-ctp aria-labelledby="ctp-title">
       <h2 id="ctp-title" class="sr-only">Game</h2>
@@ -139,7 +138,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
       </div>
     </section>
 
-    <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="ctp-keys" /></div>
+    <p class="sr-only" id="ctp-keys">{KEYS}</p>
 
     <div class="mt-8 max-w-3xl">
       <section aria-labelledby="real-title">
@@ -291,4 +290,21 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   .crumbs a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
   .crumbs [aria-current] { font-weight: 600; color: var(--color-ink, inherit); }
   .crumbs .all { margin-left: auto; padding: 0 .9rem; border-radius: 999px; background: var(--color-mist); border: 1px solid var(--color-line); text-decoration: none; }
+
+  canvas { aspect-ratio: 16 / 10; height: auto; }
+  @media (max-width: 840px) {
+    :global(.game-pass) { display: flex; flex-direction: column; }
+    :global(.game-pass .game-heading) { order: 3; padding-top: .35rem; }
+    :global(.game-pass .game-heading p) { display: none; }
+    .ctp { display: flex; flex-direction: column; }
+    .stage { order: 0; margin-top: .35rem; }
+    .now { order: 1; }
+    .deck { order: 2; }
+    .dash { order: 3; }
+    .ctp-top { order: 4; }
+    .levels { order: 5; }
+    .antenna-row { order: 6; }
+    .receiver { order: 7; }
+    .panels { order: 8; }
+  }
 </style>
