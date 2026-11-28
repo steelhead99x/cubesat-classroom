@@ -2,32 +2,29 @@
 title: Rockoon Battle
 patch: Wind reader
 order: 7
-summary: Launch a rocket from a balloon, see how the wind moves it, and adjust your aim before the next shot.
+summary: "Aim at the moving ring and time the balloon release."
 minutes: 15
 skill: Prediction and correction
 tool:
   name: Rockoon Battle
   href: /games/rockoon-wars/#step-wind
-  note: A game for 2 to 4 crews on one screen or online. The wind and flight are a desk simulation, not a real rocket.
+  note: "Desk simulation for two to four crews. Use one computer for this lesson."
 beginner:
   steps:
-    - Open the game, press **Play on this computer** and pick 2 crews.
-    - Before each launch, look at the wind arrow at the top. Write down which way it points.
-    - Launch. Did your rocket land on the side the wind was blowing toward? Change your aim and try again.
-  check: You wrote down the wind for at least three launches and what you changed each time.
-  discuss: The balloon carries the rocket before it launches. How does the wind move your rocket twice?
+    - "Press **Play on this computer**, choose **2**, then press **Done** for each crew."
+    - "Aim at the moving ring. Press **Launch balloon**, then **Release rocket** when the marker is in the green centre."
+  check: "Record your first score. Each turn lasts 15 seconds."
+  discuss: "What did you have to watch after launching the balloon?"
 intermediate:
   steps:
-    - Pick one crew and a round with wind. For that crew’s first launch, aim straight at the ring and record the wind, angle, power, rocket and score.
-    - Use the same power and rocket for that crew’s two remaining launches. Change only the angle to aim a little upwind.
-    - Compare the three scores. Record any change in the launch pad or the target’s starting position before comparing.
-  check: Your table has three launches by the same crew in one round, and one sentence about what changed when you aimed upwind.
-  discuss: Real rockoon teams wait for low winds before they launch. Using your table, explain why.
+    - "For one crew, record the wind arrow and score on its first shot."
+    - "On the next turn for that crew, keep the rocket and power the same. Try a small aim change and time the release again."
+  check: "Record any change in the pad or ring position before comparing scores."
+  discuss: "Why might two shots with the same aim score differently?"
 professional:
   steps:
-    - Read `balloonPosition`, `releasePoint` and `WIND_ACCEL` in `site/src/games/rockoon-wars/logic.mjs`. For a wind of 10, work out how far sideways the balloon drifts before release, in game pixels.
-    - Compare the dashed balloon path with your calculated drift. Check a second round with a different wind. Record the wind strength and direction for each observation.
-    - Record the simulated air pressure at the pad and at release. Describe how it changed as the balloon climbed.
-  check: You have the drift from the code with working, two wind observations, and a sentence about the pressure difference.
-  discuss: The game rules avoid `Math.pow` and use a seeded random number generator so every screen in an online room computes the same flight. Why does that matter when one computer replays another's moves?
+    - "Open **Barometer challenge** during a turn. Record the pad pressure, pick a forecast and read the release pressure."
+    - "For three shots, log the timing result and score. Note whether the rocket burst at the ring or hit the ground."
+  check: "You have two pressure readings and three shots to compare."
+  discuss: "Why would a ground impact affect the next shot?"
 ---

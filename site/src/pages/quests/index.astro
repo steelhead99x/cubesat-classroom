@@ -12,7 +12,6 @@ import { siteOrigin } from '../../origin';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.data.order);
-const total = quests.reduce((sum, quest) => sum + quest.data.minutes, 0);
 ---
 <Base title="Classroom lessons | CubeSat Classroom" description="Browser lessons on satellites, radio and rockets, each at three levels." canonical={siteOrigin + '/quests/'}>
   <SiteHeader slot="header" home={base + '/'} current="lessons" />
@@ -20,7 +19,7 @@ const total = quests.reduce((sum, quest) => sum + quest.data.minutes, 0);
     <header class="grid items-end gap-5 lg:grid-cols-[1fr_auto]">
       <div>
         <h1>Classroom lessons</h1>
-        <p class="lede mt-3">{quests.length} lessons, about {Math.round(total / 5) * 5} minutes in all. Start with the practice ground station. Later lessons use games and other tools in a new tab.</p>
+        <p class="lede mt-3">Start with the practice ground station, or pick a game. Keep paper and pencil nearby.</p>
       </div>
       <LevelPicker describe />
     </header>
