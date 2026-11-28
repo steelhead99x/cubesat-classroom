@@ -1,0 +1,39 @@
+---
+// The SI (Super Intelligence) way through a lesson: a copy-paste prompt for an SI tool that
+// has the CubeSat Class MCP installed. One prompt per level; the level picker shows the
+// right one. Nothing is sent from this page.
+import { levels } from '../levels';
+import { repo } from '../hubs.mjs';
+import { mcpSetup, tutorPrompt } from '../lib/lesson-ways.mjs';
+
+interface Props {
+  id: string;
+  title: string;
+  url: string;
+}
+
+const { id, title, url } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<section class="lesson-si space-y-4" aria-labelledby="si-title">
+  <h2 id="si-title" class="text-2xl">Do this lesson with an SI tutor</h2>
+  <div class="quest-steps text-muted"><ol>
+    <li>Set up the <a class="font-bold text-ink underline underline-offset-4" href={mcpSetup(repo)}>CubeSat Class MCP</a> in your SI tool, such as Grok, Claude, ChatGPT, Codex, Cursor or Gemini. It is free, read-only and needs no sign-in.</li>
+    <li>Copy the prompt below and paste it into the SI tool.</li>
+    <li>Do each step on this page or in the game as the tutor walks you through it.</li>
+  </ol></div>
+  {levels.map(level => {
+    const prompt = tutorPrompt({ id, title, level: level.id, url });
+    return (
+      <div data-show={level.id} class="space-y-3">
+        <pre class="si-prompt" id={`si-prompt-${level.id}`} tabindex="0" aria-label={`Prompt for the ${level.name.toLowerCase()} level`}>{prompt}</pre>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" class="button primary" data-copy={`si-prompt-${level.id}`}>Copy the prompt</button>
+          <span class="text-sm text-muted" data-copy-status aria-live="polite"></span>
+        </div>
+      </div>
+    );
+  })}
+  <p class="text-sm text-muted">Use an SI tool that your school, teacher or family has already set up. Many need an account and have their own age rules, so do not make one just for this. The tutor gives hints, but you still write your own notes and answers.</p>
+  <p class="text-sm"><a class="font-bold text-ink underline underline-offset-4" href={`${base}/quests/#sample-session`}>See an example tutor session</a></p>
+</section>
