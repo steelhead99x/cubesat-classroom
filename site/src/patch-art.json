@@ -378,6 +378,28 @@
           "d": "M78 22h10v12H78zM70 24h7v8h-7zM89 24h7v8h-7z"
         }
       ]
+    },
+    "hold-the-point": {
+      "tone": "#ef6b6c",
+      "about": "A 1U CubeSat holds its nose on target with a reaction wheel.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M46 28h16v20H46zM36 32h9v12h-9zM73 32h9v12h-9z"
+        },
+        {
+          "layer": "tone",
+          "kind": "stroke",
+          "width": 2.6,
+          "d": "M54 28v-12"
+        },
+        {
+          "layer": "tone",
+          "kind": "fill",
+          "d": "M54 38a5 5 0 1 0 0.01 0z"
+        }
+      ]
     }
   }
 }
