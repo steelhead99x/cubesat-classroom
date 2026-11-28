@@ -1,83 +1,81 @@
-// Game rules for /games/pick-the-orbit/ (src/games/pick-the-orbit/logic.mjs).
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import * as G from '../src/games/pick-the-orbit/logic.mjs';
 
-test('a 400 km circular orbit has a period near 92.5 minutes', () => {
-  const minutes = G.periodMin(400);
-  assert.ok(minutes > 92 && minutes < 93, minutes);
-});
-
-test('raising the altitude lengthens the period, cuts passes per day, and shrinks the eclipse fraction', () => {
-  assert.ok(G.periodMin(800) > G.periodMin(400));
-  assert.ok(G.passesPerDay(800) < G.passesPerDay(400));
+test('period, eclipse and pass count at 400 km match the vis-viva desk model', () => {
+  // a = 6371+400 = 6771 km; T = 2π√(a³/μ) ≈ 92.56 min; ~15.56 orbits/day.
+  const t = G.periodMin(400);
+  assert.ok(Math.abs(t - 92.56) < 0.15, `period ${t}`);
+  assert.ok(G.passesPerDay(400) > 15.4 && G.passesPerDay(400) < 15.8);
+  const ecl = G.eclipseFraction(400);
+  assert.ok(ecl > 0.35 && ecl < 0.40, `eclipse ${ecl}`);
   assert.ok(G.eclipseFraction(800) < G.eclipseFraction(400));
+  assert.equal(G.maxLatitude(51.64), 51.64);
+  assert.equal(G.maxLatitude(98.2), 81.8);
 });
 
-test('eclipse fraction at beta = 0 matches acos(sqrt(1-(Re/a)^2))/π', () => {
-  const a = G.RE + 600;
-  const expected = Math.acos(Math.sqrt(1 - (G.RE / a) ** 2)) / Math.PI;
-  assert.ok(Math.abs(G.eclipseFraction(600) - expected) < 1e-12);
+test('a 50° orbit cannot fly Ny-Ålesund, and a 90° orbit can', () => {
+  const level = G.LEVELS[0];
+  const low = G.evaluate(level, 500, 50, 0);
+  assert.equal(low.ok, false);
+  assert.ok(low.hits[0].passes === 0);
+  const polar = G.evaluate(level, 500, 90, 20);
+  assert.equal(polar.ok, true);
+  assert.ok(polar.hits[0].passes >= 1);
 });
 
-test('inclination does not change period, and max latitude follows the inclination', () => {
-  const p = G.periodMin(500);
-  const game = G.createGame(G.LEVELS[0]);
-  G.setAlt(game, 500);
-  G.setInc(game, 20);
-  assert.equal(G.periodMin(game.altKm), p);
-  assert.equal(G.maxLatitude(20), 20);
-  assert.equal(G.maxLatitude(97), 83);
+test('an ISS-like orbit at 410 km and 51.6° fits Meet the station', () => {
+  const level = G.LEVELS[2];
+  assert.ok(Math.abs(G.periodMin(410) - 92.6) < 2);
+  const fit = G.evaluate(level, 410, 51.64, 40);
+  assert.equal(fit.ok, true, fit.reasons.join(' '));
+  const missInc = G.evaluate(level, 410, 30, 40);
+  assert.equal(missInc.ok, false);
 });
 
-test('Fast orbit is won at 400 km and lost at 1200 km', () => {
-  const low = G.createGame(G.LEVELS[0]);
-  G.setAlt(low, 400);
-  G.confirm(low);
-  assert.equal(low.won, true);
-  const high = G.createGame(G.LEVELS[0]);
-  G.setAlt(high, 1200);
-  G.confirm(high);
-  assert.equal(high.won, false);
-  assert.match(high.message, /orbits/i);
+test('a Landsat-8-like 705 km, 98.2° orbit fits the sun-sync survey', () => {
+  // NASA Landsat 8: 705 km, 98.2°. Period should be near 98.8 min.
+  const t = G.periodMin(705);
+  assert.ok(Math.abs(t - 98.8) < 0.4, `period ${t}`);
+  const fit = G.evaluate(G.LEVELS[4], 705, 98.2, 10);
+  assert.equal(fit.ok, true, fit.reasons.join(' '));
+  const tooLow = G.evaluate(G.LEVELS[4], 400, 98.2, 10);
+  assert.equal(tooLow.ok, false);
 });
 
-test('See the poles needs a high inclination and a high enough altitude to shrink the eclipse', () => {
-  const miss = G.createGame(G.LEVELS[1]);
-  G.setAlt(miss, 400);
-  G.setInc(miss, 90);
-  G.confirm(miss);
+test('launching a bad plan loses, and a good plan scores stars; a late window auto-launches', () => {
+  const miss = G.createGame(G.LEVELS[0], 1);
+  G.setInc(miss, 40);
+  G.launch(miss);
+  assert.equal(miss.ended, true);
   assert.equal(miss.won, false);
-  const ok = G.createGame(G.LEVELS[1]);
-  G.setAlt(ok, 800);
-  G.setInc(ok, 90);
-  G.confirm(ok);
-  assert.equal(ok.won, true);
+  assert.equal(G.starsFor(miss), 0);
+
+  const win = G.createGame(G.LEVELS[0], 2);
+  G.setInc(win, 90);
+  G.setAlt(win, 550);
+  G.launch(win);
+  assert.equal(win.won, true);
+  assert.ok(G.starsFor(win) >= 2);
+  assert.ok(win.score >= 200);
+
+  const timed = G.createGame(G.LEVELS[2], 3);
+  assert.ok(timed.level.windowMs > 0);
+  G.setAlt(timed, 410);
+  G.setInc(timed, 51.64);
+  G.tick(timed, timed.level.windowMs + 10);
+  assert.equal(timed.launched, true);
+  assert.equal(timed.ended, true);
+  assert.equal(timed.won, true);
 });
 
-test('Meet the station fits an ISS-like 420 km, 51.6° orbit and rejects a polar high orbit', () => {
-  const iss = G.createGame(G.LEVELS[2]);
-  G.setAlt(iss, 420);
-  G.setInc(iss, 51.6);
-  G.confirm(iss);
-  assert.equal(iss.won, true);
-  assert.ok(iss.stars >= 1);
-  const polar = G.createGame(G.LEVELS[2]);
-  G.setAlt(polar, 800);
-  G.setInc(polar, 90);
-  G.confirm(polar);
-  assert.equal(polar.won, false);
-});
-
-test('Power and coverage needs both mid-latitude coverage and a short enough eclipse', () => {
-  const lowInc = G.createGame(G.LEVELS[3]);
-  G.setAlt(lowInc, 700);
-  G.setInc(lowInc, 20);
-  G.confirm(lowInc);
-  assert.equal(lowInc.won, false);
-  const ok = G.createGame(G.LEVELS[3]);
-  G.setAlt(ok, 700);
-  G.setInc(ok, 51);
-  G.confirm(ok);
-  assert.equal(ok.won, true);
+test('after launch the altitude and inclination are frozen', () => {
+  const game = G.createGame(G.LEVELS[1], 4);
+  G.setAlt(game, 400);
+  G.setInc(game, 80);
+  G.launch(game);
+  G.setAlt(game, 900);
+  G.setInc(game, 10);
+  assert.equal(game.altKm, 400);
+  assert.equal(game.incDeg, 80);
 });
