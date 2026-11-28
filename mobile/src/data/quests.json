@@ -4,35 +4,35 @@
     "title": "Make first contact",
     "patch": "First contact",
     "order": 1,
-    "summary": "Ask the practice CubeSat for a sensor reading and record it with its units.",
+    "summary": "Ask the practice CubeSat for one sensor reading and write it down with its units.",
     "minutes": 5,
     "skill": "Measurement and units",
     "beginner": {
       "steps": [
-        "Press **Ask for a reading**.",
-        "Watch the mission log. Your question goes up to the satellite, and its answer comes back down.",
-        "Write down the three numbers you get. Copy the little letters after each number too, like °C or V."
+        "Press **Ask for a reading**. Your request goes up to the satellite, and the answer comes back down. The mission log shows both.",
+        "Copy the three numbers into your notes with their units. Temperature is in °C, battery in V (volts) and light in lx (lux).",
+        "Press it two more times. Which number changes the most between readings?"
       ],
-      "check": "You have three numbers, and each one has its unit next to it.",
-      "discuss": "If a friend wrote \"temperature 20\" with no unit, what might you guess wrong?"
+      "check": "You have three readings, and every number has a unit next to it.",
+      "discuss": "A note says \"temperature 20\" with no unit. Is that warm or freezing? It depends on whether it means °C or °F."
     },
     "intermediate": {
       "steps": [
-        "Press **Get sensor reading** and note the time the command was sent.",
-        "Record temperature (°C), bus voltage (V) and light (lx), plus the reply time in milliseconds from the log.",
-        "Take two more readings. Is the reply time always the same?"
+        "Press **Get sensor reading**. The log line shows the reply time in milliseconds (ms) and the sample number.",
+        "Make a table with five columns, sample number, temperature (°C), bus voltage (V), light (lx) and reply time (ms). Fill one row per reading.",
+        "Take three readings. Note the fastest and slowest reply."
       ],
-      "check": "Your table has three readings, each with units and a reply time in ms.",
-      "discuss": "What could make one reply slower than another on a real radio link?"
+      "check": "Your table has three rows, every value has a unit, and you have written the fastest and slowest reply time.",
+      "discuss": "The practice link adds a random 180 to 440 ms delay on each leg, up and down. On a real 437 MHz CubeSat link, what else could slow a reply down?"
     },
     "professional": {
       "steps": [
-        "Send a sensors request. The log shows the command published on the `classroom/commands` broadcast and the reply group on `exchange.v1`.",
-        "Open **Raw telemetry** and record the `sequence`, `captured_unix_ms` and `source` fields along with the three values.",
-        "Take three readings and compute the mean round-trip time and its spread."
+        "Send a sensors request. The log shows the command published on the `classroom/commands` broadcast, then the reply group on `classroom/payload`, track `exchange.v1`.",
+        "Open **Raw telemetry** and record `sequence`, `captured_unix_ms`, `source` and the three values from the JSON.",
+        "Take three readings. Work out the mean round-trip time (RTT) and the range (slowest minus fastest)."
       ],
-      "check": "You logged three JSON samples with sequence numbers and a mean RTT with its range.",
-      "discuss": "The reply carries a capture timestamp from the payload clock. What has to be true about the two clocks before you trust an age calculation?"
+      "check": "You logged three JSON samples with their sequence numbers, plus a mean RTT and its range in ms.",
+      "discuss": "The age of a reading is the receiver clock minus `captured_unix_ms` from the payload clock. The station accepts a capture time up to 2 s ahead of its own clock (`MAX_CLOCK_SKEW` in `src/main.rs`). What has to be true about the two clocks before you trust an age?"
     }
   },
   {
@@ -40,35 +40,35 @@
     "title": "Bring back a picture",
     "patch": "First picture",
     "order": 2,
-    "summary": "Start the test camera and count how many frames reach the ground.",
+    "summary": "Start the test camera and count how many of its 8 frames reach the ground.",
     "minutes": 5,
     "skill": "Data return",
     "beginner": {
       "steps": [
-        "Press **Take pictures**.",
-        "Count the pictures as they arrive. Watch the white square move across the colours.",
-        "When it stops, write down how many pictures arrived out of 8."
+        "Press **Take pictures**. The camera sends 8 small pictures, one every half second.",
+        "Watch the white square. It moves one step to the right in each picture.",
+        "When it stops, read the count under the picture, such as \"8 of 8 frames\"."
       ],
-      "check": "You wrote down a number out of 8 and where the white square stopped.",
-      "discuss": "Why is it useful that the camera sends lots of small pictures instead of one big one?"
+      "check": "You wrote down how many pictures arrived out of 8.",
+      "discuss": "The camera sends 8 small pictures instead of one big one. If the signal drops halfway, which way leaves you with more to look at?"
     },
     "intermediate": {
       "steps": [
-        "Press **Start video** and time the burst from the first frame to the last.",
-        "Record the frame count, the burst duration and the time between frames.",
-        "Sketch the position of the marker in the first and last frames."
+        "Press **Start video** and watch the log. It reports the time the whole burst took.",
+        "Record the number of frames, the total time in seconds and the time between frames.",
+        "Sketch where the marker was in the first frame and in the last frame."
       ],
-      "check": "You recorded 8 frames, the total time and the interval between frames.",
-      "discuss": "If each frame were 20 KB, how many kilobytes per second does this burst need?"
+      "check": "You recorded 8 frames, a total time of about 3.5 s (7 gaps of 0.5 s) and 0.5 s between frames.",
+      "discuss": "If each frame were 20 kB, how many kB per second would the burst need? Show your working."
     },
     "professional": {
       "steps": [
-        "Start a video request. The reply is one MoQ group on `exchange.v1` with a JSON header frame, then 8 JPEG frames at 500 ms.",
-        "Note the estimated size of each frame and the total bytes listed in the log when the group completes.",
-        "Estimate the average bit rate of the burst in kbit/s."
+        "Start a video request. The reply is one MoQ group on `exchange.v1`, a JSON header frame, then 8 JPEG frames 500 ms apart.",
+        "When the group completes, copy the size of each frame and the total from the log. The sizes are the browser's estimate at JPEG quality 75, the same quality the station uses.",
+        "Work out the average bit rate in kbit/s (bytes × 8 ÷ 1000 ÷ seconds) and compare it with the figure in the log."
       ],
-      "check": "You have per-frame sizes, the group total and a bit-rate estimate with your working.",
-      "discuss": "Each frame is independently decodable. Compare that with H.264 inter-frame video over a lossy link."
+      "check": "You have the 8 frame sizes, the total in bytes and your own bit-rate estimate, with working, within 10% of the log's figure.",
+      "discuss": "Each frame here decodes on its own. H.264 video sends most frames as changes from the one before. Which survives a lossy radio link better, and what does it cost in bytes?"
     }
   },
   {
@@ -76,36 +76,36 @@
     "title": "Lose the signal on purpose",
     "patch": "Signal lost",
     "order": 3,
-    "summary": "Pause contact in the middle of a video burst and see what the ground keeps.",
+    "summary": "Cut contact in the middle of a picture burst, see what the ground kept, then get the link back.",
     "minutes": 10,
     "skill": "Communication loss",
     "beginner": {
       "steps": [
         "Press **Take pictures**.",
-        "When a few pictures have arrived, press **Pause contact**. This is like the satellite flying out of sight.",
-        "Look at the mission log. How many pictures made it?",
-        "Press **Restore contact**, then ask for a new reading."
+        "After two or three pictures arrive, press **Pause contact**. This is what happens when the satellite drops below the horizon.",
+        "Read the mission log. How many pictures made it down?",
+        "Press **Restore contact**, then press **Ask for a reading**."
       ],
-      "check": "You know how many pictures arrived before contact stopped, and what came back afterwards.",
-      "discuss": "A real satellite is only overhead for a few minutes. What would you do first when it comes back into view?"
+      "check": "You wrote down how many pictures arrived before contact stopped, and the reading you got after you restored it.",
+      "discuss": "A satellite in low orbit is in view for about 10 minutes at a time. When it comes back, what would you ask for first, and why?"
     },
     "intermediate": {
       "steps": [
-        "Start a video burst and pause contact after two or three frames.",
-        "Record how many frames arrived and how the station marks the burst.",
-        "Restore contact and send a sensors request. Record how long it takes to recover."
+        "Start a video burst. Pause contact after two or three frames.",
+        "Record how many frames arrived and the words the station uses for the burst.",
+        "Restore contact and send a sensors request. Record the reply time."
       ],
-      "check": "Your log shows a partial burst marked incomplete and a successful request after recovery.",
-      "discuss": "Should the ground station throw away an incomplete burst or keep it? Give one reason each way."
+      "check": "Your notes show a burst marked incomplete with its frame count, then a sensor reply after you restored contact.",
+      "discuss": "Should the ground station keep an incomplete burst or throw it away? Give one reason for each choice."
     },
     "professional": {
       "steps": [
-        "Start a burst and pause contact mid-group. Note the last frame index received before the group stalls.",
-        "Restore contact and issue a new request. Confirm the reply line shows a new request id.",
-        "Explain why the station deduplicates request IDs and expires commands after 5 seconds."
+        "Start a burst and pause contact mid-group. Record the last frame number received before the group stalls.",
+        "Restore contact and send a sensors request. Check that its reply id is new.",
+        "Read the command handler in `src/classroom.rs`. Find where the payload drops a command that is older than 5 s (`REQUEST_LIFETIME_MS`) or whose id is one of the last 16 it handled."
       ],
-      "check": "You identified the stall point, the recovery request ID and the purpose of the 5 s expiry.",
-      "discuss": "The real station rejects commands older than 5 s. What could go wrong if a delayed command ran after contact returned?"
+      "check": "You recorded the stall point and the new request id, and you can say what each of the two drop rules protects against.",
+      "discuss": "Picture a \"take a photo\" command that waited in a buffer for a whole orbit and then ran. What could go wrong, and which of the two rules stops it?"
     }
   },
   {
@@ -113,35 +113,35 @@
     "title": "Fresh or historical?",
     "patch": "Fresh data",
     "order": 4,
-    "summary": "Find out when a reading stops counting as current, and why the station cares.",
+    "summary": "Find out when a reading stops counting as current, and why the station marks it.",
     "minutes": 5,
     "skill": "Data quality",
     "beginner": {
       "steps": [
-        "Press **Ask for a reading** and look at the line under the numbers.",
-        "Wait and watch. When does **Fresh** change to **Historical**?",
-        "Pause contact. What does the line say now?"
+        "Press **Ask for a reading** and look at the line under the numbers. It starts with **Fresh**.",
+        "Wait and watch the seconds count up. Write down the second when **Fresh** turns into **Historical**.",
+        "Press **Pause contact**. What does the line say now?"
       ],
-      "check": "You found how many seconds a reading stays fresh.",
-      "discuss": "Why is old information sometimes worse than no information?"
+      "check": "You found how many seconds a reading stays fresh, and what the line says while contact is paused.",
+      "discuss": "A weather report from yesterday says it is sunny. Why can old information be worse than no information?"
     },
     "intermediate": {
       "steps": [
-        "Get a reading and record the age at which the label changes to **Historical**.",
-        "Repeat with contact paused and compare.",
+        "Get a reading. Record the age, in seconds, when the label changes to **Historical**.",
+        "Get a new reading, then pause contact straight away. Record what the label says.",
         "Write one rule the next crew can use to decide whether a reading is current."
       ],
-      "check": "Your rule names the 5 second limit and what happens while contact is paused.",
-      "discuss": "Would a 5 second limit work for a weather balloon logging once a minute? What would you choose?"
+      "check": "Your rule names the 5 second limit and says that a reading is historical while contact is paused.",
+      "discuss": "A weather balloon logs once a minute. Would a 5 second limit work for it? What limit would you pick, and why?"
     },
     "professional": {
       "steps": [
         "Get a reading and compare `captured_unix_ms` in **Raw telemetry** with the moment the label changes.",
-        "Confirm the threshold matches `MAX_AGE` in the station source (5000 ms).",
-        "Read `Sample::age_ms` in `src/main.rs` and describe what the station does with a sample whose capture time is ahead of the receiver clock."
+        "Confirm the limit matches `MAX_AGE` in `src/main.rs` (5 s).",
+        "Read `Sample::age_ms` in the same file. Find what happens when the capture time is ahead of the receiver clock by less than 2 s, and by more than 2 s (`MAX_CLOCK_SKEW`)."
       ],
-      "check": "You confirmed the threshold and explained the future-timestamp rejection.",
-      "discuss": "How would you add clock uncertainty to the sample format so the ground can reason about it?"
+      "check": "You confirmed the 5 s limit and can say both outcomes, up to 2 s ahead counts as age 0, and more than 2 s ahead is rejected.",
+      "discuss": "How would you add the payload's clock uncertainty to the sample format, so the ground can reason about it?"
     }
   },
   {
@@ -149,35 +149,35 @@
     "title": "Light and shadow",
     "patch": "Eclipse",
     "order": 5,
-    "summary": "Take readings over a minute and explain why the light level sometimes drops to zero.",
+    "summary": "Take readings for a minute and work out when the light sensor reads zero, and why.",
     "minutes": 10,
     "skill": "Patterns in data",
     "beginner": {
       "steps": [
         "Make a table with two columns, time and light.",
-        "Ask for a reading every 10 seconds for one minute.",
+        "Press **Ask for a reading** every 10 seconds for one minute. Add a row each time.",
         "Circle the rows where light is 0 lx."
       ],
-      "check": "Your table has at least six rows, and you circled the zeros.",
-      "discuss": "Where could a satellite go that would make its light sensor read zero?"
+      "check": "Your table has at least six rows, and you circled every 0.",
+      "discuss": "The light sensor reads 0 when the satellite is in Earth's shadow. Where is the satellite then, compared with the Sun and Earth?"
     },
     "intermediate": {
       "steps": [
         "Record time, light (lx) and temperature (°C) every 5 seconds for one minute.",
-        "Find how long the light stays on and how long it stays off.",
-        "Plot light against time on paper or in a spreadsheet."
+        "Work out how many seconds the light stays on and how many it stays off.",
+        "Draw light against time on paper or in a spreadsheet."
       ],
-      "check": "You measured the on and off durations and drew the pattern.",
-      "discuss": "The simulated cycle is 30 s. A real low-orbit pass around Earth takes about 90 minutes. What changes?"
+      "check": "You measured about 20 s lit and 10 s dark, and drew the pattern.",
+      "discuss": "The practice cycle is 30 s. The International Space Station takes about 92 minutes to go around Earth and spends up to about 36 of them in shadow. What would that do to the battery and the temperature?"
     },
     "professional": {
       "steps": [
-        "Sample once per second for 40 s and record `sequence`, light and temperature.",
-        "Derive the light rule from the sequence numbers and confirm it against `Sample::synthetic` in the station source. In this demo the sequence is the time in seconds, like the station's `simulate` command; the installed classroom station counts requests instead.",
-        "Describe how you would replace the synthetic eclipse with one computed from an orbit model."
+        "Take a reading every second for 40 s and record `sequence`, light and temperature.",
+        "Work out the light rule from the sequence numbers and check it against `Sample::synthetic` in `src/main.rs`. In this demo the sequence is the time in seconds, like the station's `simulate` command. The installed classroom station counts requests instead.",
+        "Describe how you would replace the fixed 30 s cycle with an eclipse worked out from an orbit model."
       ],
-      "check": "You stated the rule (lit when sequence mod 30 is below 20) and verified it against the data.",
-      "discuss": "What inputs would an eclipse model need, and where would you get them for a real satellite?"
+      "check": "You stated the rule (lit at 460 lx when sequence mod 30 is below 20, otherwise 0) and showed it matches your data.",
+      "discuss": "What inputs would a real eclipse model need, such as the orbit, the Sun's position and the time, and where would you get each one for a real satellite?"
     }
   }
 ]

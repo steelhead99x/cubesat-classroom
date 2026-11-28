@@ -72,7 +72,7 @@ export const byQuest = {
   'bring-back-a-picture': {
     hint: {
       beginner: 'Press "Take pictures" and count out loud as each picture appears. Watch where the white square goes.',
-      intermediate: 'Pictures arrive every half second. Time the whole burst and divide by the number of frames to check.',
+      intermediate: 'Pictures arrive every half second. Time the burst from the first frame to the last, then divide by the 7 gaps between the 8 frames to check.',
       professional: 'When the group completes, the log lists an estimated size for each JPEG frame. Add them up and divide by the burst time to get the bit rate.',
     },
     why: {
