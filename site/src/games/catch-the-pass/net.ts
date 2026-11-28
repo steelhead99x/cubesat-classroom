@@ -93,7 +93,9 @@ export class LiveSky {
       this.#set('connecting');
       let token: Token;
       try {
+        const sentAt = performance.now();
         token = await this.#token();
+        this.#crypto.setClock(token.now, sentAt);
       } catch (error) {
         if (!live()) return; // cancelled while asking for a token
         // Not set up, rate limited or offline: play alone and do not keep asking.

@@ -79,3 +79,31 @@ test('a crew frame cannot cross room codes even if the key is reused', async () 
     delete globalThis.location;
   }
 });
+
+test('private frames expire and seen sequences survive a reload', async () => {
+  const secret = inviteKey();
+  const records = new Map();
+  const before = Date.now;
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    getItem: name => records.get(name),
+    setItem: (name, value) => records.set(name, value),
+  } });
+  globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=ABCDE#key=' + secret);
+  try {
+    Date.now = () => 1_000_000;
+    const frames = [];
+    await roomCrypto().write({ writeJson: frame => frames.push(frame) }, 'reading', 'alice', 'events');
+    const reader = { readJson: async () => frames[0] };
+    assert.equal(await roomCrypto().read(reader, 'alice', 'events'), 'reading');
+    assert.equal(await roomCrypto().read(reader, 'alice', 'events'), null);
+    records.clear();
+    Date.now = () => 1_046_000;
+    assert.equal(await roomCrypto().read(reader, 'alice', 'events'), null);
+  } finally {
+    Date.now = before;
+    if (storage) Object.defineProperty(globalThis, 'sessionStorage', storage);
+    else delete globalThis.sessionStorage;
+    delete globalThis.location;
+  }
+});

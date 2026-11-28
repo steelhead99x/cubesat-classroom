@@ -76,13 +76,37 @@ function finish(value: number) {
   result.textContent = 'Observed: ' + value + ' ' + game.unit + '. ' + (estimate === null ? 'Round closed.' :
     'Your estimate: ' + estimate + '. ' + (Math.abs(estimate - value) <= game.tolerance ? 'Goal met!' : 'Try the next round.'));
 }
+const network = get('[data-network]');
+const privateCrew = new URL(location.href).searchParams.has('crew');
+const verifiedPeers = new Set<string>();
+let peerNotice = 0;
+function waitForPeers() {
+  network.textContent = 'Relay connected. Waiting for a crew member.';
+  window.clearTimeout(peerNotice);
+  peerNotice = window.setTimeout(() => {
+    network.textContent = privateCrew
+      ? 'No crew member verified yet. Ask everyone to reload and open the same full invite link.'
+      : 'No crew member has joined yet. Share the game page to invite someone.';
+  }, 10_000);
+}
 const room = new ClassRoom({
-  status(status) {
-    get('[data-network]').textContent = status === 'live' ? 'Live crew connected.' : 'Relay: ' + status;
+  status(status, detail) {
+    window.clearTimeout(peerNotice);
+    verifiedPeers.clear();
+    if (status === 'live') waitForPeers();
+    else network.textContent = detail || (status === 'connecting' ? 'Connecting to the relay…' : 'Relay disconnected. Try joining again.');
     join.disabled = status === 'live' || status === 'connecting';
   },
   station() {},
   event(id, note) {
+    if (note.kind === 'presence') {
+      if (!verifiedPeers.has(id)) {
+        verifiedPeers.add(id);
+        window.clearTimeout(peerNotice);
+        network.textContent = privateCrew ? 'Private crew member verified.' : 'Live crew member connected.';
+      }
+      return;
+    }
     const [key, reading] = note.text.split('/');
     if (!/^[a-f0-9-]{36}$/.test(key)) return;
     if (note.kind === 'round' && id === observer && key === round && observerAway) {
@@ -96,12 +120,14 @@ const room = new ClassRoom({
     if (observer === id && round === key && !completed) finish(Number(reading));
   },
   leave(id) {
+    if (verifiedPeers.delete(id) && !verifiedPeers.size && room.status === 'live') waitForPeers();
     if (observer === id && !completed) { observerAway = true; open.disabled = false; result.textContent = 'Observer disconnected. Your prediction is saved for this round. Open a new round to start over.'; }
   },
 }, '/api/games/moq-token', game.id);
 join.onclick = () => { void room.start(); };
 open.onclick = () => { begin(crypto.randomUUID(), 'local'); room.sendEvent({ kind: 'round', text: round }); };
 const heartbeat = window.setInterval(() => {
+  room.sendEvent({ kind: 'presence', text: 'ready' });
   if (observer !== 'local') return;
   if (completed && lastReading !== null) room.sendEvent({ kind: 'reading', text: round + '/' + lastReading });
   else room.sendEvent({ kind: 'round', text: round });
@@ -121,4 +147,4 @@ report.onsubmit = event => {
   room.sendEvent({ kind: 'reading', text: round + '/' + value });
   finish(value);
 };
-window.addEventListener('pagehide', () => { window.clearInterval(heartbeat); room.stop(); });
+window.addEventListener('pagehide', () => { window.clearInterval(heartbeat); room.stop(); window.clearTimeout(peerNotice); });

@@ -99,7 +99,9 @@ export class ClassRoom {
       this.#set('connecting');
       let token: Token;
       try {
+        const sentAt = performance.now();
         token = await this.#token();
+        this.#crypto.setClock(token.now, sentAt);
       } catch (error) {
         if (!live()) return;
         this.#set('offline', (error as Error).message);

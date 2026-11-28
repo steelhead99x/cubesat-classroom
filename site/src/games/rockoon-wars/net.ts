@@ -19,7 +19,7 @@ export interface LinkEvents {
 // The shape room.mjs's cleanSnapshot returns.
 export type Snapshot = NonNullable<ReturnType<typeof cleanSnapshot>>;
 
-interface Token { url: string; player: string; callsign: string; expires: number; ticket?: string }
+interface Token { url: string; player: string; callsign: string; expires: number; now?: number; ticket?: string }
 
 const HEARTBEAT_MS = 3_000;
 const PLAYER_ID = /^[0-9a-f]{12}$/;
@@ -92,7 +92,9 @@ export class RoomLink {
       this.#set('connecting');
       let token: Token;
       try {
+        const sentAt = performance.now();
         token = await this.#token();
+        this.#crypto.setClock(token.now, sentAt);
       } catch (error) {
         if (!live()) return; // cancelled while asking for a token
         this.#set('offline', (error as Error).message);
