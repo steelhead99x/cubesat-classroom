@@ -1,10 +1,42 @@
 <form class="crew-room" method="get">
-  <label>Crew code <input name="crew" pattern="[A-HJ-NP-Z2-9]{5}" maxlength="5" placeholder="ABCDE" required title="Five capital letters or digits, excluding I, O, 0 and 1" /></label>
-  <button type="submit">Open crew room</button>
-  <small>Share the resulting link with your crew, then join live together.</small>
+  <label>Crew code <input name="crew" pattern="[A-HJ-NP-Z2-9]{5}" maxlength="5" placeholder="ABCDE" title="Five capital letters or digits, excluding I, O, 0 and 1" /></label>
+  <button type="submit">Create private invite</button>
+  <a href="?">Public room</a>
+  <details data-crew-invite hidden>
+    <summary>Share private invite</summary>
+    <label>Invite link <input readonly data-invite-link /></label>
+    <button type="button" data-copy-invite>Copy link</button>
+    <canvas aria-label="Room invite QR code" role="img"></canvas>
+  </details>
 </form>
-<style>.crew-room { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; margin:.6rem 0 } input,button { padding:.5rem; border:1px solid currentColor; border-radius:.4rem } input { width:6rem } small { flex-basis:100% }</style>
+<style>
+.crew-room {display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.6rem 0}
+input,button {padding:.5rem;border:1px solid currentColor;border-radius:.4rem}
+input[name=crew] {width:6rem}
+details {flex-basis:100%}
+input[readonly] {max-width:100%;width:24rem}
+canvas {display:block;margin-top:.5rem}
+</style>
 <script>
-  const code = new URLSearchParams(location.search).get('crew');
-  if (code) for (const input of document.querySelectorAll<HTMLInputElement>('.crew-room input')) input.value = code;
+  import { setupInvite, inviteKey } from '../games/room-invite';
+  const current = new URL(location.href);
+  const code = current.searchParams.get('crew');
+  for (const form of document.querySelectorAll<HTMLFormElement>('.crew-room')) {
+    const input = form.querySelector<HTMLInputElement>('input[name=crew]')!;
+    const invite = form.querySelector<HTMLElement>('[data-crew-invite]')!;
+    if (code) input.value = code;
+    if (code && new URLSearchParams(current.hash.slice(1)).has('key')) {
+      invite.hidden = false;
+      setupInvite(invite, current);
+    }
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const next = new URL(current.pathname, current.origin);
+      const crew = input.value || Array.from(crypto.getRandomValues(new Uint8Array(5)), b => alphabet[b % 32]).join('');
+      next.searchParams.set('crew', crew);
+      next.hash = new URLSearchParams({ key: inviteKey() }).toString();
+      location.assign(next);
+    });
+  }
 </script>
