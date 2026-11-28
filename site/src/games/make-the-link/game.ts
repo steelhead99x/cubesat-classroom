@@ -142,18 +142,18 @@ function init(root: HTMLElement) {
     const aim = g ? g.aim : -90;
     const ant = G.ANTENNAS[(g?.antenna ?? level.antenna) as keyof typeof G.ANTENNAS];
     const beam = ant.beamDeg;
-    const x = 40 + ((sat + 90) / 180) * 560;
+    const x = G.skyX(sat);
     const lift = 1 - (sat / 90) ** 2;
     const y = 300 - 190 * lift;
     const gx = 320, gy = 348;
-    const aimX = 40 + ((aim + 90) / 180) * 560;
+    const aimX = G.skyX(aim);
     const aimLift = 1 - (Math.max(-90, Math.min(90, aim)) / 90) ** 2;
     const aimY = 300 - 190 * Math.max(0, aimLift);
     const flashOn = flash && (performance.now() - flash.t) < 220 && !reduced.matches;
     const half = beam / 2;
     const left = Math.max(-100, aim - half), right = Math.min(100, aim + half);
-    const lx = 40 + ((left + 90) / 180) * 560;
-    const rx = 40 + ((right + 90) / 180) * 560;
+    const lx = G.skyX(left);
+    const rx = G.skyX(right);
     const lLift = 1 - (Math.max(-90, Math.min(90, left)) / 90) ** 2;
     const rLift = 1 - (Math.max(-90, Math.min(90, right)) / 90) ** 2;
     const ly = 300 - 190 * Math.max(0, lLift);
@@ -188,9 +188,12 @@ function init(root: HTMLElement) {
 
   function aimFromEvent(ev: PointerEvent) {
     if (!game || game.ended) return;
-    const r = svg.getBoundingClientRect();
-    const x = (ev.clientX - r.left) / Math.max(1, r.width);
-    G.setAim(game, -90 + 180 * Math.max(0, Math.min(1, x)));
+    // Client px -> SVG units (inverse screen CTM), then the inverse of the drawing transform.
+    const ctm = svg.getScreenCTM();
+    const inv = ctm && G.invertMatrix(ctm);
+    if (!inv) return;
+    const p = G.applyMatrix(inv, ev.clientX, ev.clientY);
+    G.setAim(game, G.aimFromSkyX(p.x));
     paintHud(); draw();
   }
 
@@ -231,7 +234,7 @@ function init(root: HTMLElement) {
   root.querySelectorAll<HTMLButtonElement>('[data-rate]').forEach(btn => btn.addEventListener('click', () => { if (!game || game.ended) return; G.setRate(game, Number(btn.getAttribute('data-rate'))); feel.tap(); paintHud(); }));
   root.querySelectorAll<HTMLButtonElement>('[data-antenna]').forEach(btn => btn.addEventListener('click', () => { if (!game || game.ended) return; G.setAntenna(game, btn.getAttribute('data-antenna') ?? ''); feel.tap(); paintHud(); }));
   svg.style.touchAction = 'none';
-  svg.addEventListener('pointerdown', ev => { ev.preventDefault(); (ev.target as Element).setPointerCapture?.(ev.pointerId); aimFromEvent(ev); });
+  svg.addEventListener('pointerdown', ev => { ev.preventDefault(); try { svg.setPointerCapture(ev.pointerId); } catch { /* pointer already gone */ } aimFromEvent(ev); });
   svg.addEventListener('pointermove', ev => { if (ev.buttons) aimFromEvent(ev); });
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
