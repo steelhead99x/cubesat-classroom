@@ -84,13 +84,17 @@ export function roomCrypto() {
       const nonce = crypto.randomUUID();
       let floor: number | undefined;
       let closed = false;
-      let challengeAttempts = 0;
+      let retry: ReturnType<typeof setTimeout> | undefined;
+      let retryDelay = 1_000;
+      let settle = () => {};
+      const ready = new Promise<void>(resolve => { settle = resolve; });
       let lastRequest = -Infinity;
       const challenge = () => {
-        if (++challengeAttempts > 15) { clearInterval(retry); return; }
+        if (closed || floor !== undefined) return;
         sendControl({ kind: 'challenge', to: peer, nonce });
+        retry = setTimeout(challenge, retryDelay);
+        retryDelay = Math.min(8_000, retryDelay * 2);
       };
-      const retry = setInterval(challenge, 1_000);
       challenge();
       void (async () => {
         while (!closed) {
@@ -107,15 +111,18 @@ export function roomCrypto() {
           if (kind === 'proof' && receivedNonce === nonce && floor === undefined &&
               typeof providedFloor === 'number' && Number.isSafeInteger(providedFloor) && providedFloor >= 0) {
             floor = providedFloor;
-            clearInterval(retry);
+            clearTimeout(retry);
+            settle();
           }
         }
-        clearInterval(retry);
+        clearTimeout(retry);
         floor = undefined;
+        settle();
       })();
       return {
+        ready,
         floor: () => floor,
-        close() { closed = true; floor = undefined; clearInterval(retry); track.close(); },
+        close() { closed = true; floor = undefined; clearTimeout(retry); settle(); track.close(); },
       };
     },
     setClock(serverNow: number | undefined, sentAt: number) {
@@ -124,7 +131,7 @@ export function roomCrypto() {
       now = () => performance.now() + offset;
     },
     invalidInvite: hex !== null && !validInviteKey(hex),
-    read: (track: { readJson(): Promise<unknown> }, sender: string, name: string, proof?: { floor(): number | undefined }) => {
+    read: (track: { readJson(): Promise<unknown> }, sender: string, name: string, proof?: { ready: Promise<void>; floor(): number | undefined }) => {
       let subscription = subscriptions.get(track);
       if (!subscription) {
         subscription = { since: Math.floor(now()), highest: 0 };
@@ -136,14 +143,15 @@ export function roomCrypto() {
       writeRoomJson(track, data, hex, context(sender, name), now, ++sequence),
   };
 }
-async function readRoomJson(track: { readJson(): Promise<unknown> }, hex: string | null, context: string, received: Map<string, [number, number]>, now: () => number, save: () => void, subscription: { since: number; highest: number }, proof?: { floor(): number | undefined }) {
+async function readRoomJson(track: { readJson(): Promise<unknown> }, hex: string | null, context: string, received: Map<string, [number, number]>, now: () => number, save: () => void, subscription: { since: number; highest: number }, proof?: { ready: Promise<void>; floor(): number | undefined }) {
   const msg = await track.readJson();
   if (hex === null || msg === undefined) return msg;
   try {
     const { sequence, sentAt } = msg as { sequence: number; sentAt: number };
     const time = now();
+    if (proof && proof.floor() === undefined) await proof.ready;
     const floor = proof?.floor();
-    if (proof && floor === undefined) return null;
+    if (proof && floor === undefined) return undefined;
     if (!Number.isSafeInteger(sentAt) || (!proof && (sentAt < subscription.since || Math.abs(time - sentAt) > FRESHNESS_MS))) return null;
     const last = () => Math.max(floor ?? 0, subscription.highest, received.get(context)?.[0] ?? 0);
     if (!Number.isSafeInteger(sequence) || sequence <= last()) return null;

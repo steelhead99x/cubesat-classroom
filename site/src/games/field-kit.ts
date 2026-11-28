@@ -316,6 +316,17 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   const peersEl = $('[data-class-total]');
   const feed: string[] = [];
   const peers = new Map<string, number>();
+  const privateCrew = new URL(location.href).searchParams.has('crew');
+  let peerPrompt: ReturnType<typeof setTimeout> | undefined;
+  function waitForCrew() {
+    clearTimeout(peerPrompt);
+    peerPrompt = setTimeout(() => {
+      if (room?.status !== 'live' || peers.size || !classStatus) return;
+      classStatus.textContent = privateCrew
+        ? 'No crew updates yet. Ask everyone to reload and open the same full invite.'
+        : 'No crew updates yet. Share this game page to invite someone.';
+    }, 10_000);
+  }
   const paintFeed = () => {
     if (feedEl) feedEl.replaceChildren(...feed.map(t => Object.assign(document.createElement('li'), { textContent: t })));
     if (peersEl) peersEl.textContent = room?.status === 'live'
@@ -424,7 +435,9 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     if (!mod) { if (classStatus) classStatus.textContent = 'The class room could not load. You can still play on this computer.'; return; }
     room ??= new mod.ClassRoom({
       status: (s: ClassStatus, detail?: string) => {
+        clearTimeout(peerPrompt);
         if (!classStatus) return;
+        if (s === 'live') waitForCrew();
         classStatus.textContent = ({
           off: 'Not connected.',
           connecting: 'Connecting to the MoQ relay…',
@@ -439,6 +452,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
         const first = !peers.size;
         peers.set(id, performance.now());
         if (first) {
+          clearTimeout(peerPrompt);
           if (classStatus) classStatus.textContent = 'Receiving crew updates.';
           paintFeed();
         }
@@ -470,7 +484,10 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       },
       leave: (id: string) => {
         peers.delete(id); paintFeed();
-        if (!peers.size && room?.status === 'live' && classStatus) classStatus.textContent = 'Relay connected. Waiting for crew updates.';
+        if (!peers.size && room?.status === 'live' && classStatus) {
+          classStatus.textContent = 'Relay connected. Waiting for crew updates.';
+          waitForCrew();
+        }
         markObserverAway(id);
       },
     }, '/api/games/moq-token', cfg.id) as unknown as Room;

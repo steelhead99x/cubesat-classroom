@@ -134,13 +134,14 @@ test('private gameplay waits for a fresh challenge response and skips pre-challe
   let fromA, fromB;
   try {
     fromA = b.followProof('alice', aControl);
-    assert.equal(await b.read(data, 'alice', 'events', fromA), null);
+    const pending = b.read(data, 'alice', 'events', fromA);
     await a.write(data, 'another old move', 'alice', 'events');
     fromB = a.followProof('bob', bControl);
     for (let n = 0; n < 100 && (fromA.floor() === undefined || fromB.floor() === undefined); n++) {
       await new Promise(resolve => setTimeout(resolve, 5));
     }
     assert.ok(fromA.floor() >= 2);
+    assert.equal(await pending, null);
     assert.equal(await b.read(data, 'alice', 'events', fromA), null);
     const wallClock = Date.now;
     try {
@@ -159,6 +160,28 @@ test('private gameplay waits for a fresh challenge response and skips pre-challe
   } finally {
     fromA?.close();
     fromB?.close();
+    delete globalThis.location;
+  }
+});
+
+test('a gameplay frame above the authenticated floor survives an in-flight proof', async () => {
+  globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=ABCDE#key=' + inviteKey());
+  try {
+    const sender = roomCrypto(), receiver = roomCrypto();
+    let frame;
+    await sender.write({ writeJson: value => { frame = value; } }, 'packet', 'alice', 'events');
+    let floor;
+    let resolve;
+    const ready = new Promise(done => { resolve = done; });
+    let settled = false;
+    const pending = receiver.read({ readJson: async () => frame }, 'alice', 'events',
+      { ready, floor: () => floor }).then(result => { settled = true; return result; });
+    await new Promise(done => setImmediate(done));
+    assert.equal(settled, false);
+    floor = 0;
+    resolve();
+    assert.equal(await pending, 'packet');
+  } finally {
     delete globalThis.location;
   }
 });
