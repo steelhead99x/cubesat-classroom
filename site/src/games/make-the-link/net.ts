@@ -1,4 +1,4 @@
-import { readRoomJson, writeRoomJson } from '../room-crypto';
+import { roomCrypto } from '../room-crypto';
 // The class room over Media over QUIC (MoQ), same stack as Catch the Pass.
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to this
@@ -61,6 +61,7 @@ export function cleanEvent(raw: unknown): ClassEvent | null {
 }
 
 export class ClassRoom {
+  #crypto = roomCrypto();
   status: ClassStatus = 'off';
   callsign = '';
   player = '';
@@ -222,7 +223,7 @@ export class ClassRoom {
       subs.push(station, events);
       void (async () => {
         for (;;) {
-          const msg = await readRoomJson(station).catch(() => undefined);
+          const msg = await this.#crypto.read(station).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(station)) break;
           const clean = cleanStation(msg);
           if (clean) this.#events.station(id, clean);
@@ -230,7 +231,7 @@ export class ClassRoom {
       })();
       void (async () => {
         for (;;) {
-          const msg = await readRoomJson(events).catch(() => undefined);
+          const msg = await this.#crypto.read(events).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(events)) break;
           const clean = cleanEvent(msg);
           if (clean) this.#events.event(id, clean);
@@ -246,11 +247,11 @@ export class ClassRoom {
     const now = performance.now();
     if (!force && now - this.#lastSent < 200) return;
     this.#lastSent = now;
-    writeRoomJson(this.#station, { ...state, cs: this.callsign });
+    this.#crypto.write(this.#station, { ...state, cs: this.callsign });
   }
 
   sendEvent(note: ClassEvent) {
-    if (this.#eventsTrack && this.status === 'live') writeRoomJson(this.#eventsTrack, note);
+    if (this.#eventsTrack && this.status === 'live') this.#crypto.write(this.#eventsTrack, note);
   }
 
   #cleanup() {

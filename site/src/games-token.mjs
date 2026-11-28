@@ -150,8 +150,9 @@ export async function gameToken(request, env) {
     room = body.crew;
   }
 
+  const keepsSeat = GAMES[game].rooms || ['balloon-watch', 'swarm-count', 'recovery-clock'].includes(game);
   let id = newPlayerId();
-  if (GAMES[game].rooms && PLAYER_ID.test(String(body?.player ?? ''))) {
+  if (keepsSeat && PLAYER_ID.test(String(body?.player ?? ''))) {
     // Keep the same seat only with a valid ticket for this room; otherwise start a new one.
     const expected = await seatTicket(env.MOQ_GAMES_SIGNING_KEY, game, room, body.player);
     if (sameText(String(body?.ticket ?? ''), expected)) id = body.player;
@@ -169,7 +170,7 @@ export async function gameToken(request, env) {
     console.error(JSON.stringify({ event: 'game_token_failed', error: String(error?.name ?? 'Error') }));
     return reply({ offline: true, error: 'The live sky is not available right now.' }, 503);
   }
-  const ticket = GAMES[game].rooms ? await seatTicket(env.MOQ_GAMES_SIGNING_KEY, game, room, id) : undefined;
+  const ticket = keepsSeat ? await seatTicket(env.MOQ_GAMES_SIGNING_KEY, game, room, id) : undefined;
   // `now` lets a client line its clock up with the server's, for the shared live pass.
   return reply({ url: `${relay}/${scope}?jwt=${jwt}`, player: id, callsign, room, expires: claims.exp, ticket, now: Date.now() });
 }

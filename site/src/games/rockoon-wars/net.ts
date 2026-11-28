@@ -1,4 +1,4 @@
-import { readRoomJson, writeRoomJson } from '../room-crypto';
+import { roomCrypto } from '../room-crypto';
 // Rockoon Battle rooms over Media over QUIC (MoQ).
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to one room,
@@ -28,6 +28,7 @@ const SESSION_ID = /^[0-9a-f]{8}$/;
 const sessionId = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('');
 
 export class RoomLink {
+  #crypto = roomCrypto();
   status: LinkStatus = 'off';
   clockOffset = 0;
   callsign = '';
@@ -227,7 +228,7 @@ export class RoomLink {
       subs.push(state);
       void (async () => {
         for (;;) {
-          const msg = await readRoomJson(state).catch(() => undefined);
+          const msg = await this.#crypto.read(state).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(state)) break;
           const clean = cleanSnapshot(msg);
           if (clean) try { this.#events.peer(id, clean as Snapshot); } catch (error) { console.warn('room peer handler failed', error); }
@@ -245,7 +246,7 @@ export class RoomLink {
 
   #write() {
     if (this.#track && this.status === 'live' && this.#snapshot) {
-      try { writeRoomJson(this.#track, this.#snapshot); } catch { /* the session is closing */ }
+      try { this.#crypto.write(this.#track, this.#snapshot); } catch { /* the session is closing */ }
     }
   }
 

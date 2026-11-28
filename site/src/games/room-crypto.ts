@@ -15,10 +15,17 @@ function key(hex: string) {
   }
   return keys.get(hex)!;
 }
-export async function readRoomJson(track: { readJson(): Promise<unknown> }) {
-  const msg = await track.readJson();
+export function roomCrypto() {
+  // Read once, before the relay starts. Navigation within the page must not change the mode.
   const hex = roomKey();
-  if (!hex || msg === undefined) return msg;
+  return {
+    read: (track: { readJson(): Promise<unknown> }) => readRoomJson(track, hex),
+    write: (track: { writeJson(data: unknown): unknown }, data: unknown) => writeRoomJson(track, data, hex),
+  };
+}
+async function readRoomJson(track: { readJson(): Promise<unknown> }, hex: string | null) {
+  const msg = await track.readJson();
+  if (hex === null || msg === undefined) return msg;
   try {
     const { iv, payload } = msg as { iv: string; payload: string };
     const bytes = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
@@ -27,9 +34,8 @@ export async function readRoomJson(track: { readJson(): Promise<unknown> }) {
     return JSON.parse(new TextDecoder().decode(plain));
   } catch { return null; }
 }
-export function writeRoomJson(track: { writeJson(data: unknown): unknown }, data: unknown) {
-  const hex = roomKey();
-  if (!hex) return track.writeJson(data);
+function writeRoomJson(track: { writeJson(data: unknown): unknown }, data: unknown, hex: string | null) {
+  if (hex === null) return track.writeJson(data);
   const json = JSON.stringify(data);
   const encode = (bytes: Uint8Array) => btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
   const pending = (queues.get(track) ?? Promise.resolve()).then(async () => {

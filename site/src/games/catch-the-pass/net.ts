@@ -1,4 +1,4 @@
-import { readRoomJson, writeRoomJson } from '../room-crypto';
+import { roomCrypto } from '../room-crypto';
 // The live sky over Media over QUIC (MoQ).
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to one
@@ -51,6 +51,7 @@ export function cleanPacket(raw: unknown): PacketNote | null {
 }
 
 export class LiveSky {
+  #crypto = roomCrypto();
   status: SkyStatus = 'off';
   callsign = '';
   player = '';
@@ -220,7 +221,7 @@ export class LiveSky {
       subs.push(station, packets);
       void (async () => {
         for (;;) {
-          const msg = await readRoomJson(station).catch(() => undefined);
+          const msg = await this.#crypto.read(station).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(station)) break;
           const clean = cleanStation(msg);
           if (clean) this.#events.station(id, clean);
@@ -228,7 +229,7 @@ export class LiveSky {
       })();
       void (async () => {
         for (;;) {
-          const msg = await readRoomJson(packets).catch(() => undefined);
+          const msg = await this.#crypto.read(packets).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(packets)) break;
           const clean = cleanPacket(msg);
           if (clean) this.#events.packet(id, clean);
@@ -244,11 +245,11 @@ export class LiveSky {
     const now = performance.now();
     if (!force && now - this.#lastSent < 200) return;
     this.#lastSent = now;
-    writeRoomJson(this.#station, { ...state, cs: this.callsign });
+    this.#crypto.write(this.#station, { ...state, cs: this.callsign });
   }
 
   sendPacket(note: PacketNote) {
-    if (this.#packets && this.status === 'live') writeRoomJson(this.#packets, note);
+    if (this.#packets && this.status === 'live') this.#crypto.write(this.#packets, note);
   }
 
   #cleanup() {

@@ -982,6 +982,13 @@ function start(root: HTMLElement) {
     // Kept in the back/forward cache: coming back reloads, which resumes the seat.
     parked = e.persisted;
   });
+  root.addEventListener('click', event => {
+    if (mode !== 'online') return;
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#step-"]');
+    if (!link) return;
+    event.preventDefault();
+    document.getElementById(link.hash.slice(1))?.scrollIntoView({ block: 'start' });
+  });
   addEventListener('pageshow', e => { if (e.persisted && parked) location.reload(); });
 
   // ---- controls ----

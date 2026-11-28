@@ -47,10 +47,13 @@ let round = '';
 let observer = '';
 let estimate: number | null = null;
 let completed = false;
+let observerAway = false;
+const finishedRounds = new Set<string>();
 let lastReading: number | null = null;
 function begin(id: string, owner: string) {
   round = id;
   observer = owner;
+  observerAway = false;
   completed = false;
   lastReading = null;
   estimate = null;
@@ -66,6 +69,7 @@ function begin(id: string, owner: string) {
 }
 function finish(value: number) {
   completed = true;
+  finishedRounds.add(round);
   report.hidden = true;
   open.disabled = false;
   prediction.querySelector('button')!.disabled = true;
@@ -81,19 +85,24 @@ const room = new ClassRoom({
   event(id, note) {
     const [key, reading] = note.text.split('/');
     if (!/^[a-f0-9-]{36}$/.test(key)) return;
-    if (note.kind === 'round' && key !== round && (!round || completed || (observer === 'local' && id < room.player))) begin(key, id);
+    if (note.kind === 'round' && id === observer && key === round && observerAway) {
+      observerAway = false;
+      open.disabled = true;
+      result.textContent = estimate === null ? 'Round open. Lock in your estimate.' : 'Prediction locked. Waiting for the reading.';
+    }
+    if (note.kind === 'round' && key !== round && !finishedRounds.has(key) && (!round || completed || observerAway || (observer === 'local' && id < room.player))) begin(key, id);
     if (note.kind === 'reading' && observer === id && round === key && !completed && /^\d+$/.test(reading) && Number(reading) <= game.max) finish(Number(reading));
   },
   leave(id) {
-    if (observer === id && !completed) { completed = true; open.disabled = false; prediction.querySelector('button')!.disabled = true; result.textContent = 'Observer left. Open another round.'; }
+    if (observer === id && !completed) { observerAway = true; open.disabled = false; result.textContent = 'Observer disconnected. Your prediction is still saved.'; }
   },
 }, '/api/games/moq-token', game.id);
 join.onclick = () => { void room.start(); };
 open.onclick = () => { begin(crypto.randomUUID(), 'local'); room.sendEvent({ kind: 'round', text: round }); };
 const heartbeat = window.setInterval(() => {
   if (observer !== 'local') return;
-  if (!completed) room.sendEvent({ kind: 'round', text: round });
-  else if (lastReading !== null) room.sendEvent({ kind: 'reading', text: round + '/' + lastReading });
+  room.sendEvent({ kind: 'round', text: round });
+  if (completed && lastReading !== null) room.sendEvent({ kind: 'reading', text: round + '/' + lastReading });
 }, 1500);
 prediction.onsubmit = event => {
   event.preventDefault();
