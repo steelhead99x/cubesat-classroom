@@ -15,7 +15,7 @@ Hands-on activities for learners 13 and up, and the adults who guide them. Every
 ### Two ways to do a quest
 
 - **Click through.** The browser lessons have tick boxes, **Back** and **Next**, and a check at the end. For a quest on this page, open it, do each numbered step, then do its **Check your work**.
-- **With an SI tutor.** SI means Super Intelligence. For the browser lessons, add the [CubeSat Class MCP](https://github.com/steelhead99x/cubesat-classroom/tree/main/mcp#install) to your SI tool and copy the prompt from the lesson page. For a quest on this page, open this repository in an SI coding tool such as Claude Code, Codex, Cursor or Grok. It reads [AGENTS.md](/AGENTS.md), which tells it to coach you and not do the work for you. Try: `Read quest/m0/arduino-first-reading.md and walk me through it one step at a time. Give me a hint before an answer.`
+- **With a real-time intelligence tutor.** For the browser lessons, add the [CubeSat Class MCP](https://github.com/steelhead99x/cubesat-classroom/tree/main/mcp#install) to the tool you use and copy the prompt from the lesson page. For a quest on this page, open this repository in a real-time intelligence coding tool such as Claude Code, Codex, Cursor or Grok. It reads [AGENTS.md](/AGENTS.md), which tells it to coach you and not do the work for you. Try: `Read quest/m0/arduino-first-reading.md and walk me through it one step at a time. Give me a hint before an answer.`
 
 ### Try it in the browser first
 
@@ -163,7 +163,7 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Move cubesat.app to the app Worker and align site branding](/quest/m0/cubesat-app-hostname-move.md)
 - [Patch the url advisory and add a dependency audit to the classroom Rust workspace](/quest/m0/classroom-rust-advisories.md)
 - [Align the public site copy with the volunteer review](/quest/m0/classroom-public-copy.md)
-- [Stop the phone header jumping, make taps 44px, and apply the SI house rule](/quest/m0/phone-header-taps-si.md)
+- [Stop the phone header jumping, make taps 44px, and apply the house wording rule](/quest/m0/phone-header-taps-si.md)
 - [Add Privacy and Terms pages and footer links](/quest/m0/privacy-and-terms.md)
 - [Add the Rev C printed 1U frame and Nano 33 firmware, in Rust](/quest/m0/rev-c-printed-frame.md)
 - [Compile the firmware in every build](/quest/m0/compile-firmware-in-builds.md)

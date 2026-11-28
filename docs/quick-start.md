@@ -8,9 +8,9 @@
 
 ## 1. Start the station
 
-### With an SI tool
+### With a real-time intelligence tool
 
-SI means Super Intelligence. Copy this prompt into Grok, Claude, Codex or another SI tool. One that can only chat can still walk you through the terminal steps.
+Copy this prompt into Grok, Claude, Codex or another real-time intelligence tool. One that can only chat can still walk you through the terminal steps.
 
 ```text
 Help me run the CubeSat Classroom ground station on my computer. Use the quick-start guide and AGENTS.md in https://github.com/steelhead99x/cubesat-classroom. Ask what operating system and experience level I have. Use an existing checkout or guide me to clone it. Walk me through running cargo run --locked -- classroom from the checkout, one step at a time. Ask before running commands that download, install, or change files. If you can't use my terminal, show me what to type. Help me open the local address and request a simulated reading so I can record its value and unit myself.

@@ -18,7 +18,7 @@ The Summer 2027 briefing describes the project's goals for teacher training and 
 | Desk simulation of a cleartext 915 MHz frame, plus a telemetry-first fan-out on loopback | A beta LoRa OLED board, and any measured classroom fan-out |
 | Pass prediction from TLEs, suborbital flight-profile desk simulation | Any balloon, suborbital or orbital flight |
 | Sensor bridge for Arduino, XIAO and Raspberry Pi readings | Classroom fan-out and relay mesh between schools (not measured) |
-| Browser lessons and games, Expo mobile app (offline) | Hosted SI quest guide, adult sign-in and paid plans (proposals only) |
+| Browser lessons and games, Expo mobile app (offline) | Hosted real-time intelligence quest guide, adult sign-in and paid plans (proposals only) |
 | [Printable 1U frame](../hardware/amsat-cubesatsim/README.md): AMSAT's CubeSatSim frame with a 100% printed plate for an Arduino Uno R3 and Nano 33 BLE Sense. Nearly verified: the design checks pass and the last print-and-fit checks are wrapping up. Frame by AMSAT; payload plate modeled on the Teachers in Space Multiplate | A fully assembled frame with both boards fitted |
 | | [Bench CubeSats](bench-cubesats.md) for Arduino and Seeed XIAO: firmware and guide written, not yet compiled with the board packages or run on hardware |
 
@@ -37,7 +37,7 @@ Start with [Make first contact](https://cubesatclass.org/quests/first-contact/).
 
 The Rust ground station runs on macOS, Linux, and Windows via WSL (Windows Subsystem for Linux).
 
-- [Start with Grok, Claude, Codex or another SI (Super Intelligence) tool](quick-start.md#with-an-si-tool).
+- [Start with Grok, Claude, Codex or another real-time intelligence tool](quick-start.md#with-a-real-time-intelligence-tool).
 - Or run the guided installer in your terminal.
 
 ```sh
@@ -62,7 +62,7 @@ cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo
 
 | Start with | What to do |
 | --- | --- |
-| [Browser lessons](https://cubesatclass.org/quests/) | Short browser lessons at three levels, each with a click-through checklist and an SI tutor prompt. |
+| [Browser lessons](https://cubesatclass.org/quests/) | Short browser lessons at three levels, each with a click-through checklist and a tutor prompt. |
 | [Bench CubeSats](bench-cubesats.md) | Build a one-vendor classroom CubeSat from an Arduino Nano 33 BLE Sense Rev2, or from a Seeed XIAO with Grove sensors. Deploy it, lose and regain the signal, and bring back stored readings or a photo. |
 | [Ground station build guide](ground-station.md) | Connect classroom sensors, predict a pass, or plan a receive-only station. |
 | [Print a 1U CubeSat](../hardware/amsat-cubesatsim/README.md) | AMSAT's CubeSatSim frame with a printed payload plate for an Arduino Uno R3 and Nano 33 BLE Sense. Three Bambu Studio projects, 100% printed, no screws. Nearly verified. |

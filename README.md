@@ -19,8 +19,8 @@ A **CubeSat** is a small satellite built from 10 cm cubes. Schools and clubs aro
 
 ## Two ways to learn
 
-- **Click through.** Every lesson on the site has steps to tick off, **Back** and **Next** buttons, and a check at the end. Your progress stays in your own browser. No SI needed.
-- **With an SI tutor.** SI means Super Intelligence. Add the [CubeSat Class MCP](mcp/README.md#install) to an SI tool such as Grok, Claude, ChatGPT or Codex. On any lesson, press **With an SI tutor** and copy the prompt. The tutor gives you one step at a time, a hint before an answer, and a short quiz at the end.
+- **Click through.** Every lesson on the site has steps to tick off, **Back** and **Next** buttons, and a check at the end. Your progress stays in your own browser. Nothing else needed.
+- **With a real-time intelligence tutor.** Add the [CubeSat Class MCP](mcp/README.md#install) to a tool such as Grok, Claude, ChatGPT or Codex. On any lesson, press **With a real-time intelligence tutor** and copy the prompt. The tutor gives you one step at a time, a hint before an answer, and a short quiz at the end.
 
 ## What you can do
 
