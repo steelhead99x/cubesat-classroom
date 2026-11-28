@@ -184,6 +184,7 @@ export class LiveSky {
     this.#publisher = Moq.Path.parts(path).join('/');
     this.#station = broadcast.createTrack('station', { priority: 1 });
     this.#packets = broadcast.createTrack('packets', { priority: 2 });
+    if (this.#crypto.privateRoom) this.#crypto.startProof(this.#publisher, broadcast.createTrack('freshness', { priority: 1 }));
     broadcast.announce();
     this.#set('live');
     void this.#discover(origin, token.player);
@@ -225,12 +226,16 @@ export class LiveSky {
     const stopWatch = request.active.subscribe(broadcast => {
       for (const s of subs.splice(0)) s.close();
       if (!broadcast) return;
+      const proof = this.#crypto.privateRoom
+        ? this.#crypto.followProof(id, broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
+        : undefined;
+      if (proof) subs.push(proof);
       const station = broadcast.track('station').subscribe({ priority: 1 }).ordered();
       const packets = broadcast.track('packets').subscribe({ priority: 2 }).ordered();
       subs.push(station, packets);
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(station, id, 'station').catch(() => undefined);
+          const msg = await this.#crypto.read(station, id, 'station', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(station)) break;
           const clean = cleanStation(msg);
           if (clean) this.#events.station(id, clean);
@@ -238,7 +243,7 @@ export class LiveSky {
       })();
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(packets, id, 'packets').catch(() => undefined);
+          const msg = await this.#crypto.read(packets, id, 'packets', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(packets)) break;
           const clean = cleanPacket(msg);
           if (clean) this.#events.packet(id, clean);
@@ -262,6 +267,7 @@ export class LiveSky {
   }
 
   #cleanup() {
+    this.#crypto.stopProof();
     for (const [id, close] of this.#peers) { close(); this.#events.leave(id); }
     this.#peers.clear();
     try { this.#station?.close(); this.#packets?.close(); } catch { /* already closed */ }

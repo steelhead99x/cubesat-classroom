@@ -185,6 +185,7 @@ export class ClassRoom {
     this.#publisher = Moq.Path.parts(path).join('/');
     this.#station = broadcast.createTrack('station', { priority: 1 });
     this.#eventsTrack = broadcast.createTrack('events', { priority: 2 });
+    if (this.#crypto.privateRoom) this.#crypto.startProof(this.#publisher, broadcast.createTrack('freshness', { priority: 1 }));
     broadcast.announce();
     this.#set('live');
     void this.#discover(origin, token.player);
@@ -225,12 +226,16 @@ export class ClassRoom {
     const stopWatch = request.active.subscribe(broadcast => {
       for (const s of subs.splice(0)) s.close();
       if (!broadcast) return;
+      const proof = this.#crypto.privateRoom
+        ? this.#crypto.followProof(key.replace(/\/$/, ''), broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
+        : undefined;
+      if (proof) subs.push(proof);
       const station = broadcast.track('station').subscribe({ priority: 1 }).ordered();
       const events = broadcast.track('events').subscribe({ priority: 2 }).ordered();
       subs.push(station, events);
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(station, key.replace(/\/$/, ''), 'station').catch(() => undefined);
+          const msg = await this.#crypto.read(station, key.replace(/\/$/, ''), 'station', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(station)) break;
           const clean = cleanStation(msg);
           if (clean) this.#events.station(id, clean);
@@ -238,7 +243,7 @@ export class ClassRoom {
       })();
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(events, key.replace(/\/$/, ''), 'events').catch(() => undefined);
+          const msg = await this.#crypto.read(events, key.replace(/\/$/, ''), 'events', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(events)) break;
           const clean = cleanEvent(msg);
           if (clean) this.#events.event(id, clean);
@@ -262,6 +267,7 @@ export class ClassRoom {
   }
 
   #cleanup() {
+    this.#crypto.stopProof();
     for (const { id, close } of this.#peers.values()) { close(); this.#events.leave(id); }
     this.#peers.clear();
     try { this.#station?.close(); this.#eventsTrack?.close(); } catch { /* already closed */ }

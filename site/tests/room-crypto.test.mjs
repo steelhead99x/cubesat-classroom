@@ -113,3 +113,52 @@ test('private frames expire and seen sequences survive a reload', async () => {
     delete globalThis.location;
   }
 });
+
+test('private gameplay waits for a fresh challenge response and skips pre-challenge frames', async () => {
+  globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=ABCDE#key=' + inviteKey());
+  const wire = () => {
+    const frames = [];
+    const readers = [];
+    return {
+      latest: undefined,
+      writeJson(frame) { this.latest = frame; if (readers.length) readers.shift()(frame); else frames.push(frame); },
+      readJson() { return frames.length ? Promise.resolve(frames.shift()) : new Promise(resolve => readers.push(resolve)); },
+      close() { for (const read of readers.splice(0)) read(undefined); },
+    };
+  };
+  const a = roomCrypto(), b = roomCrypto();
+  const aControl = wire(), bControl = wire(), data = wire();
+  a.startProof('alice', aControl);
+  b.startProof('bob', bControl);
+  await a.write(data, 'previous move', 'alice', 'events');
+  let fromA, fromB;
+  try {
+    fromA = b.followProof('alice', aControl);
+    assert.equal(await b.read(data, 'alice', 'events', fromA), null);
+    await a.write(data, 'another old move', 'alice', 'events');
+    fromB = a.followProof('bob', bControl);
+    for (let n = 0; n < 100 && (fromA.floor() === undefined || fromB.floor() === undefined); n++) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.ok(fromA.floor() >= 2);
+    assert.equal(await b.read(data, 'alice', 'events', fromA), null);
+    const wallClock = Date.now;
+    try {
+      Date.now = () => wallClock() - 120_000;
+      await a.write(data, 'new move', 'alice', 'events');
+    } finally {
+      Date.now = wallClock;
+    }
+    assert.equal(await b.read(data, 'alice', 'events', fromA), 'new move');
+    const replay = data.latest;
+    const otherTrack = wire();
+    await a.write(otherTrack, 'station update', 'alice', 'station');
+    assert.equal(await b.read(otherTrack, 'alice', 'station', fromA), 'station update');
+    data.writeJson(replay);
+    assert.equal(await b.read(data, 'alice', 'events', fromA), null);
+  } finally {
+    fromA?.close();
+    fromB?.close();
+    delete globalThis.location;
+  }
+});

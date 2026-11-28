@@ -189,6 +189,7 @@ export class RoomLink {
     const broadcast = origin.createBroadcast(path);
     this.#publisher = Moq.Path.parts(path).join('/');
     this.#track = broadcast.createTrack('state', { priority: 1 });
+    if (this.#crypto.privateRoom) this.#crypto.startProof(this.#publisher, broadcast.createTrack('freshness', { priority: 1 }));
     broadcast.announce();
     this.#set('live');
     this.#write();
@@ -233,11 +234,15 @@ export class RoomLink {
     const stopWatch = request.active.subscribe(broadcast => {
       for (const s of subs.splice(0)) s.close();
       if (!broadcast) return;
+      const proof = this.#crypto.privateRoom
+        ? this.#crypto.followProof(key.replace(/\/$/, ''), broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
+        : undefined;
+      if (proof) subs.push(proof);
       const state = broadcast.track('state').subscribe({ priority: 1 }).ordered();
       subs.push(state);
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(state, key.replace(/\/$/, ''), 'state').catch(() => undefined);
+          const msg = await this.#crypto.read(state, key.replace(/\/$/, ''), 'state', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(state)) break;
           const clean = cleanSnapshot(msg);
           if (clean) try { this.#events.peer(id, clean as Snapshot); } catch (error) { console.warn('room peer handler failed', error); }
@@ -260,6 +265,7 @@ export class RoomLink {
   }
 
   #cleanup() {
+    this.#crypto.stopProof();
     clearInterval(this.#beat);
     const ids = new Set([...this.#peers.values()].map(p => p.id));
     for (const p of this.#peers.values()) p.close();
