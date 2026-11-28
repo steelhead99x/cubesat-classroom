@@ -15,7 +15,7 @@ test('privacy, terms and support name the volunteer operator and no company or f
 
 test('privacy describes what the learning connector receives, keeps and never does', () => {
   const source = page('privacy.astro');
-  for (const phrase of ['SI assistants and the learning connector', 'What it receives', 'What it keeps', 'What it never does', 'does not record the question text']) {
+  for (const phrase of ['Real-time intelligence and the learning connector', 'What it receives', 'What it keeps', 'What it never does', 'does not record the question text']) {
     assert.ok(source.includes(phrase), phrase);
   }
   assert.doesNotMatch(source, /\bAI\b/);
