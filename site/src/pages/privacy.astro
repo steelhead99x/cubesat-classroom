@@ -4,6 +4,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import { privacyEmail, repo } from '../hubs.mjs';
 import { siteOrigin } from '../origin';
+import { CONNECTOR_LOG_DAYS, CONNECTOR_LOG_FIELDS } from '../connector-log.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const canonical = siteOrigin + '/privacy/';
@@ -39,8 +40,12 @@ const canonical = siteOrigin + '/privacy/';
 
     <h2 class="mt-10 text-xl">Real-time intelligence and the learning connector</h2>
     <p class="mt-3">CubeSat Classroom offers an optional, read-only connector. It lets a real-time intelligence assistant, such as Grok, Claude or ChatGPT, look up lessons, quests, the glossary, games and parts lists from this site. It runs on this project's own Cloudflare Worker. It needs no account or sign-in, and it sets no cookies.</p>
-    <p class="mt-3"><strong>What it receives.</strong> The name of the tool that was called and the words or id sent with it, for example "doppler shift". They are used only to find a page. They are not stored. The connector also sees your network address for a moment so that one address cannot send too many requests. The address is not written to our logs.</p>
-    <p class="mt-3"><strong>What it keeps.</strong> One short log line per request: the time, the kind of request, the tool name, the result code and how long it took. It does not record the question text, a network address, a browser or app name, or anything about you. Cloudflare, our hosting provider, handles requests under its own terms and may keep standard network logs for a short time. We do not export or copy them.</p>
+    <p class="mt-3"><strong>What it receives.</strong> The name of the tool that was called and the words or id sent with it, for example "doppler shift". They are used only to find a page. They are not stored. The connector also sees your network address for a moment, so that one address cannot send more than 300 requests a minute. That count is held only briefly in memory, and the address is not written to our logs.</p>
+    <p class="mt-3"><strong>What it keeps.</strong> One short log line per request, with its time. The line holds only fixed labels that the connector picks itself:</p>
+    <ul class="mt-3 list-disc space-y-1 pl-5">
+      {CONNECTOR_LOG_FIELDS.map(({ text }) => <li>{text}</li>)}
+    </ul>
+    <p class="mt-3">Nothing a caller types is copied into the log. That means no network address, no browser or app name, no browser site, no request headers, no web address or query, no question text, no words or ids sent with a tool, and no request body. A request type or tool name that isn't on the connector's own list is logged only as "unknown". Cloudflare's automatic Workers request logs, which would record the full web address, are turned off for the connector. The log lines stay in Cloudflare Workers Logs for at most {CONNECTOR_LOG_DAYS} days and are then deleted. We do not export or copy them. Cloudflare, our hosting provider, still keeps its own network logs under its platform terms.</p>
     <p class="mt-3"><strong>What it never does.</strong> It never writes or changes anything. It never controls a classroom ground station, camera or radio, and never joins a game relay. It never asks for names, schools, locations or other details about students. It only answers from pages already published at cubesatclass.org and never opens other web addresses.</p>
     <p class="mt-3"><strong>Your assistant.</strong> Your conversation with the assistant happens in that product, under its own privacy policy. We never see the conversation, only the tool request. Please do not type personal details. The connector tells you they are not needed.</p>
     <p class="mt-3"><strong>Sharing and control.</strong> We do not sell or share anything from the connector, and it has no advertising or analytics. Because nothing about you is stored, there is nothing to delete or export. If you think something personal reached us, email <a class="text-accent underline underline-offset-4" href={`mailto:${privacyEmail}`}>{privacyEmail}</a>.</p>
