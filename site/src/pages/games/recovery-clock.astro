@@ -1,0 +1,112 @@
+---
+import CrewRoom from '../../components/CrewRoom.astro';
+import GameHeading from '../../components/GameHeading.astro';
+import '../../games/game-layout.css';
+import '../../games/field-kit.css';
+import Base from '../../layouts/Base.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import GameSteps from '../../components/GameSteps.astro';
+import { LEVELS, CHUTES, TILTS } from '../../games/recovery-clock/logic.mjs';
+import { STEPS, KEYS } from '../../games/recovery-clock/steps.mjs';
+import { siteOrigin } from '../../origin';
+import { icon } from '../../games/icons.mjs';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<Base title="Recovery Clock | CubeSat Classroom games" description="Fly a model rocket, open its parachute at the right moment and land it in the flags before the wind carries it into the trees. A free browser game with real motor data." canonical={siteOrigin + '/games/recovery-clock/'}>
+  <SiteHeader slot="header" home={base + '/'} current="games" />
+  <div class="shell game-page game-recovery py-4 sm:py-6">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Recovery Clock</span><a class="all" href={base + '/games/'}>← All games</a></nav>
+    <GameHeading name="Recovery Clock" art="recovery">Open the chute too high and the wind steals your rocket. Too low and it lands hard.</GameHeading>
+
+    <section class="fk mt-4" data-rc data-fk aria-labelledby="rc-title">
+      <h2 id="rc-title" class="sr-only">Game</h2>
+      <div class="top">
+        <div class="tabs" role="group" aria-label="Play mode">
+          <button type="button" data-mode="missions" aria-pressed="true"><Fragment set:html={icon('levels')} /> Levels</button>
+          <button type="button" data-mode="live" aria-pressed="false"><Fragment set:html={icon('globe')} /> Play with others</button>
+        </div>
+        <div class="tools">
+          <button type="button" data-pause class="start">Start</button>
+          <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
+          <button type="button" data-mute aria-pressed="true" aria-label="Sound is muted">Muted</button>
+          <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
+        </div>
+      </div>
+      <div class="levels" role="group" aria-label="Levels">
+        {LEVELS.map((level, i) => (
+          <button type="button" data-level={i} aria-pressed={i === 0 ? 'true' : 'false'}><span class="n">{i + 1}</span> {level.name} <span data-stars class="stars-mini">☆☆☆</span></button>
+        ))}
+      </div>
+
+      <div class="play-layout">
+        <div class="stage">
+          <canvas data-stage role="img" aria-label="Side view of the launch field: the rocket, its parachute, the wind, the recovery flags and the trees" aria-describedby="rc-keys"></canvas>
+          <div class="overlay" data-overlay></div>
+        </div>
+        <div class="play-controls">
+          <p class="sr-only" data-status role="status" aria-live="polite"></p>
+          <p class="now" data-now></p>
+          <button type="button" class="big" data-deploy disabled>Open chute</button>
+          <dl class="numbers">
+            <div><dt>Height</dt><dd data-alt>0 m</dd></div>
+            <div><dt>Fall speed</dt><dd data-speed>—</dd></div>
+            <div><dt>Wind</dt><dd data-wind>—</dd></div>
+            <div><dt>Clock</dt><dd data-flight>0.0 s</dd></div>
+          </dl>
+          <div class="group" data-tilt-group role="group" aria-label="Launch rod tilt into the wind">
+            <span class="t-label">Rod tilt into the wind</span>
+            <div class="chips">{TILTS.map(d => <button type="button" data-tilt={d} aria-pressed={d === 0 ? 'true' : 'false'}>{d}°</button>)}</div>
+          </div>
+          <div class="group" role="group" aria-label="Parachute size">
+            <span class="t-label">Parachute</span>
+            <div class="chips">{CHUTES.map(c => <button type="button" data-chute={c.id} aria-pressed={c.id === 45 ? 'true' : 'false'}>{c.name}</button>)}</div>
+          </div>
+        </div>
+      </div>
+
+      <div data-live class="live-note" hidden>
+        <CrewRoom />
+        <p data-class-status aria-live="polite">Not connected.</p>
+        <div class="field-round">
+          <div>
+            <h3>Field observer</h3>
+            <p class="small">At a real launch, one person opens a round. Wait for the crew to lock in, then time the rocket from the moment its chute opens to touchdown.</p>
+            <button type="button" data-open>Open prediction round</button>
+            <form data-report hidden>
+              <label>Seconds under the chute <input type="number" required min="0" max="3600" step="1" inputmode="numeric" /></label>
+              <button type="button" data-clock>Start timer</button>
+              <span data-measure role="status"></span>
+              <button>Share reading</button>
+            </form>
+          </div>
+          <div>
+            <h3>Crew prediction</h3>
+            <p class="small">Guess the time under the chute. Height when it opens ÷ fall speed is a good start. Within 3 seconds is a hit.</p>
+            <form data-predict><label>Your prediction (seconds) <input type="number" required min="0" max="3600" step="1" inputmode="numeric" /></label><button disabled>Lock prediction</button></form>
+            <p data-result role="status">Waiting for an observer to open a round.</p>
+          </div>
+        </div>
+        <p class="small">Stations are anonymous call signs. There are no names and no chat. If the relay is offline, the levels still work on this computer.</p>
+      </div>
+    </section>
+
+    <div class="class-board" data-class-panel hidden>
+      <h3 class="t-label">Heard in the class</h3>
+      <p data-class-total class="small">Press “Play with others” to join.</p>
+      <ul data-class-feed class="log"></ul>
+    </div>
+
+    <details class="howto mt-6" data-howto>
+      <summary>How to play</summary>
+      <GameSteps steps={STEPS} keysNote={KEYS} listId="rc-keys" />
+    </details>
+    <p class="note mt-4">The motors use NAR certification data (B6 4.3 N·s, C6 8.8 N·s, D12 16.8 N·s). The rocket is a 24.8 mm body tube with flat chutes (Cd 0.75), and its descent speed follows v = √(2mg ÷ ρCdA). Opening the chute on command copies a Jolly Logic Chute Release. Wind grows with height on a 1/7 power law. It’s a desk model, so real flights will differ. Always fly by the NAR safety code with an adult. Play with others uses Media over QUIC (MoQ) on the moq.pro relay.</p>
+  </div>
+  <SiteFooter slot="footer" />
+</Base>
+
+<script>
+  import '../../games/recovery-clock/game';
+</script>

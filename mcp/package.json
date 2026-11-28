@@ -1,0 +1,51 @@
+{
+  "name": "@cubesatclass/mcp",
+  "version": "0.1.0",
+  "description": "Read-only MCP server for CubeSat Classroom: search and cite the cubesatclass.org lessons, quests, glossary, games and parts lists.",
+  "license": "MIT OR Apache-2.0",
+  "private": true,
+  "type": "module",
+  "homepage": "https://cubesatclass.org/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/steelhead99x/cubesat-classroom.git",
+    "directory": "mcp"
+  },
+  "bin": {
+    "cubesatclass-mcp": "src/stdio.mjs"
+  },
+  "files": [
+    "src",
+    "generated/index.json",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "index": "node scripts/build-index.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "wrangler dev",
+    "dry-run": "WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "stdio": "node src/stdio.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "check": "npm run index && npm run typecheck && npm test && npm run dry-run",
+    "prepublishOnly": "npm run index && npm test"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "^4.1.7",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261128.1",
+    "@types/node": "^22.10.0",
+    "node-html-parser": "9.0.7",
+    "typescript": "^5.9.0",
+    "wrangler": "4.169.0",
+    "yaml": "^2.9.1"
+  }
+}

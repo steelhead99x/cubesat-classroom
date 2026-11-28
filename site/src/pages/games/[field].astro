@@ -6,7 +6,7 @@ import SiteFooter from '../../components/SiteFooter.astro';
 import CrewRoom from '../../components/CrewRoom.astro';
 import { FIELD_GAMES } from '../../games/field-games.mjs';
 import '../../games/game-layout.css';
-export function getStaticPaths() { return FIELD_GAMES.map(game => ({ params: { field: game.id }, props: { game } })); }
+export function getStaticPaths() { return FIELD_GAMES.filter(game => !game.page).map(game => ({ params: { field: game.id }, props: { game } })); }
 const { game } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
