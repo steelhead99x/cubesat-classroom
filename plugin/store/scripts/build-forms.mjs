@@ -20,8 +20,8 @@ Form: https://x.ai/bot/marketplace/submit-a-plugin (fields and limits read from 
 ${warn}
 
 ${head}
-${row('First Name', '(the owner decides; the form is private to xAI. The public pages say hi-kd only.)', 40)}
-${row('Last Name', '(the owner)', 40)}
+${row('First Name', L.submitter.firstName, 40)}
+${row('Last Name', L.submitter.lastName, 40)}
 ${row('Work Email', L.supportEmail, 254)}
 ${row('Organization Name', L.organizationName, 100)}
 ${row('Organization Handle', L.organizationHandle, 40)}
@@ -38,6 +38,8 @@ Notes
 - Use the repository URL instead of the MCP address if the endpoint is not yet live: \`${L.repo}\`. The repository has no \`mcp/plugin/cubesat-class\` folder until the connector PR merges.
 - The logo must be 1:1 with a background plate. \`assets/logo-512.png\` is a navy square plate with the site mark.
 - The organization handle must be unique. Check it is free before submitting.
+- First and last name are both required (text, 40 characters each). We use \`${L.submitter.firstName}\` and \`${L.submitter.lastName}\` for "hi-kd". The form is private to xAI.
+- The repo is on a personal account. xAI's review may question that. Say this in the brief or in a reply: ${L.personalAccountMitigation[0]} ${L.personalAccountMitigation[1]}
 `);
 
 out('grok-marketplace-pr.md', `
@@ -57,7 +59,8 @@ ${warn}
 - Type: remote source (path \`${L.pluginPathInRepo}\` in the repo)
 - Homepage: ${L.homepage}
 - Own or right to distribute: yes, ${L.operator}. Licence ${L.license}.
-- Source repo under an official org: **no, see the ownership note in the README.** The repo is under a personal GitHub account.
+- Source repo under an official org: **no.** The repo stays on the personal account steelhead99x (owner's decision). Paste this mitigation into the PR notes:
+${L.personalAccountMitigation.map(x => '  - ' + x).join('\n')}
 - Security: no \`curl | bash\`, no downloads, no secrets, no hooks. One remote MCP server over HTTPS with no credentials.
 - Network endpoints: ${L.mcpUrl} (read-only, serves published cubesatclass.org content).
 - Credentials needed: none.

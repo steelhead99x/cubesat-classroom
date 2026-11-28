@@ -7,8 +7,8 @@ Form: https://x.ai/bot/marketplace/submit-a-plugin (fields and limits read from 
 
 | Field | Value to paste | Length |
 | --- | --- | --- |
-| First Name | (the owner decides; the form is private to xAI. The public pages say hi-kd only.) | 81 / 40 |
-| Last Name | (the owner) | 11 / 40 |
+| First Name | hi | 2 / 40 |
+| Last Name | kd | 2 / 40 |
 | Work Email | hello@cubesat.club | 18 / 254 |
 | Organization Name | CubeSat Classroom | 17 / 100 |
 | Organization Handle | cubesatclass | 12 / 40 |
@@ -25,4 +25,6 @@ Notes
 - Use the repository URL instead of the MCP address if the endpoint is not yet live: `https://github.com/steelhead99x/cubesat-classroom`. The repository has no `mcp/plugin/cubesat-class` folder until the connector PR merges.
 - The logo must be 1:1 with a background plate. `assets/logo-512.png` is a navy square plate with the site mark.
 - The organization handle must be unique. Check it is free before submitting.
+- First and last name are both required (text, 40 characters each). We use `hi` and `kd` for "hi-kd". The form is private to xAI.
+- The repo is on a personal account. xAI's review may question that. Say this in the brief or in a reply: Plain description in the form and PR: a free, volunteer, educational project for learners 13 and up. Not a company product. Submitter named as hi-kd, the same operator wording as the site: "CubeSat Classroom is a volunteer project by hi-kd."
 

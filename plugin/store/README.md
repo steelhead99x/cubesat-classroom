@@ -46,9 +46,17 @@ Needs the MCP and plugin PRs (other worker)
 Needs the project owner
 - [ ] OK to deploy the MCP Worker and add its address. Nothing is deployed.
 - [ ] OK to merge the follow-up PR with the connector clauses and support page
-- [ ] **Decide which account owns the public repo.** xAI's review says a branded plugin sourced from a personal GitHub account "reads as a possible impersonation and will be questioned" and that sourcing from an official org "is the single biggest thing that speeds up review". The repo is `steelhead99x/cubesat-classroom`. Options: create a GitHub org (for example `cubesatclass`) and move the repo or publish `mcp/plugin/cubesat-class/` there as its own repo; or submit as is and explain it in the PR notes.
+- [x] **Repo owner decided: it stays on `steelhead99x`** (owner, 28 Nov 2026). The risk below remains, so see the mitigation list under it. Original note: xAI's review says a branded plugin sourced from a personal GitHub account "reads as a possible impersonation and will be questioned" and that sourcing from an official org "is the single biggest thing that speeds up review". The repo is `steelhead99x/cubesat-classroom`. 
+  Mitigation (also in `listing.json` as `personalAccountMitigation`, and pasted into the xAI PR notes):
+  - A clear volunteer, educational description for learners 13 and up.
+  - hi-kd as the submitter, the same wording as the site.
+  - hello@cubesat.club as the contact.
+  - cubesatclass.org links to the repo and the repo README links back, so the domain and the repo vouch for each other.
+  - Open licence, public source, no credentials, read-only tools.
+  - No claim of an official partnership.
+  If xAI still asks for an org, the fallback is to create one (for example `cubesatclass`) and publish `mcp/plugin/cubesat-class/` there.
 - [ ] Press submit on each form: the xAI form (https://x.ai/bot/marketplace/submit-a-plugin), the Cursor form (https://cursor.com/marketplace/publish), and, if wanted, the Claude and OpenAI portals. Open the xAI PR (a pull request on someone else's repo) or give the maintainer a go-ahead to open it.
-- [ ] First and last name on the xAI form, and a Cursor account for the publisher identity check. The form is private to xAI. The public pages stay on "hi-kd".
+- [x] Name on the xAI form: "hi-kd", entered as First `hi`, Last `kd` (both fields are required). Still needed: a Cursor account for the publisher identity check. The form is private to xAI. The public pages stay on "hi-kd".
 - [ ] Confirm the organization handle `cubesatclass` is free on the xAI form.
 
 Blocked until the endpoint is live

@@ -96,5 +96,19 @@
     }
   ],
   "mcpServerKey": "cubesat-class",
-  "pluginNote": "The plugin, skill and root marketplace files are built by the MCP worker in mcp/plugin/cubesat-class (branch feat/learning-mcp). The drafts in grok/ are a fallback and a cross-check."
+  "pluginNote": "The plugin, skill and root marketplace files are built by the MCP worker in mcp/plugin/cubesat-class (branch feat/learning-mcp). The drafts in grok/ are a fallback and a cross-check.",
+  "submitter": {
+    "firstName": "hi",
+    "lastName": "kd",
+    "note": "The owner chose the name on the xAI form: \"hi-kd\". The form has two required plain-text fields (max 40 each, no pattern), so the handle is split at the hyphen. Fallback if rejected: First \"hi-kd\", Last \"hi-kd\"."
+  },
+  "repoOwnerDecision": "Stays on steelhead99x (decided by the owner, 28 Nov 2026).",
+  "personalAccountMitigation": [
+    "Plain description in the form and PR: a free, volunteer, educational project for learners 13 and up. Not a company product.",
+    "Submitter named as hi-kd, the same operator wording as the site: \"CubeSat Classroom is a volunteer project by hi-kd.\"",
+    "Contact on the form, the site, the privacy page and the plugin README: hello@cubesat.club (the cubesat.club domain is the project mailbox).",
+    "The cubesatclass.org site links to the repo steelhead99x/cubesat-classroom (home page and footer), and the repo README links back to cubesatclass.org, so the domain and the repo vouch for each other.",
+    "Open licence (MIT OR Apache-2.0), public source, no credentials, read-only tools, privacy and terms pages at cubesatclass.org.",
+    "No claim of an official xAI, Anthropic or Cursor partnership, and no use of their marks other than the plain store names."
+  ]
 }
