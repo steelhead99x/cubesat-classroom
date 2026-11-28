@@ -1,5 +1,0 @@
-<<<<<<<< HEAD:docs/_astro/PatchShelf.astro_astro_type_script_index_0_lang.BJQim3Vx.js
-import{n as e,r as t}from"./patches.DP2PlFgi.js";function n(n){t(n);let r=document.querySelectorAll(`.patch-shelf [data-patch]`).length,i=e().size;for(let e of document.querySelectorAll(`[data-patch-count]`))e.textContent=i===0?`No patches yet. Finish a quest to earn your first.`:i>=r?`All ${r} patches earned. You are ready for the real station.`:`${i} of ${r} patches earned.`}n(),document.addEventListener(`patchearned`,e=>n(e.detail));
-========
-import{n as e,r as t}from"./patches.BMLmsRr8.js";function n(n){t(n);let r=document.querySelectorAll(`.patch-shelf [data-patch]`).length,i=e().size;for(let e of document.querySelectorAll(`[data-patch-count]`))e.textContent=i===0?`No patches yet. Finish a quest to earn your first.`:i>=r?`All ${r} patches earned. You are ready for the real station.`:`${i} of ${r} patches earned.`}n(),document.addEventListener(`patchearned`,e=>n(e.detail));
->>>>>>>> e4aaf31 (Add Make the Link, a UHF link-budget game):docs/_astro/PatchShelf.astro_astro_type_script_index_0_lang.sfCS8Fp7.js

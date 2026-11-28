@@ -1,7 +1,7 @@
 ---
 title: Make the Link
 patch: Link budget
-order: 12
+order: 13
 summary: Close a UHF radio link during a CubeSat pass by choosing transmit power, bitrate and a ground antenna.
 minutes: 15
 skill: Radio link budgets
