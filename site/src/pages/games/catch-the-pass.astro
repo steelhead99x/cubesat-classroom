@@ -19,7 +19,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell game-page game-pass py-8 sm:py-12">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Catch the Pass</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <GameHeading name="Catch the Pass" art="pass">Keep your antenna on the CubeSat as it crosses the sky, and catch its packets before it sets.</GameHeading>
+    <GameHeading name="Catch the Pass" art="pass">Follow the satellite with your antenna. Catch as many packets as you can before it sets.</GameHeading>
 
     <section class="ctp mt-5" data-ctp aria-labelledby="ctp-title">
       <h2 id="ctp-title" class="sr-only">Game</h2>
@@ -46,7 +46,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
       <div data-live class="live-note" hidden>
         <CrewRoom />
         <p data-sky-status aria-live="polite">Not connected.</p>
-        <p class="small">Everyone in the live sky tracks the same satellite at the same time. A new pass starts every minute. Stations are anonymous call signs. There are no names and no chat.</p>
+        <p class="small">Track the same satellite as other players. A new pass starts every minute. The game uses call signs and has no chat.</p>
       </div>
 
       <div class="antenna-row">

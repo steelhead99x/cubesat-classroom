@@ -1,4 +1,4 @@
-import { readRoomJson, writeRoomJson } from '../room-crypto';
+import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // The class room over Media over QUIC (MoQ), same stack as Catch the Pass.
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to this
@@ -25,7 +25,7 @@ export interface ClassEvents {
   leave(id: string): void;
 }
 
-interface Token { url: string; player: string; callsign: string; expires: number; now?: number }
+interface Token { url: string; player: string; callsign: string; expires: number; now?: number; ticket?: string }
 
 const num = (v: unknown, lo: number, hi: number) =>
   (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
@@ -57,6 +57,9 @@ export function cleanEvent(raw: unknown): ClassEvent | null {
 }
 
 export class ClassRoom {
+  #crypto = roomCrypto();
+  #publisher = '';
+  #ticket?: string;
   status: ClassStatus = 'off';
   callsign = '';
   player = '';
@@ -68,7 +71,7 @@ export class ClassRoom {
   #origin?: Moq.Origin.Producer;
   #station?: Moq.Track.Producer;
   #eventsTrack?: Moq.Track.Producer;
-  #peers = new Map<string, () => void>();
+  #peers = new Map<string, { id: string; close: () => void }>();
   #lastSent = 0;
   #retry = 0;
   /** Each start() is one attempt; stop() or a newer start() makes older attempts give up. */
@@ -86,13 +89,19 @@ export class ClassRoom {
   }
 
   async start() {
+    if (this.#crypto.invalidInvite) {
+      this.#set('offline', PRIVATE_INVITE_ERROR);
+      return;
+    }
     const gen = this.#begin();
     const live = () => !this.#stop && gen === this.#gen;
     while (live()) {
       this.#set('connecting');
       let token: Token;
       try {
+        const sentAt = performance.now();
         token = await this.#token();
+        this.#crypto.setClock(token.now, sentAt);
       } catch (error) {
         if (!live()) return;
         this.#set('offline', (error as Error).message);
@@ -139,7 +148,7 @@ export class ClassRoom {
     const res = await fetch(this.#endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ game: this.game, crew: new URLSearchParams(location.search).get('crew') }),
+      body: JSON.stringify({ game: this.game, crew: new URLSearchParams(location.search).get('crew'), player: this.player || undefined, ticket: this.#ticket }),
       credentials: 'same-origin',
       cache: 'no-store',
       signal: this.#abort?.signal,
@@ -158,6 +167,7 @@ export class ClassRoom {
 
   async #session(token: Token, lifetimeMs: number, live: () => boolean) {
     this.player = token.player;
+    this.#ticket = token.ticket;
     this.callsign = token.callsign;
     const origin = new Moq.Origin.Producer();
     const connection = await Moq.Connection.connect({
@@ -170,9 +180,12 @@ export class ClassRoom {
     }
     this.#origin = origin;
     this.#connection = connection;
-    const broadcast = origin.createBroadcast(Moq.Path.from(token.player));
+    const path = token.ticket ? Moq.Path.from(token.player, crypto.randomUUID().slice(0, 8)) : Moq.Path.from(token.player);
+    const broadcast = origin.createBroadcast(path);
+    this.#publisher = Moq.Path.parts(path).join('/');
     this.#station = broadcast.createTrack('station', { priority: 1 });
     this.#eventsTrack = broadcast.createTrack('events', { priority: 2 });
+    if (this.#crypto.privateRoom) this.#crypto.startProof(this.#publisher, broadcast.createTrack('freshness', { priority: 1 }));
     broadcast.announce();
     this.#set('live');
     void this.#discover(origin, token.player);
@@ -194,31 +207,35 @@ export class ClassRoom {
     const announced = origin.announced();
     for await (const update of announced) {
       if (this.#origin !== origin) return;
-      const id = Moq.Path.parts(update.prefix)[0] ?? '';
-      if (!/^[0-9a-f]{12}$/.test(id) || id === self) continue;
+      const [id = '', session = '', ...rest] = Moq.Path.parts(update.prefix);
+      if (!/^[0-9a-f]{12}$/.test(id) || id === self || rest.length || (session && !/^[0-9a-f]{8}$/.test(session))) continue;
+      const key = `${id}/${session}`;
       if (update.kind === 'retracted') {
-        this.#peers.get(id)?.();
-        this.#peers.delete(id);
-        this.#events.leave(id);
+        this.#peers.get(key)?.close();
+        this.#peers.delete(key);
+        if (![...this.#peers.values()].some(peer => peer.id === id)) this.#events.leave(id);
         continue;
       }
-      if (this.#peers.has(id)) continue;
-      this.#follow(origin, id);
+      if (!this.#peers.has(key)) this.#follow(origin, id, key, update.prefix);
     }
   }
 
-  #follow(origin: Moq.Origin.Producer, id: string) {
-    const request = origin.request(Moq.Path.from(id));
+  #follow(origin: Moq.Origin.Producer, id: string, key: string, path: Moq.Path.Valid) {
+    const request = origin.request(path);
     const subs: { close(): void }[] = [];
     const stopWatch = request.active.subscribe(broadcast => {
       for (const s of subs.splice(0)) s.close();
       if (!broadcast) return;
+      const proof = this.#crypto.privateRoom
+        ? this.#crypto.followProof(key.replace(/\/$/, ''), broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
+        : undefined;
+      if (proof) subs.push(proof);
       const station = broadcast.track('station').subscribe({ priority: 1 }).ordered();
       const events = broadcast.track('events').subscribe({ priority: 2 }).ordered();
       subs.push(station, events);
       void (async () => {
         for (;;) {
-          const msg = await readRoomJson(station).catch(() => undefined);
+          const msg = await this.#crypto.read(station, key.replace(/\/$/, ''), 'station', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(station)) break;
           const clean = cleanStation(msg);
           if (clean) this.#events.station(id, clean);
@@ -226,14 +243,14 @@ export class ClassRoom {
       })();
       void (async () => {
         for (;;) {
-          const msg = await readRoomJson(events).catch(() => undefined);
+          const msg = await this.#crypto.read(events, key.replace(/\/$/, ''), 'events', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(events)) break;
           const clean = cleanEvent(msg);
           if (clean) this.#events.event(id, clean);
         }
       })();
     });
-    this.#peers.set(id, () => { stopWatch(); for (const s of subs.splice(0)) s.close(); request.close(); });
+    this.#peers.set(key, { id, close: () => { stopWatch(); for (const s of subs.splice(0)) s.close(); request.close(); } });
   }
 
   /** Publishes this station's state, at most five times a second. */
@@ -242,15 +259,16 @@ export class ClassRoom {
     const now = performance.now();
     if (!force && now - this.#lastSent < 200) return;
     this.#lastSent = now;
-    writeRoomJson(this.#station, { ...state, cs: this.callsign });
+    this.#crypto.write(this.#station, { ...state, cs: this.callsign }, this.#publisher, 'station');
   }
 
   sendEvent(note: ClassEvent) {
-    if (this.#eventsTrack && this.status === 'live') writeRoomJson(this.#eventsTrack, note);
+    if (this.#eventsTrack && this.status === 'live') this.#crypto.write(this.#eventsTrack, note, this.#publisher, 'events');
   }
 
   #cleanup() {
-    for (const [id, close] of this.#peers) { close(); this.#events.leave(id); }
+    this.#crypto.stopProof();
+    for (const { id, close } of this.#peers.values()) { close(); this.#events.leave(id); }
     this.#peers.clear();
     try { this.#station?.close(); this.#eventsTrack?.close(); } catch { /* already closed */ }
     try { this.#connection?.close(); } catch { /* already closed */ }
