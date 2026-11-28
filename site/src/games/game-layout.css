@@ -26,3 +26,45 @@
 }
 .game-page .play-layout .stage {width:100%;min-width:0}
 .game-page .play-layout .overlay {overflow:auto}
+
+/* Breadcrumbs on paper, not the navy header palette. */
+.game-page nav.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.55rem;
+  row-gap: 0.15rem;
+  font-size: 0.9rem;
+  color: var(--color-ink, #14183a);
+}
+.game-page nav.crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+  color: var(--color-accent, #2f3fbf);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.game-page nav.crumbs a:hover {
+  color: var(--color-flag-ink, #c40202);
+}
+.game-page nav.crumbs > span[aria-hidden] {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.1em;
+  color: var(--color-muted, #4a5072);
+}
+.game-page nav.crumbs [aria-current="page"] {
+  font-weight: 600;
+  color: var(--color-ink, #14183a);
+  text-decoration: none;
+}
+.game-page nav.crumbs .all {
+  margin-left: auto;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  background: var(--color-mist, #f3f4fa);
+  border: 1px solid var(--color-line, #d5d8ea);
+  text-decoration: none;
+}
