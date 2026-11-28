@@ -7,6 +7,7 @@ export const STEPS = [
   { id: 'retransmit', pic: 'signal', title: 'Ask for a retransmit', text: 'A retransmit gives you a clean copy of the same sequence number. You only have as many as the level allows.', keys: ['Retransmit'] },
   { id: 'repair', pic: 'knob', title: 'Repair a nibble', text: 'Select a hex nibble, then pick a new digit from the pad, until the CRC passes. That is how you fix a frame when retransmits have run out.', keys: ['0–F'] },
   { id: 'stars', pic: 'trophy', title: 'Accept enough frames', text: 'Log the good frames the level asks for before the pass ends. You can skip a frame you cannot fix.', keys: ['Skip'] },
+  { id: 'class', pic: 'globe', title: 'Play with others', text: 'Press Play with others to join the class room over MoQ. Your telemetry is published on a station track. If the relay is offline, you can still play on this computer.', keys: ['Play with others'] },
 ];
 
 /** Keyboard players can do everything above with these keys. */
