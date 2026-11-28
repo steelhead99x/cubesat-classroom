@@ -15,6 +15,11 @@ Every feature below runs in a web browser with nothing to install and no account
 | [Make first contact](https://cubesatclass.org/quests/first-contact/), [Bring back a picture](https://cubesatclass.org/quests/bring-back-a-picture/), [Lose the signal on purpose](https://cubesatclass.org/quests/lose-the-signal/), [Fresh or historical?](https://cubesatclass.org/quests/fresh-or-historical/), [Light and shadow](https://cubesatclass.org/quests/light-and-shadow/) | The practice ground station on each lesson page |
 | [Catch the Pass](https://cubesatclass.org/quests/catch-the-pass/) | The [Catch the Pass](https://cubesatclass.org/games/catch-the-pass/) game: point an antenna, pick a LoRa setting, look after the battery |
 | [Rockoon Battle](https://cubesatclass.org/quests/rockoon-battle/) | The [Rockoon Battle](https://cubesatclass.org/games/rockoon-wars/) game: read the wind, adjust your aim, 2 to 4 crews |
+| [Keep the Lights On](https://cubesatclass.org/quests/keep-the-lights-on/) | The [Keep the Lights On](https://cubesatclass.org/games/keep-the-lights-on/) game: a 1U power budget through sunlight and eclipse |
+| [Make the Link](https://cubesatclass.org/quests/make-the-link/) | The [Make the Link](https://cubesatclass.org/games/make-the-link/) game: a UHF link budget during a pass |
+| [Hold the Point](https://cubesatclass.org/quests/hold-the-point/) | The [Hold the Point](https://cubesatclass.org/games/hold-the-point/) game: point with a reaction wheel and avoid saturation |
+| [Read the Beacon](https://cubesatclass.org/quests/read-the-beacon/) | The [Read the Beacon](https://cubesatclass.org/games/read-the-beacon/) game: decode a beacon frame and trust the CRC |
+| [Pick the Orbit](https://cubesatclass.org/quests/pick-the-orbit/) | The [Pick the Orbit](https://cubesatclass.org/games/pick-the-orbit/) game: set altitude and inclination to fit a mission |
 | [Follow the Doppler shift](https://cubesatclass.org/quests/follow-the-doppler/) | The [pedal trainer](https://cubesatclass.org/#pedal-lab) for the CSC-R1P receiver, including its pass mode |
 | [Predict a space station pass](https://cubesatclass.org/quests/predict-a-pass/) | [Passes](https://cubesat.app/learn/passes) on cubesat.app |
 | [Who may transmit?](https://cubesatclass.org/quests/who-may-transmit/) | [Bands](https://cubesat.app/learn/spectrum) on cubesat.app, then its [seven radio lessons](https://cubesat.app/learn/lessons) |
@@ -157,6 +162,7 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 
 - [Fail the Worker deploy when Cloudflare secrets are missing](/quest/m0/fail-deploy-without-secrets.md)
 - [Redirect www hosts to their apex on the public Worker](/quest/m0/redirect-www-hosts.md)
+- [Keep cubesatclass.org indexable with org canonicals and 301 redirects](/quest/m0/classroom-site-index.md)
 - [Make classroom quest check pass on the existing lesson files](/quest/m0/classroom-quest-check-headings.md)
 - [Move cubesat.app to the app Worker and align site branding](/quest/m0/cubesat-app-hostname-move.md)
 - [Patch the url advisory and add a dependency audit to the classroom Rust workspace](/quest/m0/classroom-rust-advisories.md)
@@ -167,3 +173,12 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Compile the firmware in every build](/quest/m0/compile-firmware-in-builds.md)
 - [Run cubesat-classroom CI on PrairieDog runners](/quest/m0/prairiedog-ci.md)
 - [Turn every site feature into a lesson](/quest/m0/explore-every-feature.md)
+- [Add the Keep the Lights On power-budget game](/quest/m0/keep-the-lights-on.md)
+- [Add the Make the Link radio link-budget game](/quest/m0/make-the-link.md)
+- [Add the Pick the Orbit mission game](/quest/m0/pick-the-orbit.md)
+- [Add the Read the Beacon telemetry game](/quest/m0/read-the-beacon.md)
+- [Add the Hold the Point attitude-control game](/quest/m0/hold-the-point.md)
+- [Prepare the CubeSat Classroom plugin store listing](/quest/m0/plugin-store-listing.md)
+- [Describe the learning connector in Privacy and Terms, and add a support page](/quest/m0/connector-privacy-and-support.md)
+- [Add a read-only learning MCP server, plugin and skill for cubesatclass.org](/quest/m0/learning-mcp.md)
+- [Rate-limit IPv6 callers of the learning MCP server by their /64](/quest/m0/mcp-ipv6-rate-limit.md)

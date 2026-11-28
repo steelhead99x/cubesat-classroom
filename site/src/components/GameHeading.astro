@@ -1,0 +1,16 @@
+---
+import { patch } from '../games/patches.mjs';
+const { name, art } = Astro.props;
+---
+<header class="game-heading">
+  <div class="emblem" aria-hidden="true" set:html={patch(art, name, 'heading')} />
+  <div><h1>{name}</h1><p><slot /></p></div>
+</header>
+<style>
+.game-heading {display:flex;align-items:center;gap:clamp(.75rem,2vw,1.5rem);padding:.6rem 0 1rem;border-bottom:1px solid var(--color-muted)}
+.emblem {width:clamp(3.75rem,8vw,6rem);flex:none;filter:drop-shadow(0 3px 4px #08153833)}
+.emblem :global(svg) {width:100%;display:block}
+h1 {font-size:clamp(1.8rem,4vw,3rem);line-height:1.05;letter-spacing:-.035em}
+p {max-width:76ch;margin:.4rem 0 0;color:var(--color-muted);line-height:1.45}
+@media(max-width:480px){.game-heading {align-items:start}.emblem{width:3.15rem}p{font-size:.92rem}}
+</style>

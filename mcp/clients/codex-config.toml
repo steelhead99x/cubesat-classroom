@@ -1,0 +1,3 @@
+# OpenAI Codex CLI and IDE extension: ~/.codex/config.toml (or .codex/config.toml in a trusted project)
+[mcp_servers.cubesat-class]
+url = "https://mcp.cubesatclass.org/mcp"

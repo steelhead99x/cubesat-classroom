@@ -59,6 +59,71 @@ test('other sites, missing origins and cross-site fetches are refused', async ()
   assert.equal((await ask(configured, { method: 'GET' })).status, 405);
 });
 
+test('Keep the Lights On gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'keep-the-lights-on' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/keep-the-lights-on/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/keep-the-lights-on/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
+test('Make the Link gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'make-the-link' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/make-the-link/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/make-the-link/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
+test('Hold the Point gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'hold-the-point' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/hold-the-point/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/hold-the-point/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
+test('Read the Beacon gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'read-the-beacon' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/read-the-beacon/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/read-the-beacon/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
+test('Pick the Orbit gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'pick-the-orbit' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/pick-the-orbit/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/pick-the-orbit/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
 test('unknown games and the rate limit are refused', async () => {
   assert.equal((await ask(configured, { body: { game: 'other' } })).status, 400);
   assert.equal((await ask({ ...configured, GAME_TOKEN_LIMIT: deny })).status, 429);
@@ -168,4 +233,12 @@ test('the token reply carries the server time for the shared clock', async () =>
   const before = Date.now();
   const body = await (await ask(configured)).json();
   assert.ok(body.now >= before && body.now <= Date.now());
+});
+
+test('field games isolate each crew in its own game namespace', async () => {
+  for (const game of ['recovery-clock', 'balloon-watch', 'swarm-count']) {
+    const body = await (await ask(configured, { body: { game, crew: 'K7QX2' } })).json();
+    assert.equal(new URL(body.url).pathname, '/proj/games/' + game + '/K7QX2');
+    assert.equal((await ask(configured, { body: { game, crew: 'bad' } })).status, 400);
+  }
 });

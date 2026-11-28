@@ -19,10 +19,10 @@ const canonical = siteOrigin + '/privacy/';
     <p class="field-label">Legal</p>
     <h1 class="mt-3">Privacy</h1>
     <p class="lede mt-5">This page explains who runs this website, who it is for, and what information stays in your browser or may be sent to the site.</p>
-    <p class="mt-3 text-sm text-muted">Last updated 27 November 2026. The wording is plain language, not a formal legal opinion.</p>
+    <p class="mt-3 text-sm text-muted">Last updated 28 November 2026. The wording is plain language, not a formal legal opinion.</p>
 
     <h2 class="mt-10 text-xl">Who runs this site</h2>
-    <p class="mt-3">This site is operated by the CubeSat Classroom volunteer project, an independent open-source space education project. Its public home is <a class="text-accent underline underline-offset-4" href={siteOrigin + '/'}>cubesatclass.org</a>. The source for the site and the lessons is the public GitHub repository <a class="text-accent underline underline-offset-4" href={repo}>{repo.replace('https://', '')}</a>.</p>
+    <p class="mt-3">CubeSat Classroom is a volunteer project by hi-kd. Its public home is <a class="text-accent underline underline-offset-4" href={siteOrigin + '/'}>cubesatclass.org</a>. The source for the site and the lessons is the public GitHub repository <a class="text-accent underline underline-offset-4" href={repo}>{repo.replace('https://', '')}</a>.</p>
     <p class="mt-3">For general questions about this privacy page, open an issue on that GitHub repository. Issues are public, so never put a name, school, location or any other personal detail in one.</p>
     <p class="mt-3">For anything about a particular person, including a request to delete information, email <a class="text-accent underline underline-offset-4" href={`mailto:${privacyEmail}`}>{privacyEmail}</a>. That mailbox is private: only the project's maintainers read it, and no account is needed. A parent, guardian or teacher should send it, and should include only what we need to find the information.</p>
 
@@ -36,6 +36,14 @@ const canonical = siteOrigin + '/privacy/';
     <h2 class="mt-10 text-xl">What may be sent to the site</h2>
     <p class="mt-3">If you use the optional lesson-question guide, the site receives the question you picked and the random guide id stored in your browser, so it can return an answer. If you play a live game, the site may issue a short-lived token so your browser can talk to the game relay. Those requests go to this project's own servers for cubesatclass.org, not to a separate advertising network. This site's pages do not include a third-party analytics script.</p>
     <p class="mt-3">If you open an issue, discussion or pull request on GitHub, GitHub handles that information under its own terms. Do not post student names, school locations, or other contact details there.</p>
+
+    <h2 class="mt-10 text-xl">SI assistants and the learning connector</h2>
+    <p class="mt-3">CubeSat Classroom offers an optional, read-only connector. It lets an SI assistant, such as Grok, Claude or ChatGPT, look up lessons, quests, the glossary, games and parts lists from this site. It runs on this project's own Cloudflare Worker. It needs no account or sign-in, and it sets no cookies.</p>
+    <p class="mt-3"><strong>What it receives.</strong> The name of the tool that was called and the words or id sent with it, for example "doppler shift". They are used only to find a page. They are not stored. The connector also sees your network address for a moment so that one address cannot send too many requests. The address is not written to our logs.</p>
+    <p class="mt-3"><strong>What it keeps.</strong> One short log line per request: the time, the kind of request, the tool name, the result code and how long it took. It does not record the question text, a network address, a browser or app name, or anything about you. Cloudflare, our hosting provider, handles requests under its own terms and may keep standard network logs for a short time. We do not export or copy them.</p>
+    <p class="mt-3"><strong>What it never does.</strong> It never writes or changes anything. It never controls a classroom ground station, camera or radio, and never joins a game relay. It never asks for names, schools, locations or other details about students. It only answers from pages already published at cubesatclass.org and never opens other web addresses.</p>
+    <p class="mt-3"><strong>Your assistant.</strong> Your conversation with an SI assistant happens in that product, under its own privacy policy. We never see the conversation, only the tool request. Please do not type personal details. The connector tells you they are not needed.</p>
+    <p class="mt-3"><strong>Sharing and control.</strong> We do not sell or share anything from the connector, and it has no advertising or analytics. Because nothing about you is stored, there is nothing to delete or export. If you think something personal reached us, email <a class="text-accent underline underline-offset-4" href={`mailto:${privacyEmail}`}>{privacyEmail}</a>.</p>
 
     <h2 class="mt-10 text-xl">Changes</h2>
     <p class="mt-3">If this page changes, we will update the date above. The current version will always be at this address.</p>

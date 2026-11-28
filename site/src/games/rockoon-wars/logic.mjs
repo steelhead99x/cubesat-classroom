@@ -331,6 +331,7 @@ function crater(field, end, { radius, depth, shove }) {
 /** Find the closest approach in the target's moving frame, including between path samples. */
 export function targetHit(field, path, scanRadius) {
   let distance = Infinity, at = 0;
+  let entry = null;
   let previous = null;
   for (const [i, [x, y]] of path.entries()) {
     const target = targetPosition(field, i / FLIGHT_SAMPLES_PER_SECOND);
@@ -341,11 +342,20 @@ export function targetHit(field, path, scanRadius) {
     const fraction = length ? Math.max(0, Math.min(1, -(start.x * vx + start.y * vy) / length)) : 1;
     const dx = start.x + vx * fraction, dy = start.y + vy * fraction;
     const d = dx * dx + dy * dy;
+    if (d <= TARGET_RADIUS * TARGET_RADIUS && entry === null) {
+      const startDistance = start.x * start.x + start.y * start.y;
+      const halfB = start.x * vx + start.y * vy;
+      // Intersect the segment with the outer ring in the target's moving frame.
+      const crossing = startDistance <= TARGET_RADIUS * TARGET_RADIUS || !length ? 0
+        : (-halfB - Math.sqrt(Math.max(0, halfB * halfB - length * (startDistance - TARGET_RADIUS * TARGET_RADIUS)))) / length;
+      entry = Math.max(0, i - 1 + Math.max(0, Math.min(1, crossing)));
+    }
     if (d < distance) { distance = d; at = Math.max(0, i - 1 + fraction); }
+    if (entry !== null && offset.x * offset.x + offset.y * offset.y > TARGET_RADIUS * TARGET_RADIUS) break;
     previous = offset;
   }
   const ring = TARGET_RINGS.find(r => distance <= r.radius * r.radius);
-  if (ring) return { points: ring.points, label: ring.label, bullseye: ring === TARGET_RINGS[0], at };
+  if (ring) return { points: ring.points, label: ring.label, bullseye: ring === TARGET_RINGS[0], at, entry };
   const outer = TARGET_RADIUS + scanRadius;
   return distance <= outer * outer
     ? { points: 1, label: 'Near scan', bullseye: false, at }
@@ -362,18 +372,30 @@ export function fire(match, shot) {
   unit.power = Math.max(0, Math.min(100, Math.round(shot.power)));
   unit.weapon = weapon;
   const w = WEAPON[weapon];
-  const { path, end } = trajectory(match, unit, unit.angle, unit.power);
+  let { path, end } = trajectory(match, unit, unit.angle, unit.power);
   const hit = targetHit(match.field, path, w.radius);
+  const directHit = hit.points >= 2;
+  const flightSamples = hit.entry ?? path.length - 1;
+  if (directHit) {
+    const index = Math.floor(flightSamples);
+    const fraction = flightSamples - index;
+    const [x, y] = path[index];
+    const [nextX, nextY] = path[index + 1] ?? path[index];
+    end = { x: x + fraction * (nextX - x), y: y + fraction * (nextY - y) };
+    path = [...path.slice(0, index), ...(fraction ? [path[index]] : []), [end.x, end.y]];
+    hit.at = path.length - 1;
+  }
   me.score += hit.points;
   me.credits += hit.points * 50;
   if (hit.bullseye) me.bullseyes++;
   const events = [{ type: 'scan', points: hit.points }];
-  match.field.targetTime += (path.length - 1) / FLIGHT_SAMPLES_PER_SECOND;
+  match.field.targetTime += flightSamples / FLIGHT_SAMPLES_PER_SECOND;
   const radius = craterRadius(weapon);
-  const blast = end ? { ...end, r: radius, ...crater(match.field, end, w.impact) } : null;
+  const blast = end ? { ...end, r: radius, air: directHit,
+    ...(directHit ? { cutDepth: 0, moved: [] } : crater(match.field, end, w.impact)) } : null;
   match.log.push({ round: match.round, player: shooter, angle: unit.angle, power: unit.power, weapon });
   endTurn(match, events);
-  return { path, blast, events, weapon, hit };
+  return { path, blast, events, weapon, hit, flightSamples };
 }
 
 function endTurn(match, events) {

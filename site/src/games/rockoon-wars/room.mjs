@@ -36,9 +36,9 @@ import { WEAPON, createMatch, buy, startRound, fire, skip } from './logic.mjs';
  * copies of a stand-in's word (`standin`); a v4 client would ignore the mark and take such a copy
  * on the copier's authority, so the two never share a match either. v6 publishes each relay
  * session under <player>/<session> instead of <player> (see net.ts), which a v5 client can't
- * follow. v7 waits for acknowledgements of a fresh committer claim before writing history.
+ * follow. v8 waits for acknowledgements of a fresh committer claim before writing history.
  */
-export const ROOM_PROTOCOL = 7;
+export const ROOM_PROTOCOL = 8;
 export const ROOM_NAMESPACE = `rockoon-battle-v${ROOM_PROTOCOL}`;
 
 const ID = /^[0-9a-f]{12}$/;
@@ -86,6 +86,11 @@ export function cleanSnapshot(raw) {
   }
   // Display only: the turn number whose balloon this player has lifted but not yet released,
   // so other screens can show it rising. It never changes the match.
+  if (raw.forecast && int(raw.forecast.turn, 0, 9999) !== null && typeof raw.forecast.high === 'boolean') {
+    out.forecast = { turn: raw.forecast.turn, high: raw.forecast.high };
+  }
+  const clockTurn = int(raw.clock?.turn, 0, 9999), until = int(raw.clock?.until, 0, 1e14);
+  if (clockTurn !== null && until !== null) out.clock = { turn: clockTurn, until };
   const rising = int(raw.rising, 0, 9999);
   if (rising !== null) out.rising = rising;
   // This player is catching up after joining an ongoing match. Other screens count it as
@@ -468,7 +473,7 @@ function unmark(snap, ref) {
  * player and whether it has a live claim. Hot-seat play controls every player on one screen
  * and needs no handoff. Returns true when it adds an entry to the committer's snapshot.
  */
-export function commit(match, host, snapshots, view = [], id = host.order[0]) {
+export function commit(match, host, snapshots, view = [], id = host.order[0], expired = false) {
   const { gone, me } = viewOf(view);
   if (me && (id !== me || !canCommit(host, snapshots, view) || diverged(match, host, snapshots, view))) return false;
   // Use the same history as replay. If there is already a record, play it before writing.
@@ -489,7 +494,7 @@ export function commit(match, host, snapshots, view = [], id = host.order[0]) {
   const owner = host.order[match.turn];
   const shot = get(owner)?.turns?.[k];
   if (shot) mine.log[k] = { angle: shot.angle, power: shot.power, weapon: shot.weapon };
-  else if (gone.includes(owner)) mine.log[k] = 'skip';
+  else if (expired || gone.includes(owner)) mine.log[k] = 'skip';
   else return false;
   unmark(mine, `L${k}`);
   return true;
