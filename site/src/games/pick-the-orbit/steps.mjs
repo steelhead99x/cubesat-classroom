@@ -6,6 +6,7 @@ export const STEPS = [
   { id: 'inclination', pic: 'globe', title: 'Set the inclination', text: 'Inclination is how far the orbit is tilted from the equator. A 90° orbit flies over the poles. Inclination does not change the period.', keys: ['Inclination'] },
   { id: 'readout', pic: 'clock', title: 'Read the numbers', text: 'Watch period, passes per day, eclipse fraction and the highest latitude the CubeSat flies over.', keys: [] },
   { id: 'confirm', pic: 'check', title: 'Lock in the orbit', text: 'When the numbers fit the mission, press Confirm. You can try again if it misses.', keys: ['Confirm'] },
+  { id: 'class', pic: 'globe', title: 'Play with others', text: 'Press Play with others to join the class room over MoQ. Your telemetry is published on a station track. If the relay is offline, you can still play on this computer.', keys: ['Play with others'] },
 ];
 
 /** Keyboard players can do everything above with these keys. */

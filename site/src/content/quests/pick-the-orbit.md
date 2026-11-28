@@ -14,6 +14,7 @@ beginner:
     - Open the game and play level 1, **Frequent contact**. Move the altitude slider and watch passes per day. Press Confirm when you have at least 15 passes a day.
     - Write down the altitude, period and passes per day you locked in, and how many stars you earned. A star opens the next mission.
     - Play level 2, **See the poles**. Raise the inclination to at least 80°, then raise the altitude until the eclipse fraction is under 37%.
+    - Press **Play with others** to join the class room over MoQ. If the relay is offline, you can still play on this computer.
   check: You have numbers from Frequent contact written down, and you know which sliders you moved on See the poles.
   discuss: Why does a lower orbit give you more passes a day, and why does that also mean a longer share of each orbit is in Earth’s shadow?
 intermediate:
