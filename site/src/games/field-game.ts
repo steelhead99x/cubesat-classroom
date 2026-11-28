@@ -47,10 +47,12 @@ let round = '';
 let observer = '';
 let estimate: number | null = null;
 let completed = false;
+let lastReading: number | null = null;
 function begin(id: string, owner: string) {
   round = id;
   observer = owner;
   completed = false;
+  lastReading = null;
   estimate = null;
   prediction.reset();
   report.reset();
@@ -89,7 +91,9 @@ const room = new ClassRoom({
 join.onclick = () => { void room.start(); };
 open.onclick = () => { begin(crypto.randomUUID(), 'local'); room.sendEvent({ kind: 'round', text: round }); };
 const heartbeat = window.setInterval(() => {
-  if (observer === 'local' && !completed) room.sendEvent({ kind: 'round', text: round });
+  if (observer !== 'local') return;
+  if (!completed) room.sendEvent({ kind: 'round', text: round });
+  else if (lastReading !== null) room.sendEvent({ kind: 'reading', text: round + '/' + lastReading });
 }, 1500);
 prediction.onsubmit = event => {
   event.preventDefault();
@@ -102,6 +106,7 @@ report.onsubmit = event => {
   event.preventDefault();
   if (completed || observer !== 'local') return;
   const value = observed.valueAsNumber;
+  lastReading = value;
   room.sendEvent({ kind: 'reading', text: round + '/' + value });
   finish(value);
 };
