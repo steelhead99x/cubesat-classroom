@@ -72,7 +72,7 @@ const games = [
     theme: 'orbit',
     patch: 'orbit',
   },
-  ...FIELD_GAMES.map(g => ({ href: base + "/games/" + g.id + "/", name: g.name, text: g.brief, mode: "Field observer and live crew", time: "One field observation per round", theme: g.patch, patch: g.patch })),
+  ...FIELD_GAMES.map(g => ({ href: base + "/games/" + g.id + "/", name: g.name, text: g.brief, mode: g.mode ?? "Field observer and live crew", time: g.time ?? "One field observation per round", theme: g.patch, patch: g.patch })),
 ];
 ---
 <Base title="Games | CubeSat Classroom" description="Free browser games about satellites and radio, from the CubeSat Classroom project." canonical={siteOrigin + '/games/'}>
