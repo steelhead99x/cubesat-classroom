@@ -213,6 +213,18 @@ export const byQuest = {
       professional: 'A link budget is a running total of gains and losses. If the margin at the horizon is negative, you either lower the rate, add antenna gain, or wait for a higher pass.',
     },
   },
+  'hold-the-point': {
+    hint: {
+      beginner: 'If the nose is to the right of the line, press Left until the error is near zero, then press Coast. A little rate left over will carry you past, so pulse the other way.',
+      intermediate: 'On A nudge, do not hold Left or Right down the whole time. Short pulses leave room in the wheel and keep the rate from growing.',
+      professional: 'The body equation is I alpha = −wheel torque + disturbance. When the wheel is at plus or minus h_max, that torque is ignored. Estimate how long a full-torque pulse can run before the wheel fills.',
+    },
+    why: {
+      beginner: 'A CubeSat has to point its antenna or camera at the ground. A spinning wheel inside is a common way to turn it.',
+      intermediate: 'A reaction wheel stores momentum. If it fills up, it cannot add more torque that way until you dump some of that momentum.',
+      professional: 'Attitude control is a budget of torque and stored momentum against disturbances. Saturation during a contact is a real failure mode, which is why operators leave margin and plan unload time.',
+    },
+  },
 };
 
 export const questTopics = [

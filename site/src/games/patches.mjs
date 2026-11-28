@@ -68,6 +68,18 @@ const ART = {
       <rect x="-18" y="-5" width="10" height="10" fill="${SKY}" stroke="#fff" stroke-width="1"/>
       <rect x="8" y="-5" width="10" height="10" fill="${SKY}" stroke="#fff" stroke-width="1"/>
     </g>`,
+  // A 1U CubeSat holds its nose on a ground station, with a gold wheel in the body.
+  point: `
+    <path d="M28 104c18-8 34-10 52-10s34 2 52 10v40H28z" fill="#1d2a6b"/>
+    <path d="M28 104h104" stroke="${FLAG}" stroke-width="2"/>
+    <path d="M50 100a12 12 0 0 0 16-16z" fill="#fff"/>
+    <path d="M80 86V52" stroke="${GOLD}" stroke-width="2.4" stroke-linecap="round"/>
+    <g transform="translate(80 58) rotate(-8)">
+      <rect x="-7" y="-8" width="14" height="16" rx="1.6" fill="#fff"/>
+      <rect x="-20" y="-6" width="11" height="12" fill="${SKY}" stroke="#fff" stroke-width="1"/>
+      <rect x="9" y="-6" width="11" height="12" fill="${SKY}" stroke="#fff" stroke-width="1"/>
+      <circle cx="0" cy="0" r="3.2" fill="${GOLD}"/>
+    </g>`,
 };
 
 /** A game's mission patch as inline SVG. `game` is a key in ART. */
