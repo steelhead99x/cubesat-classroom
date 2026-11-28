@@ -1,4 +1,4 @@
-import { roomCrypto } from '../room-crypto';
+import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // Rockoon Battle rooms over Media over QUIC (MoQ).
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to one room,
@@ -74,6 +74,10 @@ export class RoomLink {
 
   /** Resolves true once connected (the player id and call sign are then known), false if not. */
   start(): Promise<boolean> {
+    if (this.#crypto.invalidInvite) {
+      this.#set('offline', PRIVATE_INVITE_ERROR);
+      return Promise.resolve(false);
+    }
     this.#ready?.(false);
     const ready = new Promise<boolean>(r => { this.#ready = r; });
     void this.#run();

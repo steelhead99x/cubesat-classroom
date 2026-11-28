@@ -90,19 +90,21 @@ const room = new ClassRoom({
       open.disabled = true;
       result.textContent = estimate === null ? 'Round open. Lock in your estimate.' : 'Prediction locked. Waiting for the reading.';
     }
-    if (note.kind === 'round' && key !== round && !finishedRounds.has(key) && (!round || completed || observerAway || (observer === 'local' && id < room.player))) begin(key, id);
-    if (note.kind === 'reading' && observer === id && round === key && !completed && /^\d+$/.test(reading) && Number(reading) <= game.max) finish(Number(reading));
+    if (note.kind === 'round' && key !== round && !finishedRounds.has(key) && (!round || completed || (observer === 'local' && id < room.player))) begin(key, id);
+    if (note.kind !== 'reading' || !/^\d+$/.test(reading) || Number(reading) > game.max) return;
+    if (!round) begin(key, id);
+    if (observer === id && round === key && !completed) finish(Number(reading));
   },
   leave(id) {
-    if (observer === id && !completed) { observerAway = true; open.disabled = false; result.textContent = 'Observer disconnected. Your prediction is still saved.'; }
+    if (observer === id && !completed) { observerAway = true; open.disabled = false; result.textContent = 'Observer disconnected. Your prediction is saved for this round. Open a new round to start over.'; }
   },
 }, '/api/games/moq-token', game.id);
 join.onclick = () => { void room.start(); };
 open.onclick = () => { begin(crypto.randomUUID(), 'local'); room.sendEvent({ kind: 'round', text: round }); };
 const heartbeat = window.setInterval(() => {
   if (observer !== 'local') return;
-  room.sendEvent({ kind: 'round', text: round });
   if (completed && lastReading !== null) room.sendEvent({ kind: 'reading', text: round + '/' + lastReading });
+  else room.sendEvent({ kind: 'round', text: round });
 }, 1500);
 prediction.onsubmit = event => {
   event.preventDefault();

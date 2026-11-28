@@ -20,10 +20,12 @@ canvas {display:block;margin-top:.5rem}
 </style>
 <script>
   import { setupInvite, inviteKey } from '../games/room-invite';
+  import { validInviteKey } from '../games/room-crypto';
   const current = new URL(location.href);
   const code = current.searchParams.get('crew');
-  const keyed = new URLSearchParams(current.hash.slice(1)).has('key');
-  if (code && keyed && current.searchParams.get('private') !== '1') {
+  const key = new URLSearchParams(current.hash.slice(1)).get('key');
+  const keyed = validInviteKey(key);
+  if (code && key !== null && current.searchParams.get('private') !== '1') {
     current.searchParams.set('private', '1');
     history.replaceState(history.state, '', current);
   }

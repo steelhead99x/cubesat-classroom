@@ -1,4 +1,4 @@
-import { roomCrypto } from '../room-crypto';
+import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // The live sky over Media over QUIC (MoQ).
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to one
@@ -82,6 +82,10 @@ export class LiveSky {
   }
 
   async start() {
+    if (this.#crypto.invalidInvite) {
+      this.#set('offline', PRIVATE_INVITE_ERROR);
+      return;
+    }
     const gen = this.#begin();
     const live = () => !this.#stop && gen === this.#gen;
     while (live()) {

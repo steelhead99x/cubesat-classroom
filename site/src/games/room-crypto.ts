@@ -6,6 +6,9 @@ const crewCode = crewInvite?.searchParams.get('crew');
 const crewKey = crewCode && crewInvite
   ? new URLSearchParams(crewInvite.hash.slice(1)).get('key')
   : null;
+export const PRIVATE_INVITE_ERROR = 'Open the full private invite link again to reconnect.';
+export const validInviteKey = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+
 export function inviteKey() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
 }
@@ -18,7 +21,7 @@ function roomKey() {
 }
 function key(hex: string) {
   if (!keys.has(hex)) {
-    if (!/^[a-f0-9]{64}$/.test(hex)) throw new Error('Invalid room key');
+    if (!validInviteKey(hex)) throw new Error('Invalid room key');
     const bytes = Uint8Array.from(hex.match(/../g)!, pair => parseInt(pair, 16));
     keys.set(hex, crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']));
   }
@@ -28,6 +31,7 @@ export function roomCrypto() {
   // Read once, before the relay starts. Navigation within the page must not change the mode.
   const hex = roomKey();
   return {
+    invalidInvite: hex !== null && !validInviteKey(hex),
     read: (track: { readJson(): Promise<unknown> }) => readRoomJson(track, hex),
     write: (track: { writeJson(data: unknown): unknown }, data: unknown) => writeRoomJson(track, data, hex),
   };

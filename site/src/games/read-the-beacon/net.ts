@@ -1,4 +1,4 @@
-import { roomCrypto } from '../room-crypto';
+import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // The class room over Media over QUIC (MoQ), same stack as Catch the Pass.
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to this
@@ -89,6 +89,10 @@ export class ClassRoom {
   }
 
   async start() {
+    if (this.#crypto.invalidInvite) {
+      this.#set('offline', PRIVATE_INVITE_ERROR);
+      return;
+    }
     const gen = this.#begin();
     const live = () => !this.#stop && gen === this.#gen;
     while (live()) {

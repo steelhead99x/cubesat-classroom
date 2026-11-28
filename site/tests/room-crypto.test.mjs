@@ -45,12 +45,18 @@ test('a keyed crew keeps its encryption when a new connection follows help navig
   }
 });
 
-test('a private crew link with a missing key cannot send a plaintext frame', async () => {
-  globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=ABCDE&private=1');
+test('missing and malformed private invite keys block connections and plaintext frames', async () => {
   try {
-    const frames = [];
-    await roomCrypto().write({ writeJson: frame => frames.push(frame) }, { private: true });
-    assert.deepEqual(frames, []);
+    for (const fragment of ['', '#key=', '#key=invalid']) {
+      globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=ABCDE&private=1' + fragment);
+      const room = roomCrypto();
+      assert.equal(room.invalidInvite, true);
+      const frames = [];
+      await room.write({ writeJson: frame => frames.push(frame) }, { private: true });
+      assert.deepEqual(frames, []);
+    }
+    globalThis.location = new URL('https://example.test/games/hold-the-point/');
+    assert.equal(roomCrypto().invalidInvite, false);
   } finally {
     delete globalThis.location;
   }
