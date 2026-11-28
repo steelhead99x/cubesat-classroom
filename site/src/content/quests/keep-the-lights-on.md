@@ -14,6 +14,7 @@ beginner:
     - Open the game and play level 1, **Quiet orbit**. Leave the beacon on and the radio and camera off. Watch the battery in sunlight and in eclipse.
     - Write down the lowest battery percent you reached and how many stars you earned. Earning at least one star opens the next level.
     - Play level 2, **One contact**. Turn the radio on only long enough to complete the contact, then switch it off.
+    - Press **Play with others** to join the class room over MoQ. If the relay is offline, you can still play on this computer.
   check: You have a lowest battery percent for Quiet orbit and a score for One contact, and you can say when you switched the radio off.
   discuss: Why does the battery fall in Earth's shadow even if you are not using the radio?
 intermediate:

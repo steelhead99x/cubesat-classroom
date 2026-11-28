@@ -6,6 +6,7 @@ export const STEPS = [
   { id: 'loads', pic: 'power', title: 'Switch the loads', text: 'Leave the beacon on so the ground can hear you. Turn the radio and camera on only when you need them. Keys 1, 2 and 3 work too.', keys: ['Beacon', 'Radio', 'Camera'] },
   { id: 'battery', pic: 'battery', title: 'Stay above the floor', text: 'If the battery falls below 20%, the CubeSat enters safe mode and all loads switch off. Charge back up, then press Recover.', keys: ['Recover'] },
   { id: 'goals', pic: 'trophy', title: 'Finish the goals', text: 'Complete the contacts and photos the level asks for, and finish every orbit with the battery still above the safe-mode floor.', keys: [] },
+  { id: 'class', pic: 'globe', title: 'Play with others', text: 'Press Play with others to join the class room over MoQ. Your telemetry is published on a station track. If the relay is offline, you can still play on this computer.', keys: ['Play with others'] },
 ];
 
 /** Keyboard players can do everything above with these keys. */

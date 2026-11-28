@@ -236,6 +236,8 @@ function init(root: HTMLElement) {
     const pauseBtn = $('[data-pause]') as HTMLButtonElement;
     pauseBtn.textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
     pauseBtn.disabled = false;
+    publish();
+
   }
 
   function draw() {
@@ -369,6 +371,106 @@ function init(root: HTMLElement) {
       }
     }
   });
+
+
+  // ---- The class room over MoQ ----
+  type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
+  type StationState = { cs: string; [k: string]: unknown };
+  let mode: 'missions' | 'live' = 'missions';
+  let classroom: { status: ClassStatus; callsign: string; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
+  const classStatus = root.querySelector<HTMLElement>('[data-class-status]');
+  const peers = new Map<string, StationState>();
+  const feed: string[] = [];
+  function snapshot() {
+    const g = game;
+    const level = g?.level ?? G.LEVELS[levelIndex];
+    return {
+      level: level.id ?? level.name,
+      battery: g ? g.batteryWh / G.BATTERY_WH : 1,
+      sunlit: g ? !!g.sunlit : true,
+      safe: !!(g && g.safeMode),
+      beacon: !!(g && g.loads.beacon),
+      radio: !!(g && g.loads.radio),
+      camera: !!(g && g.loads.camera),
+      contacts: g ? g.contacts : 0,
+      photos: g ? g.photos : 0,
+      orbit: g ? g.orbit : 1,
+    };
+  }
+  function publish(force = false) {
+    if (mode !== 'live' || !classroom) return;
+    classroom.sendStation(snapshot(), force);
+  }
+  function paintClassBoard() {
+    const board = root.querySelector('[data-class-board]');
+    const total = root.querySelector('[data-class-total]');
+    const feedEl = root.querySelector('[data-class-feed]');
+    if (total) total.textContent = classroom?.status === 'live'
+      ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
+      : 'Press “Play with others” to join the class room.';
+    if (board) {
+      board.replaceChildren(...[...peers.values()].map(s => {
+        const li = document.createElement('li');
+        li.textContent = `${s.cs}: battery ${Math.round(s.battery * 100)}%${s.safe ? ' · safe mode' : s.sunlit ? ' · sunlit' : ' · eclipse'}`;
+        return li;
+      }));
+    }
+    if (feedEl) feedEl.replaceChildren(...feed.map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  }
+  async function joinClass() {
+    peers.clear(); feed.length = 0; paintClassBoard();
+    if (classStatus) classStatus.textContent = 'Connecting to the MoQ relay…';
+    const { ClassRoom } = await import('./net').catch(() => ({ ClassRoom: null }));
+    if (mode !== 'live') return;
+    if (!ClassRoom) {
+      if (classStatus) classStatus.textContent = 'The class room could not load. You can still play on this computer.';
+      root.dataset.sky = 'offline';
+      return;
+    }
+    classroom ??= new ClassRoom({
+      status: (s: ClassStatus, detail?: string) => {
+        if (mode !== 'live' && s !== 'off') return;
+        const text: Record<ClassStatus, string> = {
+          off: 'Not connected.',
+          connecting: 'Connecting to the MoQ relay…',
+          live: `Live over MoQ as ${classroom?.callsign}. Other stations appear in the class list.`,
+          offline: `${detail ?? 'The class room is offline.'} You can still play on this computer.`,
+        };
+        if (classStatus) classStatus.textContent = text[s];
+        root.dataset.sky = s;
+        if (s === 'live') publish(true);
+        paintClassBoard();
+      },
+      station: (id: string, state: StationState) => { peers.set(id, state); paintClassBoard(); },
+      event: (_id: string, note: { kind: string; text: string }) => {
+        feed.unshift(`${note.kind}: ${note.text}`);
+        if (feed.length > 8) feed.pop();
+        paintClassBoard();
+      },
+      leave: (id: string) => { peers.delete(id); paintClassBoard(); },
+    });
+    if (classroom.status === 'off' || classroom.status === 'offline') void classroom.start();
+  }
+  function leaveClass() {
+    classroom?.stop();
+    classroom = null;
+    peers.clear();
+    feed.length = 0;
+    paintClassBoard();
+    if (classStatus) classStatus.textContent = 'Not connected.';
+    root.dataset.sky = 'off';
+  }
+  root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(btn => btn.addEventListener('click', () => {
+    const next = btn.dataset.mode === 'live' ? 'live' : 'missions';
+    if (next === mode) return;
+    mode = next;
+    root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
+    const live = root.querySelector<HTMLElement>('[data-live]');
+    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
+    if (live) live.hidden = mode !== 'live';
+    if (panel) panel.hidden = mode !== 'live';
+    if (mode === 'live') void joinClass(); else leaveClass();
+  }));
 
   paintLevels();
   showIdle();

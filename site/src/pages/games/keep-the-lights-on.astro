@@ -20,6 +20,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <section class="ktlo mt-5" data-ktlo aria-labelledby="ktlo-title">
       <h2 id="ktlo-title" class="sr-only">Game</h2>
       <div class="ktlo-top">
+        <div class="tabs" role="tablist" aria-label="Play mode">
+          <button type="button" data-mode="missions" aria-pressed="true"><Fragment set:html={icon('levels')} /> Levels</button>
+          <button type="button" data-mode="live" aria-pressed="false"><Fragment set:html={icon('globe')} /> Play with others</button>
+        </div>
+
         <div class="tools">
           <button type="button" data-pause class="start">Start</button>
           <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
@@ -32,6 +37,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
             <span class="n">{i + 1}</span> {level.name} <span data-stars class="stars-mini">☆☆☆</span>
           </button>
         ))}
+      </div>
+      <div data-live class="live-note" hidden>
+        <p data-class-status aria-live="polite">Not connected.</p>
+        <p class="small">Everyone in the class room shares telemetry over MoQ. Stations are anonymous call signs. There are no names and no chat. If the relay is offline, you can still play on this computer.</p>
       </div>
 
       <div class="dash">
@@ -68,8 +77,16 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       </div>
     </section>
 
+    <div class="class-board" data-class-panel hidden>
+      <h3 class="t-label">Stations playing now</h3>
+      <p data-class-total class="small">Press “Play with others” to join.</p>
+      <ol data-class-board class="log"></ol>
+      <h3 class="t-label">Heard in the class</h3>
+      <ul data-class-feed class="log"></ul>
+    </div>
+
     <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="ktlo-keys" /></div>
-    <p class="note mt-6">A desk model of a 1U CubeSat power budget. Time is sped up so one 90-minute orbit plays in 45 seconds. The watt and watt-hour figures are a classroom scale, not a flight design.</p>
+    <p class="note mt-6">A desk model of a 1U CubeSat power budget. Time is sped up so one 90-minute orbit plays in 45 seconds. The watt and watt-hour figures are a classroom scale, not a flight design. Play with others shares telemetry over Media over QUIC (MoQ) on the same relay as Catch the Pass.</p>
   </div>
   <SiteFooter slot="footer" />
 </Base>
@@ -136,4 +153,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     .deck { grid-template-columns: minmax(0, 1fr); }
     .loads div button { flex: 1 1 6.5rem; }
   }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+  .tabs button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
+  .live-note { margin-top: .55rem; }
+  .live-note .small { color: #bfc9ec; font-size: .9rem; margin: .25rem 0 0; }
+  .class-board { margin-top: .7rem; }
+  .class-board .log { list-style: none; padding: 0; margin: .3rem 0 0; display: grid; gap: .3rem; font-family: var(--font-mono); font-size: .85rem; }
+  @media (max-width: 480px) { .tabs { width: 100%; } .tabs button { flex: 1; } }
 </style>
