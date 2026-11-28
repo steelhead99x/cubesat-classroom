@@ -1,3 +1,4 @@
+import { setupInvite } from '../room-invite';
 // Rockoon Battle. Local and online play share the same simulation and animation.
 // The Worker orders online actions; each browser plays the committed timeline.
 import * as G from './logic.mjs';
@@ -77,7 +78,7 @@ function start(root: HTMLElement) {
   // The room this tab is in: from the link, or, after an in-page link (such as a help step) has
   // replaced the #room fragment, from this tab's session (see startOnline).
   let joinCode = new URLSearchParams(location.hash.slice(1)).get('room') ?? '';
-  if (!joinCode) { try { joinCode = sessionStorage.getItem('rockoon-room') ?? ''; } catch { /* storage blocked */ } }
+  if (!joinCode) { try { joinCode = sessionStorage.getItem('rockoon-worker-room') ?? ''; } catch { /* storage blocked */ } }
   if (joinCode) menuStep = 'join';
   let lastTurnKey = '';
   let shotNote = ''; // what the last shot did, shown with the next turn
@@ -555,6 +556,13 @@ function start(root: HTMLElement) {
       const focused = focusWasInside ? (document.activeElement as HTMLElement).dataset.act : null;
       overlay.innerHTML = html ? `<div class="panel">${html}</div>` : '';
       overlay.dataset.html = html;
+      const invite = overlay.querySelector<HTMLElement>('[data-worker-invite]');
+      if (invite && link) {
+        const url = new URL(location.pathname, location.origin);
+        url.searchParams.set('mode', 'worker');
+        url.hash = new URLSearchParams({ room: link.room }).toString();
+        setupInvite(invite, url);
+      }
       if (html && (focusWasInside || (changedPanel && root.contains(document.activeElement)))) {
         const target = (focused && overlay.querySelector<HTMLElement>(`[data-act="${focused}"]:not(:disabled)`)) || overlay.querySelector<HTMLElement>('input, .go:not(:disabled), button:not(:disabled)');
         target?.focus({ preventScroll: true });
@@ -616,7 +624,12 @@ function start(root: HTMLElement) {
     const canStart = creator && selected.length >= 2;
     const code = esc(link.room).split('').map(c => `<span>${c}</span>`).join('');
     return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
-      <p>${creator ? 'Tell your friends this code so they can join. Choose who plays, then start. Each turn has 15 seconds.' : 'You are in! Waiting for the room maker to press Start.'}</p>
+      <p>${creator ? 'Send the invite link to your friends. Choose who plays, then start. Each turn has 15 seconds.' : 'You are in! Waiting for the room maker to press Start.'}</p>
+      <details data-worker-invite><summary>Share room invite</summary>
+        <label>Invite link <input readonly data-invite-link /></label>
+        <button type="button" data-copy-invite>Copy link</button>
+        <canvas aria-label="Room invite QR code" role="img"></canvas>
+      </details>
       <ol class="people" aria-label="Players here">${list}</ol><p role="status">${esc(lobbyNotice)}</p>
       <div class="row">${creator ? `<button type="button" class="go big" data-act="start"${canStart ? '' : ' disabled'}>${canStart ? `${icon('start')} Start` : 'Waiting for a friend…'}</button>` : ''}
       <button type="button" data-act="quit">Leave</button></div>`;
@@ -822,7 +835,7 @@ function start(root: HTMLElement) {
     const joined = kept?.joined ?? Date.now();
     if (store) {
       saveSeat(store, code, { player: me, ticket: thisLink.ticket, creator: state.creator === me, joined });
-      try { store.setItem('rockoon-room', code); } catch { /* storage blocked */ }
+      try { store.setItem('rockoon-worker-room', code); } catch { /* storage blocked */ }
     }
     followRoom(state, true);
   }
@@ -854,7 +867,7 @@ function start(root: HTMLElement) {
     link?.stop(); link = null;
     joinAttempt++; joining = false;
     releaseSeat?.(); releaseSeat = null;
-    try { sessionStorage.removeItem('rockoon-room'); } catch { /* storage blocked */ }
+    try { sessionStorage.removeItem('rockoon-worker-room'); } catch { /* storage blocked */ }
     mode = 'menu'; menuStep = nextMenu; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0; mine = []; me = ''; lastTurnKey = '';
     pauseBtn.setAttribute('aria-pressed', 'false');
@@ -986,9 +999,17 @@ function start(root: HTMLElement) {
 
   window.addEventListener('hashchange', () => {
     const invite = new URL(location.href);
-    if (!new URLSearchParams(invite.hash.slice(1)).has('key')) return;
-    invite.searchParams.delete('mode');
-    location.replace(invite);
+    const fragment = new URLSearchParams(invite.hash.slice(1));
+    if (fragment.has('key')) {
+      invite.searchParams.delete('mode');
+      location.replace(invite);
+    } else if (mode === 'menu') {
+      const code = fragment.get('room')?.toUpperCase() ?? '';
+      if (!Room.ROOM_CODE.test(code)) return;
+      joinCode = code;
+      menuStep = 'join';
+      render();
+    }
   });
 
   render();
@@ -998,5 +1019,6 @@ function start(root: HTMLElement) {
     let saved = null;
     try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
     if (saved) void startOnline(code, false, true);
+    else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
   }
 }
