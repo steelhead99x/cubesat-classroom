@@ -15,6 +15,7 @@ Every feature below runs in a web browser with nothing to install and no account
 | [Make first contact](https://cubesatclass.org/quests/first-contact/), [Bring back a picture](https://cubesatclass.org/quests/bring-back-a-picture/), [Lose the signal on purpose](https://cubesatclass.org/quests/lose-the-signal/), [Fresh or historical?](https://cubesatclass.org/quests/fresh-or-historical/), [Light and shadow](https://cubesatclass.org/quests/light-and-shadow/) | The practice ground station on each lesson page |
 | [Catch the Pass](https://cubesatclass.org/quests/catch-the-pass/) | The [Catch the Pass](https://cubesatclass.org/games/catch-the-pass/) game: point an antenna, pick a LoRa setting, look after the battery |
 | [Rockoon Battle](https://cubesatclass.org/quests/rockoon-battle/) | The [Rockoon Battle](https://cubesatclass.org/games/rockoon-wars/) game: read the wind, adjust your aim, 2 to 4 crews |
+| [Keep the Lights On](https://cubesatclass.org/quests/keep-the-lights-on/) | The [Keep the Lights On](https://cubesatclass.org/games/keep-the-lights-on/) game: a 1U power budget through sunlight and eclipse |
 | [Follow the Doppler shift](https://cubesatclass.org/quests/follow-the-doppler/) | The [pedal trainer](https://cubesatclass.org/#pedal-lab) for the CSC-R1P receiver, including its pass mode |
 | [Predict a space station pass](https://cubesatclass.org/quests/predict-a-pass/) | [Passes](https://cubesat.app/learn/passes) on cubesat.app |
 | [Who may transmit?](https://cubesatclass.org/quests/who-may-transmit/) | [Bands](https://cubesat.app/learn/spectrum) on cubesat.app, then its [seven radio lessons](https://cubesat.app/learn/lessons) |
@@ -168,3 +169,4 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Compile the firmware in every build](/quest/m0/compile-firmware-in-builds.md)
 - [Run cubesat-classroom CI on PrairieDog runners](/quest/m0/prairiedog-ci.md)
 - [Turn every site feature into a lesson](/quest/m0/explore-every-feature.md)
+- [Add the Keep the Lights On power-budget game](/quest/m0/keep-the-lights-on.md)
