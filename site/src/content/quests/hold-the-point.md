@@ -14,6 +14,7 @@ beginner:
     - Open the game and play level 1, **Settle**. If the nose is to the right of the line, press **Left**. When the error is near zero, press **Coast**.
     - Write down how many seconds you held inside 8° and how many stars you earned. A star opens the next level.
     - Play level 2, **A nudge**. Use short pulses instead of holding the button down. What happens to the wheel bar if you hold it?
+    - Press **Play with others** to join the class room over MoQ. If the relay is offline, you can still play on this computer.
   check: You have a hold time for Settle and a note about what happens if you hold the torque on during A nudge.
   discuss: Why does the CubeSat keep turning for a moment after you press Coast?
 intermediate:

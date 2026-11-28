@@ -6,6 +6,7 @@ export const STEPS = [
   { id: 'limit', pic: 'satellite', title: 'Stay inside the limit', text: 'During the contact window you score time only while the pointing error is inside 8°.', keys: [] },
   { id: 'wheel', pic: 'power', title: 'Watch the wheel', text: 'If the wheel fills up it can no longer add torque in that direction. Pulse, then coast, so you have room left.', keys: [] },
   { id: 'stars', pic: 'trophy', title: 'Hold long enough', text: 'Collect the hold time the level asks for before the clock runs out.', keys: [] },
+  { id: 'class', pic: 'globe', title: 'Play with others', text: 'Press Play with others to join the class room over MoQ. Your telemetry is published on a station track. If the relay is offline, you can still play on this computer.', keys: ['Play with others'] },
 ];
 
 /** Keyboard players can do everything above with these keys. */

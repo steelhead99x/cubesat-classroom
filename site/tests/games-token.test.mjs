@@ -85,6 +85,19 @@ test('Make the Link gets a token for the shared class room', async () => {
   assert.equal(body.ticket, undefined);
 });
 
+test('Hold the Point gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'hold-the-point' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/hold-the-point/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/hold-the-point/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
 test('unknown games and the rate limit are refused', async () => {
   assert.equal((await ask(configured, { body: { game: 'other' } })).status, 400);
   assert.equal((await ask({ ...configured, GAME_TOKEN_LIMIT: deny })).status, 429);
