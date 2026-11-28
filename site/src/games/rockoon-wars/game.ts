@@ -11,7 +11,7 @@ import { claimSeat, loadSeat, saveSeat } from './seat.mjs';
 import { Renderer, rocketSvg, type Scene } from './render';
 import type { RoomLink, LinkStatus, Snapshot } from './net';
 
-type Snap = { p?: number; catchUp?: boolean; cs: string; joined: number; creator?: boolean; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]>; host?: Host; rising?: number; log?: Record<number, { angle: number; power: number; weapon: string } | 'skip'>; shopLog?: Record<number, string[][]>; standin?: Record<string, string> };
+type Snap = { forecast?: { turn: number; high: boolean }; p?: number; catchUp?: boolean; cs: string; joined: number; creator?: boolean; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]>; host?: Host; rising?: number; log?: Record<number, { angle: number; power: number; weapon: string } | 'skip'>; shopLog?: Record<number, string[][]>; standin?: Record<string, string> };
 type Host = { seed: number; rounds: number; order: string[]; names: Record<string, string> };
 type Match = ReturnType<typeof G.createMatch>;
 type Field = NonNullable<Match['field']>;
@@ -470,6 +470,17 @@ function start(root: HTMLElement) {
     turnToast();
   }
 
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-forecast]')) {
+    button.addEventListener('click', () => {
+      if (!match || match.phase !== 'play') return;
+      const id = mode === 'online' ? me : mine[match.turn];
+      if (!snaps.has(id)) return;
+      snapOf(id).forecast = { turn: match.log.length, high: button.dataset.forecast === 'high' };
+      publish();
+      renderHud();
+    });
+  }
+
   function renderHud() {
     const playing = match?.phase === 'play';
     const turn = playing ? match!.turn : -1;
@@ -478,11 +489,17 @@ function start(root: HTMLElement) {
     const field = anim?.before ?? match?.field;
     const pad = anim ? anim.before.units[anim.shooter] : u;
     hud.air.hidden = !pad;
+    $('[data-pressure]').hidden = !pad;
     if (field && pad) {
       const ground = pad.y * G.METRES_PER_PIXEL;
       const release = ground + G.LIFT * G.METRES_PER_PIXEL;
       const wind = field.wind === 0 ? 'calm' : `${Math.abs(field.wind)}/10 ${field.wind < 0 ? 'left' : 'right'}`;
-      hud.air.textContent = `Simulated wind · ${wind} | Standard pressure · pad ${ground} m: ${Math.round(G.pressureHpa(ground))} hPa → release ${release} m: ${Math.round(G.pressureHpa(release))} hPa`;
+      hud.air.textContent = `Simulated wind · ${wind} | Standard pressure · pad ${ground} m: ${Math.round(G.pressureHpa(ground))} hPa → release ${release} m`;
+      const forecasts = [...snaps.values()].map(s => s.forecast).filter(f => f?.turn === match?.log.length);
+      const actual = Math.round(G.pressureHpa(release));
+      const correct = forecasts.filter(f => f?.high === (actual >= 900)).length;
+      $('[data-forecast-result]').textContent = forecasts.length ? `Release pressure: ${actual} hPa. Correct crew forecasts: ${correct}/${forecasts.length}.` : '';
+
     }
     hud.angle.textContent = u ? `${u.angle}°` : '—';
     hud.power.textContent = u ? String(u.power) : '—';
@@ -811,6 +828,7 @@ function start(root: HTMLElement) {
       },
       peer(id: string, snap: Snapshot) {
         snaps.set(id, snap as Snap);
+        if (match) renderHud();
         seen.set(id, Date.now());
         // The first word from a player since this screen went live, carrying history this screen
         // hasn't played: catch up from it for a while (see roomView).

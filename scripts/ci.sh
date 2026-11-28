@@ -53,9 +53,9 @@ if [ -f deny.toml ]; then
 fi
 
 echo "=== Shell scripts and Python checks ==="
-bash -n docs/start.sh scripts/*.sh
+bash -n docs/start.sh scripts/*.sh mcp/scripts/*.sh
 command -v shellcheck >/dev/null 2>&1 || { echo "error: shellcheck is required" >&2; exit 1; }
-shellcheck docs/start.sh scripts/*.sh
+shellcheck docs/start.sh scripts/*.sh mcp/scripts/*.sh
 (cd hardware/solar-face/gen && python3 test_drc.py)
 python3 hardware/rideshare-flatsat/test_lab.py
 python3 hardware/rideshare-flatsat-ground/test_ground.py
@@ -100,6 +100,18 @@ if [ -n "$docs_status" ]; then
   echo "Run 'npm run build:github' in site/ and commit docs/." >&2
   exit 1
 fi
+
+echo "=== Learning MCP server ==="
+# Indexes the site build above (site/dist), then typechecks, tests every tool, resource and
+# prompt over memory, stdio and HTTP, and bundles the Worker without deploying it.
+(
+  cd mcp
+  npm ci
+  npm run index
+  npm run typecheck
+  npm test
+  npm run dry-run
+)
 
 echo "=== Mobile app ==="
 (

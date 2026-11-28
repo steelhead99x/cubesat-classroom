@@ -1,4 +1,6 @@
 ---
+import GameHeading from '../../components/GameHeading.astro';
+import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -12,10 +14,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Rockoon Battle | CubeSat Classroom games" description="Launch a balloon from the ground and send its rocket through a sky ring. Play on one computer or online with a room code." canonical={siteOrigin + '/games/rockoon-wars/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell py-5 sm:py-8">
+  <div class="shell game-page game-rockoon py-5 sm:py-8">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Rockoon Battle</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <h1 class="rw-h1">Rockoon Battle</h1>
-    <p class="lede mt-2">Launch your balloon from the hillside. Release the rocket toward the moving target. Aim for the 10-point bullseye, then see how the impact changes the hill.</p>
+    <GameHeading name="Rockoon Battle" art="rockoon">Launch your balloon from the hillside. Release the rocket toward the moving target. Aim for the 10-point bullseye, then see how the impact changes the hill.</GameHeading>
 
     <section class="rw mt-5" data-rw data-playing="false" aria-labelledby="rw-title">
       <h2 id="rw-title" class="sr-only">Game</h2>
@@ -39,6 +40,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <div class="overlay" data-overlay hidden></div>
       </div>
       <p class="air" data-air hidden></p>
+      <details data-pressure hidden><summary>Barometer challenge</summary>
+        <p>Will the balloon reach release above or below 900 hPa? Pick a forecast and compare with the crew.</p>
+        <button type="button" data-forecast="high">900 hPa or higher</button>
+        <button type="button" data-forecast="low">Below 900 hPa</button>
+        <p data-forecast-result role="status"></p>
+      </details>
       <div class="controls" data-controls role="group" aria-label="Aim and launch">
         <div class="grp">
           <button type="button" data-adj="angle:1" aria-label="Aim more to the left">◀</button>

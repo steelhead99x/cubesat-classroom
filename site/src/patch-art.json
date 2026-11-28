@@ -322,6 +322,135 @@
           "d": "M62 55v3M65 55v5M68 55v3"
         }
       ]
+    },
+    "keep-the-lights-on": {
+      "tone": "#ffd23f",
+      "about": "A 1U CubeSat charges in sunlight while its battery holds the reserve.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M34 34a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"
+        },
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.2,
+          "d": "M34 14v-3M47 21h3M43.8 16.2l2-2M43.8 31.8l2 2M24.2 16.2l-2-2M21 21h-3M24.2 31.8l-2 2"
+        },
+        {
+          "layer": "tone",
+          "kind": "fill",
+          "gap": 1.4,
+          "d": "M58 22h10v16H58zM46 25h10v10H46zM70 25h10v10H70z"
+        },
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M50 44h12v16H50zM54 41h4v3h-4z"
+        }
+      ]
+    },
+    "make-the-link": {
+      "tone": "#a4c9ff",
+      "about": "A ground dish closes a radio link with a passing CubeSat.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M36 58a14 14 0 0 0 20-20z"
+        },
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.4,
+          "d": "M48 44l8-10"
+        },
+        {
+          "layer": "tone",
+          "kind": "stroke",
+          "width": 2.4,
+          "d": "M58 32l14-14"
+        },
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M78 22h10v12H78zM70 24h7v8h-7zM89 24h7v8h-7z"
+        }
+      ]
+    },
+    "hold-the-point": {
+      "tone": "#ef6b6c",
+      "about": "A 1U CubeSat holds its nose on target with a reaction wheel.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M46 28h16v20H46zM36 32h9v12h-9zM73 32h9v12h-9z"
+        },
+        {
+          "layer": "tone",
+          "kind": "stroke",
+          "width": 2.6,
+          "d": "M54 28v-12"
+        },
+        {
+          "layer": "tone",
+          "kind": "fill",
+          "d": "M54 38a5 5 0 1 0 0.01 0z"
+        }
+      ]
+    },
+    "read-the-beacon": {
+      "tone": "#6fd3a0",
+      "about": "A ground dish catches a short beacon frame from a passing CubeSat.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M34 58a14 14 0 0 0 22-22z"
+        },
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.6,
+          "d": "M48 42l16-16"
+        },
+        {
+          "layer": "tone",
+          "kind": "fill",
+          "gap": 1.4,
+          "d": "M72 20h18v22H72z"
+        },
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M68 24h8v14h-8zM86 24h8v14h-8z"
+        }
+      ]
+    },
+    "pick-the-orbit": {
+      "tone": "#a4c9ff",
+      "about": "A CubeSat on a circular orbit around Earth.",
+      "shapes": [
+        {
+          "layer": "tone",
+          "kind": "fill",
+          "gap": 1.4,
+          "d": "M50 42a11 11 0 1 0 0-22 11 11 0 0 0 0 22z"
+        },
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.4,
+          "d": "M26 34a24 13 0 1 1 48 0 24 13 0 1 1-48 0z"
+        },
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M72 24h7v5h-7z"
+        }
+      ]
     }
   }
 }

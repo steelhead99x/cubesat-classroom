@@ -189,6 +189,66 @@ export const byQuest = {
       professional: 'Comparing prediction with measurement is how you find what the model gets wrong. A flight that matches a made-up motor curve has proved nothing.',
     },
   },
+  'keep-the-lights-on': {
+    hint: {
+      beginner: 'Leave the beacon on and the radio off for Quiet orbit. Watch the battery fall only when the CubeSat is in eclipse.',
+      intermediate: 'Change one thing at a time. On Long night, compare a run with the radio left on to a run where you switch it off in eclipse.',
+      professional: 'Net watts in eclipse are minus the loads. Multiply by the eclipse time (eclipse fraction times 90 minutes) to estimate watt-hours used in one shadow pass.',
+    },
+    why: {
+      beginner: 'Solar panels only make power in sunlight. In Earth’s shadow the CubeSat lives on what it stored in the battery.',
+      intermediate: 'A power budget is a plan for how much you generate, how much you use, and how much you must keep in reserve so the computer never dies.',
+      professional: 'Eclipse fraction and load timing set battery depth of discharge. Safe mode exists so a short drain cannot take the spacecraft below the voltage where it cannot recover.',
+    },
+  },
+  'make-the-link': {
+    hint: {
+      beginner: 'Start on Slow and 100 mW. If the link stays open when the CubeSat is low, switch to 1 W until it climbs, then drop the power again.',
+      intermediate: 'Run the same low pass twice. Change only one thing: power on one run, bitrate on the other. Write down packets caught each time.',
+      professional: 'Compute free-space path loss at closest and farthest range, then received power and SNR for your chosen power, antenna and rate. Compare the two ends of the pass with what the game shows.',
+    },
+    why: {
+      beginner: 'A radio link gets weaker as the satellite gets farther away. Power, antenna gain and a slower bitrate are the usual ways to keep it closed.',
+      intermediate: 'Every pass is a trade. More power and a slower rate reach farther, but they use battery and move less data while the satellite is close.',
+      professional: 'A link budget is a running total of gains and losses. If the margin at the horizon is negative, you either lower the rate, add antenna gain, or wait for a higher pass.',
+    },
+  },
+  'hold-the-point': {
+    hint: {
+      beginner: 'If the nose is to the right of the line, press Left until the error is near zero, then press Coast. A little rate left over will carry you past, so pulse the other way.',
+      intermediate: 'On A nudge, do not hold Left or Right down the whole time. Short pulses leave room in the wheel and keep the rate from growing.',
+      professional: 'The body equation is I alpha = −wheel torque + disturbance. When the wheel is at plus or minus h_max, that torque is ignored. Estimate how long a full-torque pulse can run before the wheel fills.',
+    },
+    why: {
+      beginner: 'A CubeSat has to point its antenna or camera at the ground. A spinning wheel inside is a common way to turn it.',
+      intermediate: 'A reaction wheel stores momentum. If it fills up, it cannot add more torque that way until you dump some of that momentum.',
+      professional: 'Attitude control is a budget of torque and stored momentum against disturbances. Saturation during a contact is a real failure mode, which is why operators leave margin and plan unload time.',
+    },
+  },
+  'read-the-beacon': {
+    hint: {
+      beginner: 'On Clean copy every frame should pass the CRC. Read the temperature and voltage, then press Accept. Do not press Accept if the CRC says Fail.',
+      intermediate: 'When the CRC fails, try Retransmit first. If you have no retransmits left, select the nibble that looks wrong and try new hex digits until the CRC passes.',
+      professional: 'The CRC is computed over the first six bytes with the SMBUS polynomial 0x07. Work one flipped-bit example by hand, then confirm that only the matching nibble repair makes the CRC pass.',
+    },
+    why: {
+      beginner: 'A number from a satellite is only useful if you know it arrived intact. A checksum is a quick way to notice a flipped bit.',
+      intermediate: 'Asking the CubeSat to send the frame again uses time and power. Repairing a nibble on the ground saves a retransmit, but only if you can find the mistake.',
+      professional: 'A CRC detects errors. It does not, by itself, tell you which bit flipped, and a clever enough set of flips can still pass. That is why real links also use coding, sequence numbers and timeouts.',
+    },
+  },
+  'pick-the-orbit': {
+    hint: {
+      beginner: 'On Frequent contact, lower the altitude until passes per day is at least 15, then press Confirm. A 400 km orbit is a good first try.',
+      intermediate: 'Raising the altitude shrinks the eclipse fraction but also cuts how many passes you get in a day. Inclination sets the highest latitude you fly over, and it does not change the period.',
+      professional: 'Period is 2π√(a³/μ) with a = Re + altitude. The eclipse fraction in the game is acos(√(1 − (Re/a)²))/π, for the sun in the orbit plane. Work one example by hand, then compare it with the readout.',
+    },
+    why: {
+      beginner: 'How high you fly changes how often a ground station can talk to you, and how long you spend in the dark.',
+      intermediate: 'A polar orbit can photograph the poles, but it will miss a mid-latitude station unless you also keep enough passes and a short enough eclipse.',
+      professional: 'Real mission design also includes launch inclination, lighting, debris risk and licensing. The circular, beta-zero model is a first cut, not a flight design.',
+    },
+  },
 };
 
 export const questTopics = [

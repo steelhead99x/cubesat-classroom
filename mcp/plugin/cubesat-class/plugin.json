@@ -1,0 +1,34 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "cubesat-class",
+  "version": "0.1.0",
+  "description": "Learn with CubeSat Classroom: search and cite cubesatclass.org lessons, quests, glossary, games and parts lists. Read-only, no account, for learners 13 and up.",
+  "author": { "name": "hi-kd (CubeSat Classroom)", "email": "hello@cubesat.club", "url": "https://cubesatclass.org/" },
+  "homepage": "https://cubesatclass.org/",
+  "repository": "https://github.com/steelhead99x/cubesat-classroom",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["cubesat classroom", "cubesatclass", "cubesatclass.org", "cubesat class"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "CubeSat Classroom",
+        "shortDescription": "Learn about CubeSats with cited cubesatclass.org lessons",
+        "longDescription": "Look up CubeSat Classroom lessons, quests, glossary terms, games and parts lists, explained at beginner, intermediate or professional level, with a cubesatclass.org link for every fact. Read-only: no account, no personal data, no hardware control.",
+        "developerName": "hi-kd (CubeSat Classroom)",
+        "category": "Education",
+        "capabilities": ["Read"],
+        "websiteURL": "https://cubesatclass.org/",
+        "privacyPolicyURL": "https://cubesatclass.org/privacy/",
+        "termsOfServiceURL": "https://cubesatclass.org/terms/",
+        "defaultPrompt": [
+          "Teach me what a CubeSat ground station does, at beginner level.",
+          "Quiz me on LoRa and link budgets.",
+          "Plan a 45-minute CubeSat class for a high school group."
+        ],
+        "brandColor": "#01017F",
+        "composerIcon": "./assets/logo-512.png",
+        "logo": "./assets/logo-512.png"
+      }
+    }
+  }
+}

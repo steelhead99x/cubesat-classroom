@@ -1,0 +1,172 @@
+---
+import CrewRoom from '../../components/CrewRoom.astro';
+import GameHeading from '../../components/GameHeading.astro';
+import '../../games/game-layout.css';
+import Base from '../../layouts/Base.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import { LEVELS, LOADS } from '../../games/keep-the-lights-on/logic.mjs';
+import { siteOrigin } from '../../origin';
+import GameSteps from '../../components/GameSteps.astro';
+import { icon } from '../../games/icons.mjs';
+import { STEPS, KEYS } from '../../games/keep-the-lights-on/steps.mjs';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<Base title="Keep the Lights On | CubeSat Classroom games" description="Keep a 1U CubeSat’s 20 Wh battery alive through sunlight and eclipse. Flip the radio only when a ground station is in view. A free browser game." canonical={siteOrigin + '/games/keep-the-lights-on/'}>
+  <SiteHeader slot="header" home={base + '/'} current="games" />
+  <div class="shell game-page game-power py-8 sm:py-12">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Keep the Lights On</span><a class="all" href={base + '/games/'}>← All games</a></nav>
+    <GameHeading name="Keep the Lights On" art="power">A 1U, 20 Wh pack and 2.4 W of sunlight. Keep the lights on through eclipse.</GameHeading>
+
+    <section class="ktlo mt-5" data-ktlo aria-labelledby="ktlo-title">
+      <h2 id="ktlo-title" class="sr-only">Game</h2>
+      <div class="ktlo-top">
+        <div class="tabs" role="tablist" aria-label="Play mode">
+          <button type="button" data-mode="missions" aria-pressed="true"><Fragment set:html={icon('levels')} /> Levels</button>
+          <button type="button" data-mode="live" aria-pressed="false"><Fragment set:html={icon('globe')} /> Play with others</button>
+        </div>
+        <div class="tools">
+          <button type="button" data-pause class="start">Start</button>
+          <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
+          <button type="button" data-mute aria-pressed="true" aria-label="Sound is muted" title="Sound is muted">Muted</button>
+          <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
+        </div>
+      </div>
+      <div class="levels" role="group" aria-label="Levels" data-level-list>
+        {LEVELS.map((level, i) => (
+          <button type="button" data-level={i} aria-pressed={i === 0 ? 'true' : 'false'}>
+            <span class="n">{i + 1}</span> {level.name} <span data-stars class="stars-mini">☆☆☆</span>
+          </button>
+        ))}
+      </div>
+      <div data-live class="live-note" hidden>
+        <CrewRoom />
+        <p data-class-status aria-live="polite">Not connected.</p>
+        <p class="small">Everyone in the class room shares telemetry over MoQ. Stations are anonymous call signs. There are no names and no chat. If the relay is offline, you can still play on this computer.</p>
+      </div>
+
+      <div class="play-layout">
+      <div class="stage">
+        <svg data-stage viewBox="0 0 640 400" role="img" aria-label="CubeSat orbit, sunlight and eclipse" aria-describedby="ktlo-keys"></svg>
+        <div class="hud" data-hud>
+          <div class="hud-row">
+            <span>Orbit <strong><span data-orbit>—</span>/<span data-orbits>2</span></strong></span>
+            <span>Contacts <strong data-contacts>0/0</strong></span>
+            <span>Photos <strong data-photos>0/0</strong></span>
+            <span data-light class="flag">—</span>
+          </div>
+          <div class="meter">
+            <span class="t-label"><Fragment set:html={icon('battery', 15)} /> Battery <span data-battery>—</span></span>
+            <div class="bar" aria-hidden="true"><i data-battery-bar></i></div>
+          </div>
+        </div>
+        <div class="overlay" data-overlay></div>
+      </div>
+        <div class="play-controls">
+      <p class="sr-only" data-status role="status" aria-live="polite"></p>
+      <p class="now" data-now></p>
+      <div class="deck">
+        <div class="loads" role="group" aria-label="Power loads">
+          <span class="t-label"><Fragment set:html={icon('power', 15)} /> Loads</span>
+          <div>
+            {Object.entries(LOADS).map(([id, load]) => (
+              <button type="button" data-load={id} aria-pressed={id === 'beacon' ? 'true' : 'false'} title={load.hint}>
+                {load.label} <small>{load.watts} W</small>
+              </button>
+            ))}
+          </div>
+        </div>
+        <button type="button" data-recover disabled>Recover</button>
+      </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="class-board" data-class-panel hidden>
+      <h3 class="t-label">Stations playing now</h3>
+      <p data-class-total class="small">Press “Play with others” to join.</p>
+      <h3>Survey relay</h3>
+      <p>One station takes pictures in sunlight while another runs its radio above the safe-mode floor.</p>
+      <p data-crew-result></p>
+      <ol data-class-board class="log"></ol>
+      <h3 class="t-label">Heard in the class</h3>
+      <ul data-class-feed class="log"></ul>
+    </div>
+
+    <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="ktlo-keys" /></div>
+    <p class="note mt-6">A sped-up desk model of a 1U power budget. Solar input is 2.4 W from one sun-pointing EnduroSat 1U face. The pack is a 20 Wh Clyde Space CS-1UEPS2-20, started at 40% so the window feels like mid-ops. One 90-minute orbit plays in 45 seconds. Play with others shares telemetry over Media over QUIC (MoQ).</p>
+  </div>
+  <SiteFooter slot="footer" />
+</Base>
+
+<script>
+  import '../../games/keep-the-lights-on/game';
+</script>
+
+<style>
+  .ktlo { --line: #2b3a85; --panel: #121a46; --gold: #ffd23f; background: #0b1240; color: #e8ecff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
+  .ktlo button { min-height: 44px; padding: .45rem .85rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; font: 700 .95rem var(--font-sans); touch-action: manipulation; }
+  .ktlo button:hover:not(:disabled) { filter: brightness(1.15); }
+  .ktlo button[aria-pressed="true"] { background: var(--gold); color: #0b1240; border-color: var(--gold); }
+  .ktlo button:disabled { opacity: .5; cursor: not-allowed; }
+  .ktlo-top { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+  .tools { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+  .tools .start { min-width: 6.5rem; background: linear-gradient(#ffe27a, #ffc62e); color: #0b1240; border-color: #ffc62e; box-shadow: 0 3px 0 #b88a10; }
+  .tools .ico { width: 2.75rem; padding: 0; display: inline-grid; place-items: center; font-size: 1.1rem; }
+  .levels { display: none; flex-wrap: wrap; gap: .4rem; margin: .55rem 0 .2rem; }
+  .ktlo[data-levels="1"]:not([data-playing="1"]) .levels { display: flex; }
+  .levels button { display: inline-flex; align-items: center; gap: .4rem; }
+  .levels .n { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; background: #0b1240; color: var(--gold); font: 700 .8rem var(--font-mono); }
+  .levels button[aria-pressed="true"] .n { background: #0b1240; color: var(--gold); }
+  .stars-mini { font-size: .85rem; letter-spacing: .05em; }
+  .stage { position: relative; aspect-ratio: 16 / 10; min-height: 16rem; background: #070b28; border-radius: .7rem; overflow: hidden; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: absolute; left: 0; right: 0; top: 0; padding: .45rem .6rem .3rem; background: linear-gradient(rgb(7 11 40 / .88), rgb(7 11 40 / 0)); pointer-events: none; z-index: 1; }
+  .hud-row { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font: 700 .78rem var(--font-mono); color: #d6dcff; }
+  .hud-row .flag { color: var(--gold); }
+  .meter { display: grid; gap: .2rem; margin-top: .35rem; max-width: 16rem; font-family: var(--font-mono); }
+  .meter .t-label { font-size: .7rem; line-height: 1.25; }
+  .bar { height: .5rem; background: #183a31; border-radius: 999px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 40%; background: #76e7a2; }
+  .bar i.low { background: #ffd23f; }
+  .bar i.safe { background: #ff7979; }
+  .now { min-height: 2.2rem; margin: 0 0 .45rem; font-size: .92rem; color: #d6dcff; }
+  .overlay { position: absolute; inset: 0; display: grid; align-content: safe center; justify-items: center; gap: .6rem; padding: 1rem; text-align: center; background: rgb(6 10 32 / .72); backdrop-filter: blur(2px); border-radius: .7rem; overflow: auto; z-index: 2; }
+  .overlay[hidden] { display: none; }
+  .overlay :global(.card) { display: grid; gap: .7rem; justify-items: center; max-width: 28rem; }
+  .overlay :global(.patch) { width: 5.5rem; height: auto; }
+  .overlay :global(h3) { font-size: clamp(1.3rem, 3vw, 1.8rem); margin: 0; }
+  .overlay :global(p) { max-width: 28rem; margin: 0; color: #d6dcff; }
+  .overlay :global(.stars) { font-size: 2.2rem; color: var(--gold); letter-spacing: .1em; margin: 0; }
+  .overlay :global(.goal) { font-family: var(--font-mono); font-size: .9rem; color: var(--gold); }
+  .overlay :global(.row) { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
+  .overlay :global(button) { justify-self: center; min-height: 46px; padding: .5rem 1.1rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; font: 700 1rem var(--font-sans); }
+  .overlay :global(button.go) { min-height: 56px; background: linear-gradient(#ffe27a, #ffc62e); color: #0b1240; border-color: #ffc62e; box-shadow: 0 4px 0 #b88a10; font-size: 1.2rem; padding-inline: 1.6rem; }
+  .overlay :global(.steps) { list-style: none; padding: 0; display: grid; gap: .55rem; max-width: 28rem; width: 100%; margin: 0 auto; text-align: left; }
+  .overlay :global(.steps li) { display: grid; gap: .15rem; padding: .65rem .8rem; border-radius: .7rem; background: #18225a; border: 1px solid var(--line); color: #e8ecff; font-size: .9rem; }
+  .deck { display: grid; grid-template-columns: 1fr auto; gap: .6rem; align-items: end; }
+  .loads { display: grid; gap: .3rem; }
+  .loads .t-label { font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; opacity: .8; }
+  .loads div { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .loads small { display: block; font: 600 .75rem var(--font-mono); opacity: .8; }
+  .note { color: var(--color-muted); max-width: 48rem; }
+  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; font-size: .9rem; color: var(--color-muted); }
+  .crumbs a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
+  .crumbs [aria-current] { font-weight: 600; color: var(--color-ink, inherit); }
+  .crumbs .all { margin-left: auto; padding: 0 .9rem; border-radius: 999px; background: var(--color-mist); border: 1px solid var(--color-line); text-decoration: none; }
+  @media (max-width: 520px) {
+    .deck { grid-template-columns: minmax(0, 1fr); }
+    .loads div button { flex: 1 1 6.5rem; }
+  }
+  .tabs { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+  .tabs button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
+  .live-note { margin-top: .55rem; }
+  .live-note .small { color: #bfc9ec; font-size: .9rem; margin: .25rem 0 0; }
+  .class-board { margin-top: .7rem; }
+  .class-board .log { list-style: none; padding: 0; margin: .3rem 0 0; display: grid; gap: .3rem; font-family: var(--font-mono); font-size: .85rem; }
+  @media (max-width: 480px) { .tabs { width: 100%; } .tabs button { flex: 1; } }
+  @media (max-width: 1079px) {
+    .play-controls { margin-top: .55rem; }
+  }
+</style>

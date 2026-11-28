@@ -1,0 +1,108 @@
+import { FIELD_GAMES } from './field-games.mjs';
+import { ClassRoom } from './hold-the-point/net';
+
+const root = document.querySelector<HTMLElement>('[data-field]')!;
+const game = FIELD_GAMES.find(g => g.id === root.dataset.field)!;
+const get = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+const prediction = get<HTMLFormElement>('[data-predict]');
+const report = get<HTMLFormElement>('[data-report]');
+const open = get<HTMLButtonElement>('[data-open]');
+const join = get<HTMLButtonElement>('[data-join]');
+const result = get('[data-result]');
+const observed = report.querySelector<HTMLInputElement>('input[type=number]')!;
+const clock = root.querySelector<HTMLButtonElement>('[data-clock]');
+const measure = get('[data-measure]');
+let timerStart: number | null = null;
+if (clock) clock.onclick = () => {
+  if (timerStart === null) {
+    timerStart = performance.now();
+    clock.textContent = 'Stop at touchdown';
+  } else {
+    observed.value = String(Math.round((performance.now() - timerStart) / 1000));
+    timerStart = null;
+    clock.textContent = 'Start descent timer';
+  }
+};
+root.querySelector('[data-count]')?.addEventListener('click', () => {
+  observed.value = String(Math.min(game.max, Number(observed.value) + 1));
+});
+root.querySelector<HTMLInputElement>('[data-csv]')?.addEventListener('change', async event => {
+  const file = (event.currentTarget as HTMLInputElement).files?.[0];
+  if (!file) return;
+  const sampleRound = round;
+  const rows = file.size <= 2_000_000 ? (await file.text()).trim().split(/\r?\n/) : [];
+  if (sampleRound !== round || completed) return;
+  const columns = rows.shift()?.split(',') ?? [];
+  const last = rows.pop()?.split(',') ?? [];
+  const pa = Number(last[columns.indexOf('pressure_pa')]);
+  if (last[columns.indexOf('status')] === 'ok' && pa > 0 && pa <= 110000) {
+    observed.value = String(Math.round(pa / 100));
+    measure.textContent = 'Loaded the final recorded sample. Share it if it belongs to this round.';
+  } else {
+    observed.value = '';
+    measure.textContent = 'Use a station CSV under 2 MB whose last sample is marked ok.';
+  }
+});
+let round = '';
+let observer = '';
+let estimate: number | null = null;
+let completed = false;
+function begin(id: string, owner: string) {
+  round = id;
+  observer = owner;
+  completed = false;
+  estimate = null;
+  prediction.reset();
+  report.reset();
+  measure.textContent = '';
+  timerStart = null;
+  if (clock) clock.textContent = 'Start descent timer';
+  prediction.querySelector('button')!.disabled = false;
+  report.hidden = owner !== 'local';
+  open.disabled = true;
+  result.textContent = 'Round open. Lock in your estimate.';
+}
+function finish(value: number) {
+  completed = true;
+  report.hidden = true;
+  open.disabled = false;
+  prediction.querySelector('button')!.disabled = true;
+  result.textContent = 'Observed: ' + value + ' ' + game.unit + '. ' + (estimate === null ? 'Round closed.' :
+    'Your estimate: ' + estimate + '. ' + (Math.abs(estimate - value) <= game.tolerance ? 'Goal met!' : 'Try the next round.'));
+}
+const room = new ClassRoom({
+  status(status) {
+    get('[data-network]').textContent = status === 'live' ? 'Live crew connected.' : 'Relay: ' + status;
+    join.disabled = status === 'live' || status === 'connecting';
+  },
+  station() {},
+  event(id, note) {
+    const [key, reading] = note.text.split('/');
+    if (!/^[a-f0-9-]{36}$/.test(key)) return;
+    if (note.kind === 'round' && key !== round && (!round || completed || (observer === 'local' && id < room.player))) begin(key, id);
+    if (note.kind === 'reading' && observer === id && round === key && !completed && /^\d+$/.test(reading) && Number(reading) <= game.max) finish(Number(reading));
+  },
+  leave(id) {
+    if (observer === id && !completed) { completed = true; open.disabled = false; prediction.querySelector('button')!.disabled = true; result.textContent = 'Observer left. Open another round.'; }
+  },
+}, '/api/games/moq-token', game.id);
+join.onclick = () => { void room.start(); };
+open.onclick = () => { begin(crypto.randomUUID(), 'local'); room.sendEvent({ kind: 'round', text: round }); };
+const heartbeat = window.setInterval(() => {
+  if (observer === 'local' && !completed) room.sendEvent({ kind: 'round', text: round });
+}, 1500);
+prediction.onsubmit = event => {
+  event.preventDefault();
+  if (!round || completed || estimate !== null) return;
+  estimate = prediction.querySelector('input')!.valueAsNumber;
+  prediction.querySelector('button')!.disabled = true;
+  result.textContent = 'Locked at ' + estimate + ' ' + game.unit + '. Waiting for the reading.';
+};
+report.onsubmit = event => {
+  event.preventDefault();
+  if (completed || observer !== 'local') return;
+  const value = observed.valueAsNumber;
+  room.sendEvent({ kind: 'reading', text: round + '/' + value });
+  finish(value);
+};
+window.addEventListener('pagehide', () => { window.clearInterval(heartbeat); room.stop(); });
