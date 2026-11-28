@@ -1,8 +1,8 @@
 // Hold the Point: drawing, input and the level loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
-import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
+import { createFeel } from './feel';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-htp]');
@@ -15,6 +15,7 @@ function init(root: HTMLElement) {
   const svg = $<SVGSVGElement>('svg[data-stage]');
   const bestKey = 'hold-the-point:best';
   const howtoKey = 'hold-the-point:how-to-seen';
+  const feel = createFeel('hold-the-point:muted');
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
     try {
@@ -25,12 +26,18 @@ function init(root: HTMLElement) {
           if (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3) out[l.id] = v as number;
         }
       }
-    } catch { /* private mode or bad JSON */ }
+    } catch { /* private mode */ }
     return out;
   })();
 
   let levelIndex = 0, game: Game | null = null, running = false, paused = false, helpOpen = false, afterHelp: string | null = null, last = performance.now();
+  let wasSat = false, wasInside = false, wasContact = false, flash: { kind: string; t: number } | null = null, wheelSpin = 0;
+  const keys = new Set<string>();
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let classroom: { status: string; callsign: string; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
+  let pointerHold = false;
+
   const announce = (t: string) => { statusLine.textContent = t; };
   const unlocked = (i: number) => i === 0 || (best[G.LEVELS[i - 1].id] ?? 0) >= 1;
   function paintLevels() {
@@ -42,47 +49,69 @@ function init(root: HTMLElement) {
       b.setAttribute('aria-label', `Level ${i + 1}, ${G.LEVELS[i].name}, ${lock ? 'locked' : s + ' of 3 stars'}`);
     });
   }
-  const seenHowto = () => { try { return localStorage.getItem(howtoKey) === '1'; } catch { return false; } };
   const markHowto = () => { try { localStorage.setItem(howtoKey, '1'); } catch { /* private mode */ } };
   function setOverlay(html: string | null) {
     if (!html) { overlay.innerHTML = ''; overlay.hidden = true; return; }
     overlay.hidden = false; overlay.innerHTML = html;
   }
-  const helpCard = () => `<div class="card"><h3>How to play</h3><ul class="steps">${STEPS.map((s, i) => `<li><span class="pic">${icon(s.pic, 22)}</span><strong>${i + 1}. ${s.title}</strong><span>${s.text}</span></li>`).join('')}</ul><div class="row"><button type="button" class="go" data-act="close-help">Got it</button></div></div>`;
+  const helpCard = () => `<div class="card"><h3>How to play</h3><ul class="steps">${STEPS.map((s, i) => `<li><strong>${i + 1}. ${s.title}</strong> ${s.text}</li>`).join('')}</ul><div class="row"><button type="button" class="go" data-act="close-help">Got it</button></div></div>`;
   const idleCard = () => {
     const level = G.LEVELS[levelIndex];
     return `<div class="card">${patch('point', 'Hold the Point')}<h3>${level.name}</h3><p class="goal">${level.summary}</p>
-      <p>One reaction wheel. Stay inside ${G.LIMIT_DEG}° during the contact window. If the wheel fills up, it cannot add more torque that way.</p>
+      <p>Hold the left or right side of the stage, or the buttons. Stay inside ${G.LIMIT_DEG}° while the contact is open. If the wheel fills, it cannot add torque that way.</p>
       <div class="row"><button type="button" class="go" data-act="start">Start</button><button type="button" data-act="help">How to play</button></div></div>`;
   };
-  const pauseCard = () => `<div class="card"><h3>Paused</h3><p>The CubeSat is on hold. Pointing error and wheel speed stay as they are.</p><div class="row"><button type="button" class="go" data-act="resume">Resume</button><button type="button" data-act="restart">Start again</button></div></div>`;
+  const pauseCard = () => `<div class="card"><h3>Paused</h3><div class="row"><button type="button" class="go" data-act="resume">Resume</button><button type="button" data-act="restart">Start again</button></div></div>`;
   const endCard = (g: Game) => {
     const s = G.starsFor(g), next = levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1);
     return `<div class="card"><h3>${g.won ? 'Point held' : 'Run over'}</h3>${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>` : ''}<p>${g.message}</p>
-      <div class="row"><button type="button" class="go" data-act="${next && g.won ? 'next' : 'restart'}">${next && g.won ? 'Next level' : 'Try again'}</button><button type="button" data-act="help">How to play</button></div></div>`;
+      <div class="row"><button type="button" class="go" data-act="${next && g.won ? 'next' : 'restart'}">${next && g.won ? 'Next level' : 'Try again'}</button></div></div>`;
   };
-  function showIdle() { running = false; paused = false; helpOpen = false; game = null; setOverlay(seenHowto() ? idleCard() : helpCard()); if (!seenHowto()) helpOpen = true; paintHud(); draw(); }
-  function start() { markHowto(); helpOpen = false; paused = false; game = G.createGame(G.LEVELS[levelIndex]); running = true; last = performance.now(); setOverlay(null); announce(`Started ${G.LEVELS[levelIndex].name}.`); paintHud(); draw(); }
+  function showIdle() { running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
+  function start() {
+    markHowto(); helpOpen = false; paused = false;
+    game = G.createGame(G.LEVELS[levelIndex]);
+    running = true; last = performance.now(); wasSat = false; wasInside = false; wasContact = false; flash = null;
+    root.dataset.playing = '1'; root.dataset.levels = '0';
+    setOverlay(null); feel.unlock();
+    announce(`Started ${G.LEVELS[levelIndex].name}.`);
+    paintHud(); draw();
+  }
   function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); announce('Paused.'); }
   function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); }
   function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
-  function closeHelp() { helpOpen = false; markHowto(); if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; } if (!game) { setOverlay(idleCard()); return; } if (game.ended) { setOverlay(endCard(game)); return; } resume(); }
+  function closeHelp() {
+    helpOpen = false; markHowto();
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
+    if (!game) { setOverlay(idleCard()); return; }
+    if (game.ended) { setOverlay(endCard(game)); return; }
+    resume();
+  }
   function recordStars(g: Game) {
     if (!g.won) return;
     const s = G.starsFor(g);
     if (s > (best[g.level.id] ?? 0)) { best[g.level.id] = s; try { localStorage.setItem(bestKey, JSON.stringify(best)); } catch { /* private mode */ } }
     paintLevels();
   }
+  function paintMute() {
+    const btn = $('[data-mute]') as HTMLButtonElement;
+    if (!btn) return;
+    btn.textContent = feel.muted ? 'Muted' : 'Sound';
+    btn.setAttribute('aria-pressed', String(feel.muted));
+    btn.setAttribute('aria-label', feel.muted ? 'Sound is muted' : 'Sound is on');
+    btn.title = btn.getAttribute('aria-label') ?? '';
+  }
+  function cmd(v: number) { if (game && !game.ended) { G.setCommand(game, v); paintHud(); } }
   function paintHud() {
     const g = game, level = g?.level ?? G.LEVELS[levelIndex];
     $('[data-error]').textContent = g ? `${g.thetaDeg >= 0 ? '+' : ''}${g.thetaDeg.toFixed(1)}°` : '—';
     $('[data-rate]').textContent = g ? `${g.omegaDegS.toFixed(1)}°/s` : '—';
     $('[data-hold]').textContent = g ? `${g.holdS.toFixed(1)}/${level.holdS} s` : `0/${level.holdS} s`;
-    $('[data-window]').textContent = !g ? '—' : g.inContact ? 'Open' : 'Waiting';
+    $('[data-window]').textContent = !g ? '—' : g.inContact ? (Math.abs(g.thetaDeg) <= G.LIMIT_DEG ? 'Holding' : 'Outside 8°') : 'Waiting';
     $('[data-now]').textContent = g && !g.ended
       ? (g.saturated ? 'The wheel is full that way. Coast or pulse the other way.' : g.inContact
-        ? (Math.abs(g.thetaDeg) <= G.LIMIT_DEG ? 'Inside the limit. Hold it there.' : 'The contact window is open, but you are outside 8°.')
-        : 'Wait for the contact window, and get the error small.')
+        ? (Math.abs(g.thetaDeg) <= G.LIMIT_DEG ? 'Inside 8°. Hold it there.' : 'The contact window is open, but you are outside 8°.')
+        : 'Get the error small before the contact window opens.')
       : level.summary;
     const wheel = $('[data-wheel-bar]');
     const frac = g ? (g.h / G.H_MAX) : 0;
@@ -94,52 +123,106 @@ function init(root: HTMLElement) {
     ok.style.width = `${Math.round(err * 100)}%`;
     ok.classList.toggle('ok', !!(g && Math.abs(g.thetaDeg) <= G.LIMIT_DEG));
     root.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach(btn => {
-      btn.setAttribute('aria-pressed', String(Number(btn.getAttribute('data-cmd')) === (g?.command ?? 0)));
+      const v = Number(btn.getAttribute('data-cmd'));
+      btn.setAttribute('aria-pressed', String(Math.abs(v - (g?.command ?? 0)) < 0.15 && (v !== 0 || Math.abs(g?.command ?? 0) < 0.15)));
       btn.disabled = !g || g.ended;
     });
     ($('[data-pause]') as HTMLButtonElement).textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
     publish();
-
   }
+
   function draw() {
     const g = game, level = g?.level ?? G.LEVELS[levelIndex];
     const theta = g?.thetaDeg ?? level.startDeg;
     const inside = Math.abs(theta) <= G.LIMIT_DEG;
-    const color = !g ? '#9aa6d4' : inside ? '#76e7a2' : '#ff7979';
+    const color = !g ? '#9aa6d4' : g.saturated ? '#ff7979' : inside && g.inContact ? '#76e7a2' : inside ? '#ffd23f' : '#ff7979';
     const hFrac = g ? g.h / G.H_MAX : 0;
+    const flashOn = flash && (performance.now() - flash.t) < 240 && !reduced.matches;
+    const contactOpen = !!g?.inContact;
+    const cone = G.LIMIT_DEG;
+    wheelSpin += (g ? g.h / G.H_MAX : 0) * 18;
+    const spokes = [0, 60, 120, 180, 240, 300].map(a => {
+      const rot = a + wheelSpin;
+      return `<line x1="0" y1="0" x2="0" y2="-11" transform="rotate(${rot.toFixed(1)})" stroke="#0b1240" stroke-width="2"/>`;
+    }).join('');
     svg.innerHTML = `
-      <rect width="640" height="400" fill="#070b28"/>
-      <ellipse cx="320" cy="400" rx="260" ry="80" fill="#1d2a6b"/>
-      <path d="M40 300h560" stroke="#ea0303" stroke-width="2"/>
-      <path d="M320 70 L305 300 L335 300 Z" fill="none" stroke="#2b3a85" stroke-width="2" stroke-dasharray="4 8"/>
-      <circle cx="320" cy="200" r="85" stroke="#685ea1" fill="none"/>
-      <circle cx="320" cy="200" r="80" fill="none" stroke="#afa6e1" stroke-width="5" pathLength="60" stroke-dasharray="0.2 0.8"/>
+      <rect width="640" height="400" fill="#050815"/>
+      ${flashOn ? `<rect width="640" height="400" fill="${color}" opacity=".16"/>` : ''}
+      <circle cx="320" cy="620" r="280" fill="#0d1b3a"/>
+      <path d="M80 400 Q320 300 560 400" fill="#12325f"/>
+      ${contactOpen ? `<path d="M320 70 L${(320 - 130 * Math.tan(cone * Math.PI / 180)).toFixed(1)} 300 L${(320 + 130 * Math.tan(cone * Math.PI / 180)).toFixed(1)} 300 Z" fill="#76e7a2" opacity=".12"/>` : ''}
+      <path d="M320 70 L${(320 - 130 * Math.tan(cone * Math.PI / 180)).toFixed(1)} 300 L${(320 + 130 * Math.tan(cone * Math.PI / 180)).toFixed(1)} 300 Z" fill="none" stroke="${contactOpen ? '#76e7a2' : '#2b3a85'}" stroke-width="2" stroke-dasharray="4 8"/>
+      <line x1="320" y1="70" x2="320" y2="300" stroke="#a4c9ff" stroke-width="1.5" opacity=".7"/>
       <g transform="translate(320 200) rotate(${theta.toFixed(2)})">
-        <rect x="-18" y="-16" width="36" height="32" rx="3" fill="#fff"/>
-        <rect x="-40" y="-12" width="18" height="24" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
-        <rect x="22" y="-12" width="18" height="24" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
-        <path d="M0 -16v-28" stroke="${color}" stroke-width="4" stroke-linecap="round"/>
-        <circle cx="0" cy="0" r="7" fill="${color}"/>
+        <rect x="-20" y="-18" width="40" height="36" rx="3" fill="#fff"/>
+        <rect x="-44" y="-14" width="20" height="28" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
+        <rect x="24" y="-14" width="20" height="28" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
+        <path d="M0 -18 v-36" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="0" cy="4" r="13" fill="#c8d0f0" stroke="#0b1240" stroke-width="2"/>
+        ${spokes}
+        <circle cx="0" cy="4" r="3" fill="${g?.saturated ? '#ff7979' : '#0b1240'}"/>
       </g>
-      <text x="24" y="36" fill="#a4c9ff" font-size="13" font-family="IBM Plex Mono, ui-monospace, monospace">${g ? `Error ${theta.toFixed(1)}°  ·  Wheel ${(hFrac * 100).toFixed(0)}%` : level.summary}</text>
+      ${contactOpen ? `<text x="320" y="36" text-anchor="middle" fill="${inside ? '#76e7a2' : '#ff7979'}" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">${inside ? 'Holding the point' : 'Outside 8°'}</text>` : ''}
+      ${g?.saturated ? `<text x="320" y="58" text-anchor="middle" fill="#ff7979" font-size="14" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Wheel saturated</text>` : ''}
     `;
   }
+
+  function stickFromEvent(ev: PointerEvent) {
+    if (!game || game.ended) return;
+    const r = svg.getBoundingClientRect();
+    const x = (ev.clientX - r.left) / Math.max(1, r.width);
+    // Left side of the stage matches the Left button (+1 on the wheel).
+    const v = Math.max(-1, Math.min(1, (0.5 - x) * 2));
+    G.setCommand(game, v);
+    paintHud();
+  }
+
+  function juice(g: Game) {
+    const inside = Math.abs(g.thetaDeg) <= G.LIMIT_DEG;
+    if (g.inContact && !wasContact) { feel.warn(); flash = { kind: 'warn', t: performance.now() }; announce('Contact window open.'); }
+    wasContact = g.inContact;
+    if (g.inContact && inside && !wasInside) { feel.contact(); flash = { kind: 'ok', t: performance.now() }; }
+    wasInside = g.inContact && inside;
+    if (g.saturated && !wasSat) { feel.safe(); flash = { kind: 'bad', t: performance.now() }; announce('The wheel is full.'); }
+    wasSat = g.saturated;
+  }
+
   function tick(now: number) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
     if (running && !paused && game && !game.ended) {
+      if (!pointerHold) {
+        const left = keys.has('ArrowLeft') || keys.has('a') || keys.has('A');
+        const right = keys.has('ArrowRight') || keys.has('d') || keys.has('D');
+        if (left && !right) G.setCommand(game, 1);
+        else if (right && !left) G.setCommand(game, -1);
+        else if (keys.has('ArrowDown') || keys.has('s') || keys.has('S') || keys.has(' ')) G.setCommand(game, 0);
+      }
       G.step(game, {}, dt);
-      if (game.ended) { running = false; recordStars(game); setOverlay(endCard(game)); announce(game.message); }
+      juice(game);
+      if (game.ended) {
+        running = false; root.dataset.playing = '0';
+        recordStars(game);
+        if (game.won) feel.success(); else feel.fail();
+        setOverlay(endCard(game)); announce(game.message);
+      }
       paintHud(); draw();
-    }
+    } else if (flash && now - flash.t < 280) draw();
     requestAnimationFrame(tick);
   }
-  function cmd(v: number) { if (game && !game.ended) { G.setCommand(game, v); paintHud(); } }
 
   levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; showIdle(); paintLevels(); }));
   $('[data-pause]').addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
+  const muteBtn = root.querySelector('[data-mute]');
+  if (muteBtn) muteBtn.addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); });
   root.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach(btn => btn.addEventListener('click', () => cmd(Number(btn.getAttribute('data-cmd')))));
+  svg.style.touchAction = 'none';
+  svg.addEventListener('pointerdown', ev => { ev.preventDefault(); pointerHold = true; (ev.target as Element).setPointerCapture?.(ev.pointerId); stickFromEvent(ev); });
+  svg.addEventListener('pointermove', ev => { if (pointerHold || ev.buttons) stickFromEvent(ev); });
+  svg.addEventListener('pointerup', () => { pointerHold = false; cmd(0); });
+  svg.addEventListener('pointercancel', () => { pointerHold = false; cmd(0); });
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
     const act = btn.getAttribute('data-act');
@@ -152,19 +235,19 @@ function init(root: HTMLElement) {
   window.addEventListener('keydown', ev => {
     if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
     const k = ev.key;
+    if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'a', 'A', 'd', 'D', 's', 'S', ' '].includes(k)) { keys.add(k); ev.preventDefault(); }
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (k === 'p' || k === 'P' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (k === 'ArrowLeft' || k === 'a' || k === 'A') { ev.preventDefault(); cmd(-1); }
-    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { ev.preventDefault(); cmd(1); }
-    else if (k === 'ArrowDown' || k === 's' || k === 'S' || k === ' ') { ev.preventDefault(); cmd(0); }
+    else if (k === 'm' || k === 'M') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
   });
+  window.addEventListener('keyup', ev => { keys.delete(ev.key); });
 
   // ---- The class room over MoQ ----
+
   type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
   type StationState = import('./net').StationState;
   let mode: 'missions' | 'live' = 'missions';
-  let classroom: { status: ClassStatus; callsign: string; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
   const classStatus = root.querySelector<HTMLElement>('[data-class-status]');
   const peers = new Map<string, StationState>();
   const feed: string[] = [];
@@ -207,7 +290,7 @@ function init(root: HTMLElement) {
     const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
     const result = root.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
-      ? (paired ? 'Team goal met!' : `Same mission: ${crew.length} station(s). First role: ${first.length} · second role: ${second.length}`)
+      ? (paired ? 'One station is inside 8°, another still has wheel room' : `Same mission: ${crew.length} station(s). First role: ${first.length} · second role: ${second.length}`)
       : 'Join the live class to try the team goal.';
     if (board) {
       board.replaceChildren(...[...peers.values()].slice(0, 12).map(s => {
@@ -263,8 +346,10 @@ function init(root: HTMLElement) {
   }
   root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(btn => btn.addEventListener('click', () => {
     const next = btn.dataset.mode === 'live' ? 'live' : 'missions';
+    if (next === 'missions' && mode === 'missions') { root.dataset.levels = root.dataset.levels === '1' ? '0' : '1'; return; }
     if (next === mode) return;
     mode = next;
+    root.dataset.levels = '0';
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
     const panel = root.querySelector<HTMLElement>('[data-class-panel]');
@@ -273,5 +358,6 @@ function init(root: HTMLElement) {
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 
+  paintMute();
   paintLevels(); showIdle(); requestAnimationFrame(tick);
 }
