@@ -90,8 +90,8 @@ export function createGame(level, seed = 1) {
 
 export function setCommand(game, command) {
   if (game.ended) return game;
-  const c = Math.max(-1, Math.min(1, Math.trunc(command)));
-  game.command = c;
+  const n = Number(command);
+  game.command = Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : 0;
   return game;
 }
 

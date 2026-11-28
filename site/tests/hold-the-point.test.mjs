@@ -70,3 +70,13 @@ test('leaving the wheel idle on a strong disturbance misses the hold time', () =
   assert.equal(game.won, false);
   assert.ok(game.holdS < G.LEVELS[3].holdS);
 });
+
+test('a fractional command applies a fraction of the wheel torque', () => {
+  const full = G.createGame({ ...G.LEVELS[0], startDeg: 0, startRate: 0, distNm: 0, duration: 2, contactEnd: 2, holdS: 99 });
+  const half = G.createGame({ ...G.LEVELS[0], startDeg: 0, startRate: 0, distNm: 0, duration: 2, contactEnd: 2, holdS: 99 });
+  G.setCommand(full, 1);
+  G.setCommand(half, 0.5);
+  G.step(full, {}, 0.2);
+  G.step(half, {}, 0.2);
+  assert.ok(Math.abs(half.h - full.h * 0.5) < 1e-9);
+});
