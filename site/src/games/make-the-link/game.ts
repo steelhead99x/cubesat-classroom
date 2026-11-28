@@ -267,7 +267,38 @@ function init(root: HTMLElement) {
     else if (act === 'close-help') closeHelp();
     else if (act === 'next') {
       if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1;
-    
+      paintLevels(); showIdle(); start();
+    }
+  });
+  window.addEventListener('keydown', ev => {
+    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    const key = ev.key;
+    if (key === 'Enter') {
+      ev.preventDefault();
+      if (helpOpen) closeHelp();
+      else if (!game || game.ended || !running) start();
+      else if (paused) resume();
+    } else if (key === 'p' || key === 'P' || key === 'Escape') {
+      ev.preventDefault();
+      if (helpOpen) closeHelp();
+      else if (paused) resume();
+      else pause();
+    } else if (key === '?' || key === 'h' || key === 'H') {
+      ev.preventDefault();
+      helpOpen ? closeHelp() : openHelp();
+    } else if (game && !game.ended) {
+      if (key === '1') { G.setPower(game, 10); paintHud(); }
+      else if (key === '2') { G.setPower(game, 20); paintHud(); }
+      else if (key === '3') { G.setPower(game, 30); paintHud(); }
+      else if (key === '4') { G.setRate(game, 1200); paintHud(); }
+      else if (key === '5') { G.setRate(game, 9600); paintHud(); }
+      else if (key === '6') { G.setRate(game, 50000); paintHud(); }
+      else if (key === '7') { G.setAntenna(game, 'dipole'); paintHud(); }
+      else if (key === '8') { G.setAntenna(game, 'yagi'); paintHud(); }
+      else if (key === '9') { G.setAntenna(game, 'dish'); paintHud(); }
+    }
+  });
+
   // ---- The class room over MoQ ----
   type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
   type StationState = { cs: string; [k: string]: unknown };
@@ -365,38 +396,6 @@ function init(root: HTMLElement) {
     if (panel) panel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
-
-  paintLevels(); showIdle(); start();
-    }
-  });
-  window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
-    const key = ev.key;
-    if (key === 'Enter') {
-      ev.preventDefault();
-      if (helpOpen) closeHelp();
-      else if (!game || game.ended || !running) start();
-      else if (paused) resume();
-    } else if (key === 'p' || key === 'P' || key === 'Escape') {
-      ev.preventDefault();
-      if (helpOpen) closeHelp();
-      else if (paused) resume();
-      else pause();
-    } else if (key === '?' || key === 'h' || key === 'H') {
-      ev.preventDefault();
-      helpOpen ? closeHelp() : openHelp();
-    } else if (game && !game.ended) {
-      if (key === '1') { G.setPower(game, 10); paintHud(); }
-      else if (key === '2') { G.setPower(game, 20); paintHud(); }
-      else if (key === '3') { G.setPower(game, 30); paintHud(); }
-      else if (key === '4') { G.setRate(game, 1200); paintHud(); }
-      else if (key === '5') { G.setRate(game, 9600); paintHud(); }
-      else if (key === '6') { G.setRate(game, 50000); paintHud(); }
-      else if (key === '7') { G.setAntenna(game, 'dipole'); paintHud(); }
-      else if (key === '8') { G.setAntenna(game, 'yagi'); paintHud(); }
-      else if (key === '9') { G.setAntenna(game, 'dish'); paintHud(); }
-    }
-  });
 
   paintLevels();
   showIdle();
