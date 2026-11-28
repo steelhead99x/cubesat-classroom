@@ -12,5 +12,6 @@ The Rust console implements panel checks, bounded PLL tests and a muted external
 
 ## Related
 
+- [Verify the Rust bring-up firmware on the ESP32-S3 and the bench](/quest/m1/receiver-pedal/verify-on-target.md) - on-target, PLL, ADC and audio measurements with pass lines (not a merge blocker)
 - [Complete the prototype evidence record](/quest/m1/receiver-pedal-prototype.md)
 - [Write the CSC-R1 Rev A bring-up firmware](/quest/m1/receiver-rev-a-firmware.md)

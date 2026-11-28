@@ -70,3 +70,7 @@ Run `AUDIO BUS TEST` after the clock test. The ADC supplies both clocks. The XIA
 Use `FM STREAM TEST` with a known differential I/Q fixture, or `FM RF TEST 2M` and `FM RF TEST 70CM` with a shielded RF source and the normal antenna input. The RF variants tune the same presets as `PLL TEST`, acquire lock, then select the filter and enable the ADC and demodulator. Bias and DAC unmute stay low.
 
 Use a 1 kHz FM test tone. At DAC DIN, decode the two identical 32-bit slots and verify the recovered tone. The two-second diagnostic reports completed frame count and peak digital magnitude. It rejects a frame count below 95% of the nominal 384,000 frames, and stops on a reported PLL unlock, DMA stall, or transmit underrun. Repeat the command and verify the first frames are silent before the recovered audio arrives. Keep a scope record of the RX and TX words. This is a digital path test with muted analog output. Verify the listening path, timing margin, panel behavior and RF sensitivity separately on the first article.
+
+## Not yet verified on hardware
+
+So far this firmware has passed host tests and an ESP32-S3 release build only. Running it on the XIAO, and measuring the PLL, ADC and audio paths, is tracked with tools and pass lines in [Verify the Rust bring-up firmware on the ESP32-S3 and the bench](/quest/m1/receiver-pedal/verify-on-target.md).
