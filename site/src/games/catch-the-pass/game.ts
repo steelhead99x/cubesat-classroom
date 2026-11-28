@@ -824,20 +824,26 @@ function init(root: HTMLElement) {
         for (const r of rr) { ctx.globalAlpha = 1 - (r - 10) / 18; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); }
         ctx.globalAlpha = 1;
       }
+      // The sprite's antenna points along local -Y. Turn that side toward the ground station.
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(gy + 6 - y, w / 2 - x) + Math.PI / 2);
+      const sx = 0, sy = 0;
       // Solar panels with cells, a gold body and a little antenna
       for (const side of [-1, 1]) {
-        const px = side < 0 ? x - 22 : x + 8;
-        ctx.fillStyle = shade ? '#3f4668' : '#2f63c9'; ctx.fillRect(px, y - 5, 14, 10);
+        const px = side < 0 ? sx - 22 : sx + 8;
+        ctx.fillStyle = shade ? '#3f4668' : '#2f63c9'; ctx.fillRect(px, sy - 5, 14, 10);
         ctx.strokeStyle = shade ? '#59607e' : '#a4c9ff'; ctx.lineWidth = 1;
-        ctx.strokeRect(px + .5, y - 4.5, 13, 9);
-        ctx.beginPath(); ctx.moveTo(px + 7, y - 5); ctx.lineTo(px + 7, y + 5); ctx.moveTo(px, y); ctx.lineTo(px + 14, y); ctx.stroke();
-        ctx.fillStyle = '#9aa3c8'; ctx.fillRect(side < 0 ? x - 8 : x + 6, y - 1, 2, 2);
+        ctx.strokeRect(px + .5, sy - 4.5, 13, 9);
+        ctx.beginPath(); ctx.moveTo(px + 7, sy - 5); ctx.lineTo(px + 7, sy + 5); ctx.moveTo(px, sy); ctx.lineTo(px + 14, sy); ctx.stroke();
+        ctx.fillStyle = '#9aa3c8'; ctx.fillRect(side < 0 ? sx - 8 : sx + 6, sy - 1, 2, 2);
       }
-      const body = ctx.createLinearGradient(x - 6, y - 6, x + 6, y + 6);
+      const body = ctx.createLinearGradient(sx - 6, sy - 6, sx + 6, sy + 6);
       body.addColorStop(0, shade ? '#a0a6c0' : '#fff2b0'); body.addColorStop(1, shade ? '#6a7092' : '#e0a91c');
-      ctx.fillStyle = body; ctx.fillRect(x - 6, y - 6, 12, 12);
-      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.strokeRect(x - 5.5, y - 5.5, 11, 11);
-      ctx.strokeStyle = '#e8ecff'; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 4, y - 13); ctx.stroke();
+      ctx.fillStyle = body; ctx.fillRect(sx - 6, sy - 6, 12, 12);
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.strokeRect(sx - 5.5, sy - 5.5, 11, 11);
+      ctx.strokeStyle = '#e8ecff'; ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx, sy - 13); ctx.stroke();
+      ctx.restore();
       if (game.safe) { ctx.fillStyle = '#ef6b6c'; ctx.fillText('SAFE MODE', x + 10, y + 18); }
     }
     // Noise burst
