@@ -43,9 +43,22 @@ const ART = {
     <path d="M50 100a12 12 0 0 0 17-17z" fill="#fff"/>
     <path d="M58.5 92 64 86.5M55 98l-4 10h12l-4-10" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
     <path d="M28 104h104" stroke="${FLAG}" stroke-width="2"/>`,
+  // A 1U CubeSat in sunlight, with a gold battery and Earth's shadow on the right.
+  power: `
+    <path d="M28 104c18-8 34-10 52-10s34 2 52 10v40H28z" fill="#1d2a6b"/>
+    <path d="M28 104h104" stroke="${FLAG}" stroke-width="2"/>
+    <circle cx="48" cy="62" r="14" fill="${GOLD}"/>
+    <path d="M92 36v84" stroke="#000" stroke-width="40" opacity=".35"/>
+    <g transform="translate(80 70) rotate(-18)">
+      <rect x="-7" y="-8" width="14" height="16" rx="1.6" fill="#fff"/>
+      <rect x="-22" y="-6" width="13" height="12" fill="${SKY}" stroke="#fff" stroke-width="1"/>
+      <rect x="9" y="-6" width="13" height="12" fill="${SKY}" stroke="#fff" stroke-width="1"/>
+    </g>
+    <rect x="108" y="68" width="18" height="28" rx="3" fill="${GOLD}" stroke="#fff" stroke-width="1.4"/>
+    <rect x="113" y="63" width="8" height="5" rx="1" fill="${GOLD}"/>`,
 };
 
-/** A game's mission patch as inline SVG. `game` is 'rockoon' or 'pass'. */
+/** A game's mission patch as inline SVG. `game` is a key in ART. */
 export function patch(game, name) {
   return frame(`patch-${game}`, name, ART[game]);
 }
