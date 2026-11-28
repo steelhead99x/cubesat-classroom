@@ -554,17 +554,22 @@ function start(root: HTMLElement) {
     canvas.inert = !!html;
     if (overlay.dataset.html !== html) {
       const focused = focusWasInside ? (document.activeElement as HTMLElement).dataset.act : null;
+      const inviteWasOpen = overlay.querySelector<HTMLDetailsElement>('[data-worker-invite]')?.open ?? false;
+      const inviteFocus = focusWasInside ? document.activeElement?.closest('[data-worker-invite]') : null;
+      const inviteControl = inviteFocus && document.activeElement?.matches('[data-invite-link], [data-copy-invite], summary')
+        ? document.activeElement.tagName.toLowerCase() : null;
       overlay.innerHTML = html ? `<div class="panel">${html}</div>` : '';
       overlay.dataset.html = html;
-      const invite = overlay.querySelector<HTMLElement>('[data-worker-invite]');
+      const invite = overlay.querySelector<HTMLDetailsElement>('[data-worker-invite]');
       if (invite && link) {
         const url = new URL(location.pathname, location.origin);
         url.searchParams.set('mode', 'worker');
         url.hash = new URLSearchParams({ room: link.room }).toString();
         setupInvite(invite, url);
+        invite.open = inviteWasOpen;
       }
       if (html && (focusWasInside || (changedPanel && root.contains(document.activeElement)))) {
-        const target = (focused && overlay.querySelector<HTMLElement>(`[data-act="${focused}"]:not(:disabled)`)) || overlay.querySelector<HTMLElement>('input, .go:not(:disabled), button:not(:disabled)');
+        const target = (inviteControl && invite?.querySelector<HTMLElement>(inviteControl)) || (focused && overlay.querySelector<HTMLElement>(`[data-act="${focused}"]:not(:disabled)`)) || overlay.querySelector<HTMLElement>('input, .go:not(:disabled), button:not(:disabled)');
         target?.focus({ preventScroll: true });
       } else if (!html && (focusWasInside || root.contains(document.activeElement))) canvas.focus({ preventScroll: true });
     }
@@ -623,8 +628,10 @@ function start(root: HTMLElement) {
         <button type="button" data-act="remove-player" data-player="${esc(player)}" aria-label="Remove ${esc(callsign)} from the lobby">Remove</button>` : ''}</li>`).join('');
     const canStart = creator && selected.length >= 2;
     const code = esc(link.room).split('').map(c => `<span>${c}</span>`).join('');
-    return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
+    const encryptedGame = esc(location.pathname);
+    return `<p class="t-label">Worker preview room</p><p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
       <p>${creator ? 'Send the invite link to your friends. Choose who plays, then start. Each turn has 15 seconds.' : 'You are in! Waiting for the room maker to press Start.'}</p>
+      <p>Anyone with the link or code can join. The game server processes your moves. For end-to-end encryption, <a href="${encryptedGame}">open the regular Rockoon game</a> and make a private room.</p>
       <details data-worker-invite><summary>Share room invite</summary>
         <label>Invite link <input readonly data-invite-link /></label>
         <button type="button" data-copy-invite>Copy link</button>
