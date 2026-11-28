@@ -29,6 +29,7 @@ var e={help:`<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.
     <path d="M70 84a10 10 0 0 1 12-6M66 79a17 17 0 0 1 20-10" fill="none" stroke="${a}" stroke-width="2.2" stroke-linecap="round"/>
     <path d="M50 100a12 12 0 0 0 17-17z" fill="#fff"/>
     <path d="M58.5 92 64 86.5M55 98l-4 10h12l-4-10" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+<<<<<<<< HEAD:docs/_astro/preload-helper.Dc5naaTZ.js
     <path d="M28 104h104" stroke="${i}" stroke-width="2"/>`,power:`
     <path d="M28 104c18-8 34-10 52-10s34 2 52 10v40H28z" fill="#1d2a6b"/>
     <path d="M28 104h104" stroke="${i}" stroke-width="2"/>
@@ -73,3 +74,14 @@ var e={help:`<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.
     <rect x="70" y="58" width="8" height="8" rx="1" fill="${a}"/>
     <rect x="80" y="58" width="8" height="8" rx="1" fill="#fff"/>
     <rect x="90" y="58" width="8" height="8" rx="1" fill="${a}"/>`};function l(e,t){return s(`patch-${e}`,t,c[e])}var u=(function(){let e=typeof document<`u`&&document.createElement(`link`).relList;return e&&e.supports&&e.supports(`modulepreload`)?`modulepreload`:`preload`})(),d=function(e){return`/cubesat-classroom/`+e},f={},p=function(e){return e.pathname.endsWith(`.css`)},m=function(e,t,n){if(t in e)return e[t];let r=n();if(!r){e[t]=void 0;return}let i=r.then(()=>{e[t]=void 0},n=>{throw e[t]=void 0,n});return e[t]=i,i},h=function(e,t,n){let r=Promise.resolve();if(t&&t.length>0){let e,i=document.querySelector(`meta[property=csp-nonce]`),a=i?.nonce||i?.getAttribute(`nonce`);function o(e){return Promise.all(e.map(e=>Promise.resolve(e).then(e=>({status:`fulfilled`,value:e}),e=>({status:`rejected`,reason:e}))))}function s(e){return import.meta.resolve?new URL(import.meta.resolve(e)):new URL(e,import.meta.url)}r=o(t.map(t=>{t=d(t,n);let r=s(t),i=p(r);return m(f,r.href,()=>{if(e===void 0){e={all:new Set,styles:new Set};let t=document.getElementsByTagName(`link`);for(let n=t.length-1;n>=0;n--){let r=t[n];e.all.add(r.href),r.rel===`stylesheet`&&e.styles.add(r.href)}}if((i?e.styles:e.all).has(r.href))return;let t=document.createElement(`link`);if(t.rel=i?`stylesheet`:u,i||(t.as=`script`),t.crossOrigin=``,t.href=r.href,a&&t.setAttribute(`nonce`,a),document.head.appendChild(t),i)return new Promise((e,n)=>{let i=a=>{t.removeEventListener(`load`,i),t.removeEventListener(`error`,i),a.type===`error`?n(Error(`Unable to preload CSS for ${r}`)):e(a)};t.addEventListener(`load`,i),t.addEventListener(`error`,i)})})}).filter(e=>e!==void 0))}function i(e){let t=new Event(`vite:preloadError`,{cancelable:!0});if(t.payload=e,window.dispatchEvent(t),!t.defaultPrevented)throw e}return r.then(t=>{for(let e of t||[])e.status===`rejected`&&i(e.reason);return e().catch(i)})};export{l as n,t as r,h as t};
+========
+    <path d="M28 104h104" stroke="${i}" stroke-width="2"/>`,orbit:`
+    <circle cx="80" cy="78" r="22" fill="#1d2a6b"/>
+    <ellipse cx="80" cy="78" rx="22" ry="8" fill="none" stroke="#6fd3a0" stroke-width="1.6"/>
+    <ellipse cx="80" cy="78" rx="46" ry="22" fill="none" stroke="${a}" stroke-width="3" transform="rotate(-28 80 78)"/>
+    <g transform="translate(118 66) rotate(-20)">
+      <rect x="-5" y="-4" width="10" height="8" rx="1.2" fill="#fff"/>
+      <rect x="-14" y="-3" width="8" height="6" fill="${o}" stroke="#fff" stroke-width="0.8"/>
+      <rect x="6" y="-3" width="8" height="6" fill="${o}" stroke="#fff" stroke-width="0.8"/>
+    </g>`};function l(e,t){return s(`patch-${e}`,t,c[e])}export{t as n,l as t};
+>>>>>>>> 441baa0 (Add Pick the Orbit classroom game):docs/_astro/patches.PxrbYxeK.js
