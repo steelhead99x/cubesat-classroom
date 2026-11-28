@@ -1,0 +1,8 @@
+# Continue: save as .continue/mcpServers/cubesat-class.yaml in your workspace (agent mode only)
+name: CubeSat Classroom
+version: 0.1.0
+schema: v1
+mcpServers:
+  - name: cubesat-class
+    type: streamable-http
+    url: https://mcp.cubesatclass.org/mcp

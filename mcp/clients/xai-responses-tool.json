@@ -1,0 +1,6 @@
+{
+  "type": "mcp",
+  "server_url": "https://mcp.cubesatclass.org/mcp",
+  "server_label": "cubesat_class",
+  "server_description": "Read-only CubeSat Classroom lessons, quests, glossary, games and parts lists from cubesatclass.org"
+}

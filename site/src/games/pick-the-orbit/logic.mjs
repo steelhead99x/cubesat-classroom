@@ -58,22 +58,90 @@ export function maxLatitude(incDeg) {
  * and argument of latitude; longitude walks west as Earth turns.
  */
 export function groundTrack(altKm, incDeg, samples = 360, raanDeg = 0) {
+  const points = [];
+  const dt = SIDEREAL_DAY_S / samples;
+  for (let i = 0; i <= samples; i++) points.push(trackPoint(altKm, incDeg, raanDeg, i * dt));
+  return points;
+}
+
+/** Ground-track point at time t (s) for a circular orbit. */
+export function trackPoint(altKm, incDeg, raanDeg, t) {
   const inc = incDeg * Math.PI / 180;
   const period = periodS(altKm);
   const omegaE = (2 * Math.PI) / SIDEREAL_DAY_S;
-  const points = [];
-  const duration = SIDEREAL_DAY_S;
-  const dt = duration / samples;
+  const u = (2 * Math.PI * t) / period;
+  const lat = Math.asin(Math.sin(inc) * Math.sin(u)) * 180 / Math.PI;
+  const lonRaw = Math.atan2(Math.cos(inc) * Math.sin(u), Math.cos(u)) - omegaE * t + raanDeg * Math.PI / 180;
+  let lon = lonRaw * 180 / Math.PI;
+  lon = ((lon + 180) % 360 + 360) % 360 - 180;
+  return { t, lat, lon };
+}
+
+/** Equirectangular distance in degrees from a track point to a target. */
+export function distanceDeg(p, target) {
+  const dLat = p.lat - target.lat;
+  const dLon = Math.min(Math.abs(p.lon - target.lon), 360 - Math.abs(p.lon - target.lon));
+  return Math.hypot(dLat, dLon * Math.cos(target.lat * Math.PI / 180));
+}
+
+/**
+ * Passes over a target in one sidereal day, without missing short ones.
+ *
+ * A pass can slip between two coarse samples (180 s apart at 480 samples, so
+ * about 11° of track). Each coarse local minimum of the distance is refined
+ * with a golden-section search, and each pass edge is found by bisection on
+ * the station-radius crossing, so the count matches a very fine sampling.
+ * Returns { windows: [{ start, end, closestT, closestDeg }], closestDeg }.
+ */
+export function passWindows(altKm, incDeg, raanDeg, target, radiusDeg, samples = 480) {
+  const T = SIDEREAL_DAY_S;
+  const dt = T / samples;
+  const at = (t) => distanceDeg(trackPoint(altKm, incDeg, raanDeg, t), target);
+  const pts = [];
+  for (let i = 0; i <= samples; i++) { const t = i * dt; pts.push({ t, d: at(t) }); }
+  // Refine every coarse local minimum (ends included) with golden-section search.
+  const extra = [];
+  const g = (Math.sqrt(5) - 1) / 2;
   for (let i = 0; i <= samples; i++) {
-    const t = i * dt;
-    const u = (2 * Math.PI * t) / period;
-    const lat = Math.asin(Math.sin(inc) * Math.sin(u)) * 180 / Math.PI;
-    const lonRaw = Math.atan2(Math.cos(inc) * Math.sin(u), Math.cos(u)) - omegaE * t + raanDeg * Math.PI / 180;
-    let lon = lonRaw * 180 / Math.PI;
-    lon = ((lon + 180) % 360 + 360) % 360 - 180;
-    points.push({ t, lat, lon });
+    const prev = i > 0 ? pts[i - 1].d : Infinity;
+    const next = i < samples ? pts[i + 1].d : Infinity;
+    if (pts[i].d > prev || pts[i].d > next) continue;
+    let a = Math.max(0, pts[i].t - dt), b = Math.min(T, pts[i].t + dt);
+    let c = b - g * (b - a), e = a + g * (b - a), fc = at(c), fe = at(e);
+    while (b - a > 0.5) {
+      if (fc < fe) { b = e; e = c; fe = fc; c = b - g * (b - a); fc = at(c); }
+      else { a = c; c = e; fc = fe; e = a + g * (b - a); fe = at(e); }
+    }
+    const t = (a + b) / 2;
+    extra.push({ t, d: at(t) });
   }
-  return points;
+  const all = pts.concat(extra).sort((p, q) => p.t - q.t);
+  const edge = (lo, hi) => {
+    // Bisection on the station-radius crossing between an outside and an inside sample.
+    const loIn = at(lo) <= radiusDeg;
+    for (let k = 0; k < 40 && hi - lo > 0.5; k++) {
+      const m = (lo + hi) / 2;
+      if ((at(m) <= radiusDeg) === loIn) lo = m; else hi = m;
+    }
+    return (lo + hi) / 2;
+  };
+  const windows = [];
+  let cur = null;
+  let closestDeg = Infinity;
+  for (let i = 0; i < all.length; i++) {
+    const p = all[i];
+    if (p.d < closestDeg) closestDeg = p.d;
+    if (p.d <= radiusDeg) {
+      if (!cur) cur = { start: i === 0 ? p.t : edge(all[i - 1].t, p.t), end: p.t, closestT: p.t, closestDeg: p.d };
+      cur.end = p.t;
+      if (p.d < cur.closestDeg) { cur.closestDeg = p.d; cur.closestT = p.t; }
+    } else if (cur) {
+      cur.end = edge(all[i - 1].t, p.t);
+      windows.push(cur); cur = null;
+    }
+  }
+  if (cur) windows.push(cur);
+  return { windows, closestDeg };
 }
 
 /** Closest approach, in degrees, of the ground track to a lat/lon target. */
@@ -200,8 +268,8 @@ export function evaluate(level, altKm, incDeg, raanDeg = 0) {
   const track = groundTrack(altKm, incDeg, 480, raanDeg);
   const hits = [];
   for (const target of level.targets ?? []) {
-    const n = passCount(track, target, target.radius);
-    const closest = closestApproachDeg(track, target);
+    const { windows, closestDeg: closest } = passWindows(altKm, incDeg, raanDeg, target, target.radius);
+    const n = windows.length;
     hits.push({ id: target.id, name: target.name, passes: n, closest, need: target.need, ok: n >= target.need });
     if (n < target.need) {
       reasons.push(`${target.name} needs ${target.need} pass${target.need === 1 ? '' : 'es'}; this orbit gives ${n}.`);

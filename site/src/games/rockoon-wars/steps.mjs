@@ -8,7 +8,7 @@ export const STEPS = [
   { id: 'wind', pic: 'wind', title: 'Check the wind and target', text: 'The arrow at the top shows the wind. It carries your balloon sideways as it climbs, then bends your rocket and drifts the target. The gold dashes show where the target will move during the first two seconds of rocket flight.', keys: ['Wind →'] },
   { id: 'aim', pic: 'aim', title: 'Aim', text: 'Drag from your balloon toward the gold ring, or press ◀ and ▶. The yellow dots show how your rocket will start.', keys: ['◀', '▶'] },
   { id: 'power', pic: 'power', title: 'Set the power', text: 'Drag farther for more power, or press − and +. More power flies higher and farther.', keys: ['−', '+'] },
-  { id: 'launch', pic: 'rocket', title: 'Lift off, then release', text: 'Press Launch balloon. Wait for it to reach the release point. Adjust your aim if needed, then press Release rocket. If you wait too long, it releases by itself. A hit cuts away ground and can shift a nearby launch pad. Your next balloon takes off from the pad’s new spot.', keys: ['Launch balloon', 'Release rocket'] },
+  { id: 'launch', pic: 'rocket', title: 'Lift off, then release', text: 'Press Launch balloon. Wait for it to reach the release point. Press Release rocket when the marker is in the green center to keep your aim. Each crew gets 25 seconds. Hitting the ring bursts the rocket in the sky. A ground impact can move a nearby pad.', keys: ['Launch balloon', 'Release rocket'] },
   { id: 'score', pic: 'ring', title: 'Score', text: 'From the outside in, the rings score 2, 4, 6 and 10. The 10-point centre earns a bullseye award. A near scan earns 1. Each crew gets three launches a round, and the most points after the last round wins.', keys: [] },
 ];
 
