@@ -25,7 +25,7 @@ type Command =
 
 type Seat = { player: string; ticket: string; callsign: string };
 type Reply = { serverNow: number; state: RoomState; seat?: Seat; error?: string };
-type Events = { status(status: LinkStatus, detail?: string): void; state(state: RoomState): void };
+type Events = { status(status: LinkStatus, detail?: string): void; state(state: RoomState, notice?: string): void };
 const POLL_MS = 2_500;
 
 export class RoomLink {
@@ -95,7 +95,7 @@ export class RoomLink {
       signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(8_000)]),
     });
     const body = await response.json().catch(() => null);
-    if (!response.ok || !body?.state) {
+    if ((!response.ok && !(input.kind === 'start' && response.status === 409)) || !body?.state) {
       const retryAfter = response.headers.get('retry-after');
       const seconds = retryAfter === null ? NaN : Number(retryAfter);
       const delay = Number.isFinite(seconds) ? seconds * 1_000 : Date.parse(retryAfter ?? '') - Date.now();
@@ -174,7 +174,7 @@ export class RoomLink {
     try {
       do {
         const command = this.#queue[0];
-        const { state } = await this.#request(command ?? { kind: 'sync' });
+        const { state, error } = await this.#request(command ?? { kind: 'sync' });
         if (this.#abort.signal.aborted) return;
         this.#deadline = state.deadline;
         if (command) {
@@ -182,7 +182,7 @@ export class RoomLink {
           this.#announce();
         }
         this.#set('live');
-        this.#events.state(state);
+        this.#events.state(state, error);
       } while (this.#queue.length && !this.#abort.signal.aborted);
     } catch (error) {
       if (this.#abort.signal.aborted) return;

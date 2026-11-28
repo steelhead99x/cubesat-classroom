@@ -57,9 +57,8 @@ function command(room, seat, input, now) {
     const players = input.players === undefined ? room.seats.slice(0, MAX_PLAYERS).map(s => s.player) : input.players;
     if (!Array.isArray(players) || players.length < 2 || players.length > MAX_PLAYERS ||
         new Set(players).size !== players.length || players[0] !== seat.player ||
-        !players.every(id => room.seats.some(current => current.player === id))) return;
+        !players.every(id => room.seats.some(current => current.player === id))) return 'The lobby changed. Review the crew list and try Start again.';
     const order = players;
-    if (order.length < 2) return;
     const names = Object.fromEntries(room.seats.filter(s => order.includes(s.player)).map(s => [s.player, s.callsign]));
     room.host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], order, names, rounds: Math.max(3, order.length) };
     room.match = matchFor(room.host);
@@ -115,7 +114,8 @@ export function handleRoom(previous, input, now) {
 
   // At an expired deadline the timeout wins, even if the old request is next in the queue.
   advance(room, now);
-  command(room, seat, input, now);
+  const message = command(room, seat, input, now);
   advance(room, now);
-  return { room, status: 200, body: { serverNow: now, state: snapshot(room), ...(joining && { seat }) } };
+  return { room, status: message ? 409 : 200, body: { serverNow: now, state: snapshot(room),
+    ...(message && { error: message }), ...(joining && { seat }) } };
 }

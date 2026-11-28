@@ -595,6 +595,7 @@ function start(root: HTMLElement) {
 
   const lobbyTickets = new Map<string, string>();
   const excludedPlayers = new Set<string>();
+  let lobbyNotice = '';
   const selectedPlayers = () => [me, ...(roomState?.people ?? [])
     .filter(({ player }) => player !== me && !excludedPlayers.has(player)).map(({ player }) => player)].slice(0, G.MAX_PLAYERS);
 
@@ -602,7 +603,7 @@ function start(root: HTMLElement) {
     if (!link || link.status !== 'live' || !roomState) {
       const offline = link?.status === 'offline';
       return offline
-        ? `<h3>Online play is not working right now</h3><p>${esc(netDetail || 'We could not reach the game server.')}</p><div class="row"><button type="button" class="go big" data-act="quit">${icon('crew')} Play on this computer</button></div>`
+        ? `<h3>Online play is not working right now</h3><p>${esc(netDetail || 'We could not reach the game server.')}</p><div class="row"><button type="button" class="go big" data-act="offline-local">${icon('crew')} Play on this computer</button></div>`
         : `<h3>Connecting…</h3><div class="row"><button type="button" data-act="quit">Cancel</button></div>`;
     }
     const people = roomState!.people;
@@ -616,7 +617,7 @@ function start(root: HTMLElement) {
     const code = esc(link.room).split('').map(c => `<span>${c}</span>`).join('');
     return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
       <p>${creator ? 'Tell your friends this code so they can join. Choose who plays, then start. Each turn has 15 seconds.' : 'You are in! Waiting for the room maker to press Start.'}</p>
-      <ol class="people" aria-label="Players here">${list}</ol>
+      <ol class="people" aria-label="Players here">${list}</ol><p role="status">${esc(lobbyNotice)}</p>
       <div class="row">${creator ? `<button type="button" class="go big" data-act="start"${canStart ? '' : ' disabled'}>${canStart ? `${icon('start')} Start` : 'Waiting for a friend…'}</button>` : ''}
       <button type="button" data-act="quit">Leave</button></div>`;
   }
@@ -683,6 +684,7 @@ function start(root: HTMLElement) {
     }
     else if (act === 'remove-player' && roomState?.creator === me) link?.send({ kind: 'remove', player: btn.dataset.player! });
     else if (act === 'start') hostStart();
+    else if (act === 'offline-local') quit('local');
     else if (act === 'quit') quit();
     else if (act === 'banner') { banner = null; if (match?.phase === 'over') quit(); else step(); }
     else if (act === 'buy' || act === 'undo') {
@@ -782,6 +784,7 @@ function start(root: HTMLElement) {
       return renderOverlay();
     }
     excludedPlayers.clear();
+    lobbyNotice = '';
     mode = 'online';
     history.replaceState(null, '', `#room=${code}`);
     const thisLink: RoomLink = link = new RoomLink(code, {
@@ -791,8 +794,10 @@ function start(root: HTMLElement) {
         net.textContent = s === 'live' ? `Room ${code}, you are ${thisLink.callsign}` : s === 'connecting' ? (detail || 'Connecting…') : 'Offline';
         render();
       },
-      state(state) {
-        if (link === thisLink) followRoom(state);
+      state(state, notice) {
+        if (link !== thisLink) return;
+        if (notice) lobbyNotice = notice;
+        followRoom(state);
       },
     });
     bringIntoView();
@@ -838,15 +843,18 @@ function start(root: HTMLElement) {
   }
 
   function hostStart() {
-    if (roomState?.creator === me) link?.send({ kind: 'start', players: selectedPlayers() });
+    if (roomState?.creator !== me) return;
+    lobbyNotice = '';
+    link?.send({ kind: 'start', players: selectedPlayers() });
+    render();
   }
 
-  function quit() {
+  function quit(nextMenu: 'home' | 'local' = 'home') {
     link?.stop(); link = null;
     joinAttempt++; joining = false;
     releaseSeat?.(); releaseSeat = null;
     try { sessionStorage.removeItem('rockoon-room'); } catch { /* storage blocked */ }
-    mode = 'menu'; menuStep = 'home'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
+    mode = 'menu'; menuStep = nextMenu; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0; mine = []; me = ''; lastTurnKey = '';
     pauseBtn.setAttribute('aria-pressed', 'false');
     net.textContent = '';

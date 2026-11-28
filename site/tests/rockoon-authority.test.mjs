@@ -122,7 +122,11 @@ test('lobby retries keep the same seat and only the host can remove or select ot
   assert.equal(send('remove', b.ticket, { player: joined.player }).body.state.people.length, 3);
   assert.equal(send('remove', a.ticket, { player: joined.player }).body.state.people.length, 2);
   assert.equal(send('sync', ticket).status, 403);
-  assert.equal(send('start', a.ticket, { players: [a.player, joined.player] }).body.state.host, null);
+  const stale = send('start', a.ticket, { players: [a.player, joined.player] });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.state.host, null);
+  assert.deepEqual(stale.body.state.people.map(person => person.player), [a.player, b.player]);
+  assert.match(stale.body.error, /lobby changed/);
   assert.deepEqual(send('start', a.ticket, { players: [a.player, b.player] }).body.state.host.order, [a.player, b.player]);
 });
 
