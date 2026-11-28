@@ -16,6 +16,7 @@ export async function GET() {
     '/games/',
     '/games/catch-the-pass/',
     '/games/rockoon-wars/',
+    '/games/keep-the-lights-on/',
     '/rockoon/workbook/',
     '/hardware/',
     '/wiki/',

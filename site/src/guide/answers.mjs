@@ -189,6 +189,18 @@ export const byQuest = {
       professional: 'Comparing prediction with measurement is how you find what the model gets wrong. A flight that matches a made-up motor curve has proved nothing.',
     },
   },
+  'keep-the-lights-on': {
+    hint: {
+      beginner: 'Leave the beacon on and the radio off for Quiet orbit. Watch the battery fall only when the CubeSat is in eclipse.',
+      intermediate: 'Change one thing at a time. On Long night, compare a run with the radio left on to a run where you switch it off in eclipse.',
+      professional: 'Net watts in eclipse are minus the loads. Multiply by the eclipse time (eclipse fraction times 90 minutes) to estimate watt-hours used in one shadow pass.',
+    },
+    why: {
+      beginner: 'Solar panels only make power in sunlight. In Earth’s shadow the CubeSat lives on what it stored in the battery.',
+      intermediate: 'A power budget is a plan for how much you generate, how much you use, and how much you must keep in reserve so the computer never dies.',
+      professional: 'Eclipse fraction and load timing set battery depth of discharge. Safe mode exists so a short drain cannot take the spacecraft below the voltage where it cannot recover.',
+    },
+  },
 };
 
 export const questTopics = [
