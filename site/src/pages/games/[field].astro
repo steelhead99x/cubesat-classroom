@@ -5,14 +5,15 @@ import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import CrewRoom from '../../components/CrewRoom.astro';
 import { FIELD_GAMES } from '../../games/field-games.mjs';
+import '../../games/game-layout.css';
 export function getStaticPaths() { return FIELD_GAMES.map(game => ({ params: { field: game.id }, props: { game } })); }
 const { game } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title={game.name + ' | CubeSat Classroom'} description={game.brief}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell py-8" data-field={game.id}>
-    <a href={base + '/games/'}>← All games</a>
+  <div class="shell game-page py-8" data-field={game.id}>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">{game.name}</span><a class="all" href={base + '/games/'}>← All games</a></nav>
     <GameHeading name={game.name} art={game.patch}>{game.brief}</GameHeading>
     <div class="network">
     <CrewRoom />
