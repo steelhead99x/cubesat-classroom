@@ -79,3 +79,45 @@ test('after launch the altitude and inclination are frozen', () => {
   assert.equal(game.altKm, 400);
   assert.equal(game.incDeg, 80);
 });
+
+test('a pass that slips between coarse samples still counts (400 km, 57°, RAAN 170°)', () => {
+  // Review case: the 480-sample track found 0 passes over the 45° N classroom
+  // station; 10x and 100x resolution find 4. Frequent contact needs 2.
+  const level = G.LEVELS[1];
+  const target = level.targets[0];
+  const fine = G.passCount(G.groundTrack(400, 57, 48000, 170), target, target.radius);
+  assert.equal(fine, 4);
+  const ev = G.evaluate(level, 400, 57, 170);
+  assert.equal(ev.hits[0].passes, 4);
+  assert.equal(ev.ok, true, ev.reasons.join(' '));
+  const fineClosest = G.closestApproachDeg(G.groundTrack(400, 57, 48000, 170), target);
+  assert.ok(Math.abs(ev.hits[0].closest - fineClosest) < 0.01, `closest ${ev.hits[0].closest} vs ${fineClosest}`);
+  // Each pass edge sits on the station radius (bisection), inside the day.
+  const { windows } = G.passWindows(400, 57, 170, target, target.radius);
+  for (const w of windows) {
+    assert.ok(w.start <= w.closestT && w.closestT <= w.end);
+    for (const t of [w.start, w.end]) {
+      if (t <= 0 || t >= G.SIDEREAL_DAY_S) continue;
+      assert.ok(Math.abs(G.distanceDeg(G.trackPoint(400, 57, 170, t), target) - target.radius) < 0.05);
+    }
+  }
+});
+
+test('refined pass counts match a 100x sampling across many orbits', () => {
+  let checked = 0;
+  for (const level of G.LEVELS) {
+    for (const target of level.targets) {
+      for (const alt of [300, 400, 550, 705, 1000]) {
+        for (const inc of [30, 45, 51.64, 57, 75, 90, 98.2]) {
+          for (const raan of [0, 85, 170, 255]) {
+            const fine = G.passCount(G.groundTrack(alt, inc, 48000, raan), target, target.radius);
+            const got = G.passWindows(alt, inc, raan, target, target.radius).windows.length;
+            assert.equal(got, fine, `${level.id} ${alt} km ${inc}° RAAN ${raan}°`);
+            checked += 1;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checked > 500);
+});
