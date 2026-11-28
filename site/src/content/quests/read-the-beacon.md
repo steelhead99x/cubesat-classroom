@@ -14,6 +14,7 @@ beginner:
     - Open the game and play level 1, **Clean copy**. Read the temperature and voltage on each frame. Press Accept only when the CRC says Pass.
     - Write down the sequence numbers and voltages you accepted, and how many stars you earned. A star opens the next level.
     - Play level 2, **A flipped bit**. When the CRC fails, press Retransmit, then Accept the clean copy.
+    - Press **Play with others** to join the class room over MoQ. If the relay is offline, you can still play on this computer.
   check: You have a list of accepted voltages from Clean copy, and you know what you pressed when a CRC failed on A flipped bit.
   discuss: Why is it safer to throw away a frame with a bad CRC than to write its temperature in your log?
 intermediate:
