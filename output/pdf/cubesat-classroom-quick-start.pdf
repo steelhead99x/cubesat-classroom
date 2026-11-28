@@ -22,7 +22,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 8 0 R /Annots [9 0 R 10 0 R] >>
 endobj
 8 0 obj
-<< /Length 7166 >>
+<< /Length 7185 >>
 stream
 0.918 0.012 0.012 RG 0.8 w 54 756 m 558 756 l S
 0.788 0.827 0.89 RG 0.5 w 54 44.64 m 558 44.64 l S
@@ -48,8 +48,8 @@ BT /F2 9.5 Tf 0.075 0.157 0.29 rg 68 616.5 Td (Internet.) Tj ET
 BT /F1 9.5 Tf 0.075 0.157 0.29 rg 108.118 616.5 Td (The first run downloads the project and build dependencies. The starter can install Rust and Cargo. If you) Tj ET
 BT /F1 9.5 Tf 0.075 0.157 0.29 rg 68 603.3 Td (already have Rust, use version 1.91 or newer. A computer is enough for the first mission.) Tj ET
 BT /F2 13 Tf 0.075 0.157 0.29 rg 54 574.6 Td (1. Start the station) Tj ET
-BT /F2 9.5 Tf 0.075 0.157 0.29 rg 54 557.1 Td (With an AI assistant.) Tj ET
-BT /F1 9.5 Tf 0.075 0.157 0.29 rg 149.551 557.1 Td (Copy this prompt into Claude, Codex, Grok, or another assistant.) Tj ET
+BT /F2 9.5 Tf 0.075 0.157 0.29 rg 54 557.1 Td (With a real-time intelligence assistant.) Tj ET
+BT /F1 9.5 Tf 0.075 0.157 0.29 rg 228.752 557.1 Td (Copy this prompt into Claude, Codex, Grok, or another assistant.) Tj ET
 0.949 0.961 0.98 rg 48 480.4 516 67 re f
 0.788 0.827 0.89 RG 0.6 w 48 480.4 516 67 re S
 BT /F1 8.5 Tf 0.075 0.157 0.29 rg 54 532.9 Td (Help me run the CubeSat Classroom ground station on my computer. Use the quick-start guide and AGENTS.md in) Tj ET
@@ -124,10 +124,10 @@ xref
 0000000415 00000 n 
 0000000582 00000 n 
 0000000751 00000 n 
-0000007968 00000 n 
-0000008168 00000 n 
+0000007987 00000 n 
+0000008187 00000 n 
 trailer
 << /Size 11 /Root 1 0 R /Info 6 0 R >>
 startxref
-8327
+8346
 %%EOF
