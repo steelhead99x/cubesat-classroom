@@ -20,10 +20,10 @@ function newRoom(now) {
     actions: [], picks: {}, rising: null, deadline: null, awaitingReady: false };
 }
 
-function addSeat(room, now) {
+function addSeat(room, now, ticket = randomHex(24)) {
   let player;
   do { player = randomHex(6); } while (room.seats.some(seat => seat.player === player));
-  const seat = { player, ticket: randomHex(24), callsign: callsignFor(player), lastSeen: now };
+  const seat = { player, ticket, callsign: callsignFor(player), lastSeen: now };
   room.seats.push(seat);
   room.creator ??= player;
   return seat;
@@ -51,10 +51,16 @@ function advance(room, now) {
 }
 
 function command(room, seat, input, now) {
-  if (input.kind === 'start' && !room.host && seat.player === room.creator) {
-    const order = room.seats.slice(0, MAX_PLAYERS).map(s => s.player);
+  if (input.kind === 'remove' && !room.host && seat.player === room.creator && input.player !== seat.player) {
+    room.seats = room.seats.filter(current => current.player !== input.player);
+  } else if (input.kind === 'start' && !room.host && seat.player === room.creator) {
+    const players = input.players === undefined ? room.seats.slice(0, MAX_PLAYERS).map(s => s.player) : input.players;
+    if (!Array.isArray(players) || players.length < 2 || players.length > MAX_PLAYERS ||
+        new Set(players).size !== players.length || players[0] !== seat.player ||
+        !players.every(id => room.seats.some(current => current.player === id))) return;
+    const order = players;
     if (order.length < 2) return;
-    const names = Object.fromEntries(room.seats.slice(0, MAX_PLAYERS).map(s => [s.player, s.callsign]));
+    const names = Object.fromEntries(room.seats.filter(s => order.includes(s.player)).map(s => [s.player, s.callsign]));
     room.host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], order, names, rounds: Math.max(3, order.length) };
     room.match = matchFor(room.host);
     room.deadline = now + SHOP_MS;
@@ -93,7 +99,7 @@ function snapshot(room) {
 export function handleRoom(previous, input, now) {
   let room = previous && previous.expires > now ? previous : null;
   if (!room && input.kind !== 'create') return { room, ...error(404, 'That room is closed or does not exist.') };
-  if (room && input.kind === 'create') return { room, ...error(409, 'That room code is in use. Try creating a room again.') };
+  if (room && input.kind === 'create' && (!input.ticket || room.seats.find(s => s.player === room.creator)?.ticket !== input.ticket)) return { room, ...error(409, 'That room code is in use. Try creating a room again.') };
   room ??= newRoom(now);
   const joining = input.kind === 'join' || input.kind === 'create';
   const existing = room.seats.find(s => s.ticket === input.ticket);
@@ -104,7 +110,7 @@ export function handleRoom(previous, input, now) {
     if (!room.seats.some(s => s.player === room.creator)) room.creator = room.seats[0]?.player ?? null;
   }
   if (!existing && room.seats.length >= MAX_SEATS) return { room, ...error(409, 'This room is full.') };
-  const seat = existing ?? addSeat(room, now);
+  const seat = existing ?? addSeat(room, now, input.ticket ?? undefined);
   if (!room.host) seat.lastSeen = now;
 
   // At an expired deadline the timeout wins, even if the old request is next in the queue.

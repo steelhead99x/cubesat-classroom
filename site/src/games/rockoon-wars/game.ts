@@ -593,6 +593,11 @@ function start(root: HTMLElement) {
       <div class="row col"><button type="button" class="go big" data-act="to-local">${icon('crew')} Play on this computer</button><button type="button" class="go big alt" data-act="to-online">${icon('globe')} Play online</button></div>`;
   }
 
+  const lobbyTickets = new Map<string, string>();
+  const excludedPlayers = new Set<string>();
+  const selectedPlayers = () => [me, ...(roomState?.people ?? [])
+    .filter(({ player }) => player !== me && !excludedPlayers.has(player)).map(({ player }) => player)].slice(0, G.MAX_PLAYERS);
+
   function lobbyHtml() {
     if (!link || link.status !== 'live' || !roomState) {
       const offline = link?.status === 'offline';
@@ -602,11 +607,15 @@ function start(root: HTMLElement) {
     }
     const people = roomState!.people;
     const creator = roomState!.creator === me;
-    const list = people.map(({ player, callsign }) => `<li>${esc(callsign)}${player === me ? ' (you)' : ''}</li>`).join('');
-    const canStart = creator && people.length >= 2;
+    const selected = selectedPlayers();
+    const list = people.map(({ player, callsign }) => `<li>${esc(callsign)}${player === me ? ' (you)' :
+      creator ? ` <button type="button" data-act="pick-player" data-player="${esc(player)}" aria-pressed="${selected.includes(player)}"
+        ${!selected.includes(player) && !excludedPlayers.has(player) ? 'disabled' : ''}>${excludedPlayers.has(player) ? 'Include' : selected.includes(player) ? 'Exclude' : 'Waiting for a slot'}</button>
+        <button type="button" data-act="remove-player" data-player="${esc(player)}" aria-label="Remove ${esc(callsign)} from the lobby">Remove</button>` : ''}</li>`).join('');
+    const canStart = creator && selected.length >= 2;
     const code = esc(link.room).split('').map(c => `<span>${c}</span>`).join('');
     return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
-      <p>${creator ? 'Tell your friends this code so they can join. Each shop and turn has two minutes.' : 'You are in! Waiting for the room maker to press Start.'}</p>
+      <p>${creator ? 'Tell your friends this code so they can join. Choose who plays, then start. Each turn has 15 seconds.' : 'You are in! Waiting for the room maker to press Start.'}</p>
       <ol class="people" aria-label="Players here">${list}</ol>
       <div class="row">${creator ? `<button type="button" class="go big" data-act="start"${canStart ? '' : ' disabled'}>${canStart ? `${icon('start')} Start` : 'Waiting for a friend…'}</button>` : ''}
       <button type="button" data-act="quit">Leave</button></div>`;
@@ -667,6 +676,12 @@ function start(root: HTMLElement) {
     else if (act === 'local') startLocal(Number(btn.dataset.n));
     else if (act === 'create') void startOnline(Room.newRoomCode(cryptoRandom), true);
     else if (act === 'join') joinTyped();
+    else if (act === 'pick-player' && roomState?.creator === me) {
+      const player = btn.dataset.player!;
+      if (!excludedPlayers.delete(player)) excludedPlayers.add(player);
+      render();
+    }
+    else if (act === 'remove-player' && roomState?.creator === me) link?.send({ kind: 'remove', player: btn.dataset.player! });
     else if (act === 'start') hostStart();
     else if (act === 'quit') quit();
     else if (act === 'banner') { banner = null; if (match?.phase === 'over') quit(); else step(); }
@@ -761,6 +776,12 @@ function start(root: HTMLElement) {
     } else if (resume) return;
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0;
     host = null; match = null; banner = null; shopPick = {}; paused = false; lastTurnKey = '';
+    const invite = new URL(location.href);
+    if (new URLSearchParams(invite.hash.slice(1)).has('key') || invite.searchParams.get('private') === '1') {
+      menuNote = 'Private invites require the encrypted Rockoon game.';
+      return renderOverlay();
+    }
+    excludedPlayers.clear();
     mode = 'online';
     history.replaceState(null, '', `#room=${code}`);
     const thisLink: RoomLink = link = new RoomLink(code, {
@@ -775,7 +796,10 @@ function start(root: HTMLElement) {
       },
     });
     bringIntoView();
-    const state = await thisLink.start(creator, saved?.ticket);
+    const ticket = saved?.ticket ?? lobbyTickets.get(code) ?? Array.from(crypto.getRandomValues(new Uint8Array(24)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    lobbyTickets.set(code, ticket);
+    const state = await thisLink.start(creator, ticket);
     if (!state || link !== thisLink) return;
     me = thisLink.player;
     mine = [me];
@@ -814,7 +838,7 @@ function start(root: HTMLElement) {
   }
 
   function hostStart() {
-    if (roomState?.creator === me) link?.send({ kind: 'start' });
+    if (roomState?.creator === me) link?.send({ kind: 'start', players: selectedPlayers() });
   }
 
   function quit() {

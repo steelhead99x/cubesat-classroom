@@ -2,8 +2,8 @@ import { MAX_BODY_BYTES, readSmallJson } from './games-token.mjs';
 import { ROOM_CODE } from './games/rockoon-wars/room.mjs';
 
 const SEAT = /^[0-9a-f]{48}$/;
-const KINDS = new Set(['create', 'join', 'sync', 'start', 'shop', 'ready', 'rise', 'fire']);
-const reply = (body, status) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+const KINDS = new Set(['create', 'join', 'sync', 'start', 'remove', 'shop', 'ready', 'rise', 'fire']);
+const reply = (body, status, headers) => Response.json(body, { status, headers: { 'cache-control': 'no-store', ...headers } });
 
 export async function rockoonRoom(request, env) {
   if (request.method !== 'POST') return reply({ error: 'Use POST.' }, 405);
@@ -18,13 +18,13 @@ export async function rockoonRoom(request, env) {
   if (typeof input?.room !== 'string' || !ROOM_CODE.test(input.room) || !KINDS.has(input.kind)) {
     return reply({ error: 'That room request is not valid.' }, 400);
   }
-  const { kind, version, buys, shot } = input;
+  const { kind, version, buys, shot, players, player } = input;
   const ticket = typeof input.ticket === 'string' && SEAT.test(input.ticket) ? input.ticket : null;
   const joining = kind === 'join' || kind === 'create';
   if (!joining && !ticket) return reply({ error: 'Join the room first.' }, 403);
   const limiter = joining ? env.GAME_TOKEN_LIMIT : env.ROCKOON_REQUEST_LIMIT;
   const { success } = await limiter.limit({ key: `rockoon:${request.headers.get('cf-connecting-ip') ?? 'unknown'}` });
-  if (!success) return reply({ error: 'Too many requests. Try again in a minute.' }, 429);
-  const result = await env.ROCKOON_ROOMS.getByName(input.room).request({ kind, ticket, version, buys, shot });
+  if (!success) return reply({ error: 'Too many requests. Try again in a minute.' }, 429, { 'retry-after': '60' });
+  const result = await env.ROCKOON_ROOMS.getByName(input.room).request({ kind, ticket, version, buys, shot, players, player });
   return reply(result.body, result.status);
 }

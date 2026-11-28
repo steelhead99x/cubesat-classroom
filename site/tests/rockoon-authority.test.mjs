@@ -106,8 +106,24 @@ test('the Worker bounds and rate-limits the new same-origin endpoint', async () 
   assert.equal((await post({ room: 'K7QX2', kind: 'join' })).status, 200);
   assert.equal(calls[0].name, 'K7QX2');
   env.ROCKOON_REQUEST_LIMIT = { limit: async () => ({ success: false }) };
-  assert.equal((await post({ room: 'K7QX2', kind: 'sync', ticket: 'a'.repeat(48) })).status, 429);
+  const limited = await post({ room: 'K7QX2', kind: 'sync', ticket: 'a'.repeat(48) });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('retry-after'), '60');
   assert.equal(calls.length, 1);
+});
+
+test('lobby retries keep the same seat and only the host can remove or select other seats', () => {
+  const { a, b, send } = lobby();
+  const ticket = '7'.repeat(48);
+  const joined = send('join', ticket).body.seat;
+  assert.equal(send('join', ticket).body.seat.player, joined.player);
+  assert.equal(send('create', a.ticket).body.seat.player, a.player);
+  assert.equal(send('create', b.ticket).status, 409);
+  assert.equal(send('remove', b.ticket, { player: joined.player }).body.state.people.length, 3);
+  assert.equal(send('remove', a.ticket, { player: joined.player }).body.state.people.length, 2);
+  assert.equal(send('sync', ticket).status, 403);
+  assert.equal(send('start', a.ticket, { players: [a.player, joined.player] }).body.state.host, null);
+  assert.deepEqual(send('start', a.ticket, { players: [a.player, b.player] }).body.state.host.order, [a.player, b.player]);
 });
 
 test('after a shot, the next crew gets a full turn after it is ready', () => {

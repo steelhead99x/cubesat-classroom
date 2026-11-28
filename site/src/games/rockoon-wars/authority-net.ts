@@ -17,7 +17,8 @@ export interface RoomState {
 }
 
 type Command =
-  | { kind: 'start' }
+  | { kind: 'start'; players: string[] }
+  | { kind: 'remove'; player: string }
   | { kind: 'ready' | 'rise'; version: number }
   | { kind: 'fire'; version: number; shot: { angle: number; power: number; weapon: string } }
   | { kind: 'shop'; version: number; buys: string[] };
@@ -44,6 +45,8 @@ export class RoomLink {
   #remoteUpdate = false;
   #deadline: number | null = null;
   #clockOffset = 0;
+  #retryDelay = 0;
+  #retryAfter = 0;
 
   now() {
     return performance.now() + this.#clockOffset;
@@ -57,7 +60,7 @@ export class RoomLink {
         if (notice <= (this.#seen.get(id) ?? 0)) return;
         this.#seen.set(id, notice);
         this.#remoteUpdate = true;
-        if (!this.#busy) this.#schedule();
+        if (!this.#busy && !this.#retryDelay) this.#schedule();
       },
       leave: id => { this.#seen.delete(id); },
     }, undefined, undefined, 'rockoon-authority-notices');
@@ -93,11 +96,16 @@ export class RoomLink {
     });
     const body = await response.json().catch(() => null);
     if (!response.ok || !body?.state) {
+      const retryAfter = response.headers.get('retry-after');
+      const seconds = retryAfter === null ? NaN : Number(retryAfter);
+      const delay = Number.isFinite(seconds) ? seconds * 1_000 : Date.parse(retryAfter ?? '') - Date.now();
+      this.#retryAfter = Number.isFinite(delay) ? Math.min(2_147_483_647, Math.max(0, delay)) : 0;
       const error = new Error(body?.error ?? 'We could not reach the game server.');
       if (response.status === 403 || response.status === 404 || response.status === 405) error.name = 'RoomClosed';
       throw error;
     }
     if (!Number.isFinite(body.serverNow)) throw new Error('The game server did not provide a clock.');
+    this.#retryDelay = this.#retryAfter = 0;
     this.#clockOffset = body.serverNow - (sentAt + performance.now()) / 2;
     return body;
   }
@@ -148,6 +156,10 @@ export class RoomLink {
 
   #schedule() {
     clearTimeout(this.#timer);
+    if (this.#retryDelay) {
+      this.#timer = setTimeout(() => void this.#tick(), Math.max(this.#retryDelay, this.#retryAfter));
+      return;
+    }
     const interval = this.#relay?.status === 'live' ? 12_000 : POLL_MS;
     const untilDeadline = this.#deadline === null ? Infinity : Math.max(250, this.#deadline - this.now());
     this.#timer = setTimeout(() => void this.#tick(), this.#remoteUpdate ? 250 : Math.min(interval, untilDeadline));
@@ -175,6 +187,7 @@ export class RoomLink {
     } catch (error) {
       if (this.#abort.signal.aborted) return;
       retry = (error as Error).name !== 'RoomClosed';
+      this.#retryDelay = Math.min(30_000, this.#retryDelay * 2 || POLL_MS);
       this.#set(retry ? 'connecting' : 'offline', retry ? 'Reconnecting…' : (error as Error).message);
     } finally {
       this.#busy = false;
