@@ -78,7 +78,14 @@ test('rocket releases above its pad and scores against the ring only', () => {
     assert.equal(result.hit.bullseye, points === 10);
     assert.equal(m.players[0].credits, R.START_CREDITS + 50 * points);
     assert.equal(m.players[1].score, 0);
-    assert.ok(result.blast, 'a landing makes a crater');
+    assert.ok(result.blast, 'a direct hit or a landing makes a burst');
+    if (points >= 2) {
+      assert.equal(result.blast.air, true);
+      assert.deepEqual(result.path.at(-1), [result.blast.x, result.blast.y]);
+      assert.ok(result.blast.y > ground[Math.floor(result.blast.x)]);
+      assert.deepEqual(m.field.terrain, ground, 'a burst in the sky leaves the hill intact');
+      continue;
+    }
     const centre = Math.floor(result.blast.x);
     assert.ok(m.field.terrain[centre] < ground[centre]);
     assert.notEqual(pad.x, centre, 'the nearby pad slides away from the impact');
@@ -484,8 +491,9 @@ test('the remaining committer can replay a stand-in copy after earlier players l
   assert.equal(R.fingerprint(Room.replay(four, snapshots, { gone: [a, b, c], me: watcher }).match), R.fingerprint(remaining));
 });
 
-test('v6 rooms (a broadcast per session, stand-in marks) ignore v5 and v4 snapshots', () => {
-  assert.equal(Room.ROOM_PROTOCOL, 6);
+test('v7 rooms ignore older replay rules', () => {
+  assert.equal(Room.ROOM_PROTOCOL, 7);
+  assert.equal(Room.cleanSnapshot({ p: 6, cs: 'GS-AA1', joined: 1, turns: {}, shops: {} }), null);
   assert.equal(Room.cleanSnapshot({ p: 5, cs: 'GS-AA1', joined: 1, turns: {}, shops: {} }), null);
   assert.equal(Room.cleanSnapshot({ p: 4, cs: 'GS-AA1', joined: 1, turns: {}, shops: {} }), null);
 });
@@ -896,4 +904,14 @@ test('a shot or shop list with a weapon that is not a known id is dropped, witho
     assert.deepEqual(s.turns, {}, `case ${i}`);
     assert.deepEqual(s.shops[1], ['rocket']);
   }
+});
+
+
+test('the committer can pass an expired turn with no shot', () => {
+  const { three, s, match, k } = threeAt(ids[1]);
+  const owner = three.order[match.turn];
+  delete s[owner].turns[k];
+  assert.equal(Room.commit(match, three, s, [], three.order[0]), false);
+  assert.equal(Room.commit(match, three, s, [], three.order[0], true), true);
+  assert.equal(Room.nextAction(match, three, s).kind, 'skip');
 });
