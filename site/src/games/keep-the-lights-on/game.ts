@@ -256,6 +256,8 @@ function init(root: HTMLElement) {
       <rect width="640" height="400" fill="#070b28"/>
       <rect x="0" y="0" width="${dayW}" height="400" fill="#14205c"/>
       <rect x="${dayW}" y="0" width="${640 - dayW}" height="400" fill="#080a1c"/>
+      <circle cx="70" cy="70" r="49" fill="none" stroke="#ffd23f" stroke-width="8" pathLength="24" stroke-dasharray=".25 1.75"/>
+      <circle cx="70" cy="70" r="68" fill="#ffbd4a" opacity=".06"/>
       <circle cx="70" cy="70" r="36" fill="#ffd23f" opacity="${0.9 + sunGlow}"/>
       <text x="70" y="122" text-anchor="middle" fill="#ffd23f" font-size="13" font-family="IBM Plex Mono, ui-monospace, monospace">SUN</text>
       <line x1="${dayW}" y1="24" x2="${dayW}" y2="376" stroke="#ea0303" stroke-width="3" stroke-dasharray="6 8"/>

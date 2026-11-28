@@ -20,6 +20,9 @@ function frame(id, name, art) {
 }
 
 const ART = {
+  recovery: `<path d="M44 78a36 34 0 0 1 72 0q-9-7-18 0-9-7-18 0-9-7-18 0-9-7-18 0" fill="${GOLD}"/><g fill="none" stroke="#fff" stroke-width="2"><path d="m44 78 34 28m-16-28 16 28m20-28-16 28m34-28-34 28"/></g><rect x="75" y="104" width="10" height="12" rx="2" fill="${FLAG}"/>`,
+  balloon: `<ellipse cx="76" cy="66" rx="22" ry="28" fill="${SKY}"/><path d="M70 43q-15 13-11 28" fill="none" stroke="#fff" stroke-width="3"/><path d="m72 92 4 6 4-6m-4 6v8" fill="none" stroke="#fff" stroke-width="2"/><rect x="70" y="105" width="12" height="10" rx="2" fill="${GOLD}"/><path d="M101 83h12m-12 8h8m-8 8h12" stroke="${SKY}" stroke-width="2"/>`,
+  swarm: [[80,58],[57,91],[100,95]].map(([x,y]) => `<g transform="translate(${x} ${y})" stroke="#fff" stroke-width="2" fill="none"><path d="m-8-6 16 12m0-12L-8 6"/><ellipse cx="-9" cy="-7" rx="7" ry="3"/><ellipse cx="9" cy="-7" rx="7" ry="3"/><ellipse cx="-9" cy="7" rx="7" ry="3"/><ellipse cx="9" cy="7" rx="7" ry="3"/><rect x="-4" y="-3" width="8" height="6" rx="2" fill="${GOLD}"/></g>`).join(''),
   // A balloon climbing off the hills, its rocket arcing through the gold ring.
   rockoon: `
     <path d="M30 112c14-10 26-7 38-3s24 2 34-6 20-7 30-2v40H30z" fill="#1d2a6b"/>
@@ -107,6 +110,6 @@ const ART = {
 };
 
 /** A game's mission patch as inline SVG. `game` is a key in ART. */
-export function patch(game, name) {
-  return frame(`patch-${game}`, name, ART[game]);
+export function patch(game, name, prefix = 'patch') {
+  return frame(`${prefix}-${game}`, name, ART[game]);
 }

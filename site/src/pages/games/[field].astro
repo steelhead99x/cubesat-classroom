@@ -1,4 +1,5 @@
 ---
+import GameHeading from '../../components/GameHeading.astro';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -12,9 +13,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell py-8" data-field={game.id}>
     <a href={base + '/games/'}>← All games</a>
-    <h1>{game.name}</h1><p class="lede">{game.brief}</p>
+    <GameHeading name={game.name} art={game.patch}>{game.brief}</GameHeading>
+    <div class="network">
     <CrewRoom />
     <button data-join>Join live on moq.pro</button><p data-network role="status">Play together on one device or join a live crew.</p>
+    </div>
+    <div class="roles">
     <section><h2>Field observer</h2><p>One observer opens the round. Give the crew time to lock in predictions before sharing the reading.</p>
       <button data-open>Open prediction round</button>
       <form data-report hidden><label>Observed reading ({game.unit}) <input type="number" required min="0" max={game.max} step="1" /></label>{game.id === 'recovery-clock' && <button type="button" data-clock>Start descent timer</button>}
@@ -26,7 +30,27 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       <form data-predict><label>Your estimate ({game.unit}) <input type="number" required min="0" max={game.max} step="1" /></label><button disabled>Lock prediction</button></form>
       <p data-result role="status">Waiting for an observer to open a round.</p>
     </section>
+    </div>
   </div><SiteFooter slot="footer" />
 </Base>
-<style>section {margin:1.2rem 0;padding:1rem;border:1px solid #8493b2;border-radius:.6rem} button,input {border:1px solid currentColor;padding:.6rem;border-radius:.4rem;margin:.3rem} button:disabled {opacity:.5} input {width:6rem} p {margin:.5rem 0}</style>
+<style>
+.network {margin:1rem 0;padding:1rem;border:1px solid #8596ac;border-radius:.8rem}
+.roles {display:grid;gap:1rem}
+section {min-width:0;padding:clamp(1rem,2.5vw,1.65rem);border-radius:1rem;background:linear-gradient(140deg,#122847,#0a1731);color:#f3f7ff;border-top:4px solid #77caff}
+section + section {border-color:#ffcf61}
+h2 {color:inherit;font-size:1.45rem}
+p {margin:.55rem 0;line-height:1.5}
+button,input {min-height:44px;border-radius:.5rem;padding:.5rem .8rem}
+button {background:#204d78;color:white;border:1px solid #80acd1;font-weight:700}
+section button {background:#ceeaff;color:#0a2339}
+section + section button {background:#ffdf91}
+button:disabled {background:#36465c;color:#d0dae6;border-color:#697c91}
+input {width:100%;max-width:100%;color:#10243d;background:white;border:1px solid #8da5bf;font:inherit}
+input[type=number] {max-width:9rem;font:600 1.25rem var(--font-mono)}
+label {display:grid;gap:.3rem;font-weight:600}
+form:not([hidden]) {display:grid;gap:.7rem;margin-top:.8rem;justify-items:start}
+form label {width:100%}
+[data-result] {border-top:1px solid #65758a;padding-top:.75rem}
+@media(min-width:760px){.roles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
 <script>import '../../games/field-game';</script>

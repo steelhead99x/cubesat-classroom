@@ -199,6 +199,7 @@ function init(root: HTMLElement) {
       <path d="M20 300 Q320 80 620 300" fill="none" stroke="#1d2a6b" stroke-width="3"/>
       <ellipse cx="320" cy="400" rx="280" ry="90" fill="#1d2a6b"/>
       <path d="M20 300h600" stroke="#ea0303" stroke-width="2"/>
+      <path d="M236 296a94 94 0 0 1 168 0m-147 11a70 70 0 0 1 126 0" fill="none" stroke="#6587a8" stroke-dasharray="3 7"/>
       <line x1="320" y1="338" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${beam}" stroke-width="${linked ? 4 : 2}" ${dash}/>
       <g transform="translate(320 338)">
         <path d="M-22 8a28 16 0 0 1 44-10" fill="#fff"/>
