@@ -1,18 +1,27 @@
 // Game rules for /games/keep-the-lights-on/. A sped-up 1U CubeSat power budget:
-// one 90-minute low-Earth orbit plays in 45 seconds. The numbers are a desk
-// model so a class can talk about sun, eclipse, loads and a safe-mode floor.
+// one ~90-minute low-Earth orbit plays in 45 seconds. Watts and watt-hours are
+// taken from flown 1U hardware (sources are in quest/m0/keep-the-lights-on.md).
 
-export const GAME_ORBIT_S = 45;
-export const REAL_ORBIT_MIN = 90;
-export const BATTERY_WH = 5;
+/** EnduroSat 1U Solar Panel: up to 2.4 W in LEO from one sun-pointing face. */
+export const SOLAR_W = 2.4;
+/** Clyde Space CS-1UEPS2-20 (and STARBUCK-NANO-PICO) integrated 1U pack: 20 Wh. */
+export const BATTERY_WH = 20;
+/** The run starts mid-ops, at 40% of nameplate, so the 20 Wh pack still feels tight. */
+export const START_FRACTION = 0.4;
+/** A 20% state-of-charge floor, in line with typical 1U EPS undervoltage / safe-mode practice. */
 export const SAFE_FRACTION = 0.2;
-export const SOLAR_W = 4.2;
+/** About 92.5 min at 400 km; the game uses a round 90 min so a class can do the arithmetic. */
+export const REAL_ORBIT_MIN = 90;
+export const GAME_ORBIT_S = 45;
+/** Bus computer and board keep-alive, about half a watt on a small 1U. */
 export const COMPUTER_W = 0.55;
+/** Recover is allowed once the pack is 5 percentage points above the floor. */
+export const RECOVER_MARGIN = 0.05;
 
 export const LOADS = {
-  beacon: { label: 'Beacon', watts: 0.35, hint: 'A short radio chirp so the ground can hear you. Uses a little power.' },
-  radio: { label: 'Radio', watts: 2.4, hint: 'A two-way contact with the ground station. Uses a lot of power.' },
-  camera: { label: 'Camera', watts: 1.9, hint: 'Takes one picture while it is on in sunlight.' },
+  beacon: { label: 'Beacon', watts: 0.25, hint: 'A 0.25 W UHF beacon chirp so the ground can hear you.' },
+  radio: { label: 'Radio', watts: 3.0, hint: 'A 1 W-class UHF downlink. The bus draws about 3 W while it transmits.' },
+  camera: { label: 'Camera', watts: 1.6, hint: 'A small 1U camera board, about 1.6 W, only counts a photo in sunlight.' },
 };
 
 export const LEVELS = [
@@ -25,49 +34,61 @@ export const LEVELS = [
     contacts: 0,
     photos: 0,
     beaconRequired: true,
-    contactS: 8,
+    contactS: 5,
+    contactWindows: [],
   },
   {
     id: 'one-contact',
     name: 'One contact',
-    summary: 'Hold a radio contact for a few seconds, then switch the radio off before the battery gets low.',
+    summary: 'Turn the radio on as the ground station comes into view, then switch it off.',
     orbits: 2,
     eclipse: 0.35,
     contacts: 1,
     photos: 0,
     beaconRequired: true,
-    contactS: 8,
+    contactS: 5,
+    contactWindows: [{ phase: 0.18, width: 0.22 }],
   },
   {
     id: 'long-night',
     name: 'Long night',
-    summary: 'This orbit has a longer eclipse. Switch the radio off in the dark or the battery will sag.',
+    summary: 'A longer eclipse. Make one contact in sunlight; the radio will sink the pack in the dark.',
     orbits: 2,
     eclipse: 0.48,
     contacts: 1,
     photos: 0,
     beaconRequired: true,
-    contactS: 8,
+    contactS: 5,
+    contactWindows: [{ phase: 0.16, width: 0.2 }],
   },
   {
     id: 'photo-pass',
     name: 'Photo pass',
-    summary: 'Take two pictures in sunlight. The camera only counts a photo when the sun is on the panels.',
+    summary: 'Take two pictures in sunlight and make one radio contact. The camera does not count in eclipse.',
     orbits: 3,
     eclipse: 0.38,
     contacts: 1,
     photos: 2,
     beaconRequired: true,
-    contactS: 8,
+    contactS: 5,
+    contactWindows: [{ phase: 0.22, width: 0.18 }],
   },
   {
-    id: 'twilight-survey', name: 'Twilight survey',
-    summary: 'Bring back three sunlit photos and two radio contacts. Save enough battery for the long nights.',
-    orbits: 3, eclipse: 0.45, contacts: 2, photos: 3, beaconRequired: true, contactS: 8,
+    id: 'twilight-survey',
+    name: 'Twilight survey',
+    summary: 'Two contacts and three sunlit photos, with long nights. Shed the radio after each pass.',
+    orbits: 3,
+    eclipse: 0.45,
+    contacts: 2,
+    photos: 3,
+    beaconRequired: true,
+    contactS: 5,
+    contactWindows: [{ phase: 0.14, width: 0.16 }, { phase: 0.36, width: 0.16 }],
   },
 ];
 
 export function createGame(level, seed = 1) {
+  const batteryWh = BATTERY_WH * START_FRACTION;
   return {
     level,
     seed,
@@ -75,8 +96,8 @@ export function createGame(level, seed = 1) {
     ended: false,
     won: false,
     message: '',
-    batteryWh: BATTERY_WH,
-    minBattery: 1,
+    batteryWh,
+    minBattery: START_FRACTION,
     safeMode: false,
     sunlit: true,
     phase: 0,
@@ -87,12 +108,30 @@ export function createGame(level, seed = 1) {
     photos: 0,
     cameraOnS: 0,
     beaconOnS: 0,
+    contactKey: '',
+    inContactWindow: false,
     stars: 0,
   };
 }
 
 export function sunlitAt(level, phase) {
   return phase < 1 - level.eclipse;
+}
+
+export function inContactWindow(level, phase) {
+  return !!contactWindowAt(level, phase);
+}
+
+export function contactWindowAt(level, phase) {
+  const windows = level.contactWindows ?? [];
+  for (let i = 0; i < windows.length; i += 1) {
+    const w = windows[i];
+    const half = w.width / 2;
+    let d = Math.abs(phase - w.phase);
+    if (d > 0.5) d = 1 - d;
+    if (d <= half) return `${i}@${w.phase}`;
+  }
+  return '';
 }
 
 export function loadWatts(game) {
@@ -112,12 +151,13 @@ export function setLoad(game, id, on) {
   if (!LOADS[id] || game.ended || game.safeMode) return game;
   game.loads[id] = !!on;
   if (id === 'camera' && !on) game.cameraOnS = 0;
+  if (id === 'radio' && !on) game.radioOnS = 0;
   return game;
 }
 
 export function recover(game) {
   if (game.ended || !game.safeMode) return game;
-  if (game.batteryWh / BATTERY_WH < SAFE_FRACTION + 0.05) return game;
+  if (game.batteryWh / BATTERY_WH < SAFE_FRACTION + RECOVER_MARGIN) return game;
   game.safeMode = false;
   game.loads = { beacon: true, radio: false, camera: false };
   return game;
@@ -130,16 +170,19 @@ export function step(game, _input, dt) {
   game.phase = (game.t / GAME_ORBIT_S) % 1;
   game.orbit = Math.min(game.level.orbits, Math.floor(game.t / GAME_ORBIT_S) + 1);
   game.sunlit = sunlitAt(game.level, game.phase);
+  const key = contactWindowAt(game.level, game.phase);
+  game.inContactWindow = !!key;
 
   const netW = solarWatts(game) - loadWatts(game);
-  game.batteryWh = Math.min(BATTERY_WH, Math.max(0, game.batteryWh + netW * dt / 3600 * (REAL_ORBIT_MIN * 60 / GAME_ORBIT_S)));
+  const scale = (REAL_ORBIT_MIN * 60) / GAME_ORBIT_S;
+  game.batteryWh = Math.min(BATTERY_WH, Math.max(0, game.batteryWh + netW * dt / 3600 * scale));
   game.minBattery = Math.min(game.minBattery, game.batteryWh / BATTERY_WH);
 
   if (game.batteryWh <= 0) {
     game.batteryWh = 0;
     game.ended = true;
     game.won = false;
-    game.message = 'The battery hit empty. The CubeSat went silent.';
+    game.message = 'The 20 Wh pack hit empty. The CubeSat went silent.';
     return game;
   }
 
@@ -148,19 +191,26 @@ export function step(game, _input, dt) {
     game.loads = { beacon: false, radio: false, camera: false };
     game.radioOnS = 0;
     game.cameraOnS = 0;
+    game.contactKey = '';
   }
 
   if (!game.safeMode && game.loads.beacon) game.beaconOnS += dt;
 
-  if (!game.safeMode && game.loads.radio) {
+  if (!game.safeMode && game.loads.radio && game.inContactWindow) {
+    if (game.contactKey !== key) {
+      game.contactKey = key;
+      game.radioOnS = 0;
+    }
     game.radioOnS += dt;
     if (game.radioOnS >= game.level.contactS) {
       game.contacts += 1;
       game.radioOnS = 0;
       game.loads.radio = false;
+      game.contactKey = `done:${key}`;
     }
-  } else {
+  } else if (!game.inContactWindow) {
     game.radioOnS = 0;
+    if (game.contactKey && !String(game.contactKey).startsWith('done:')) game.contactKey = '';
   }
 
   if (!game.safeMode && game.loads.camera && game.sunlit) {
@@ -184,16 +234,17 @@ export function step(game, _input, dt) {
     game.won = ok;
     if (ok) {
       const margin = game.minBattery - SAFE_FRACTION;
-      game.stars = margin >= 0.25 ? 3 : margin >= 0.1 ? 2 : 1;
-      game.message = `You finished ${game.level.orbits} orbits with the battery still up.`;
+      game.stars = margin >= 0.15 ? 3 : margin >= 0.08 ? 2 : 1;
+      const pct = Math.round(game.minBattery * 100);
+      game.message = `Lowest charge was ${pct}% on the 20 Wh pack, still above the 20% floor.`;
     } else if (!beaconOk) {
       game.message = 'The beacon was off too often, so the ground could not hear you.';
     } else if (game.contacts < game.level.contacts) {
-      game.message = `You needed ${game.level.contacts} radio contact${game.level.contacts === 1 ? '' : 's'}, and got ${game.contacts}.`;
+      game.message = `You needed ${game.level.contacts} radio contact${game.level.contacts === 1 ? '' : 's'} while a station was in view, and got ${game.contacts}.`;
     } else if (game.photos < game.level.photos) {
       game.message = `You needed ${game.level.photos} photo${game.level.photos === 1 ? '' : 's'} in sunlight, and got ${game.photos}.`;
     } else {
-      game.message = 'The battery dropped into safe mode. Try switching the radio off in the dark.';
+      game.message = 'The pack dropped through the 20% floor and went to safe mode. Shed the radio in eclipse.';
     }
   }
   return game;

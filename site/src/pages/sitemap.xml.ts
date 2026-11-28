@@ -30,6 +30,7 @@ export async function GET() {
     '/volunteer/',
     '/privacy/',
     '/terms/',
+    '/support/',
     '/hub/mobile/',
     '/hub/lessons/',
     '/hub/station/',

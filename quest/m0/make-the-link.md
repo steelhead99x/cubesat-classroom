@@ -1,23 +1,27 @@
-# [S] Add the Make the Link radio link-budget game
+# [S] Rework Make the Link into a pass-tracking game
 
 ## Goal
 
-The public site has a new solo browser game at `/games/make-the-link/` that teaches a UHF CubeSat link budget during a pass. It is listed on the Games page and in Play & learn, has a lesson in the quest collection, and ships with tests for the game rules.
+`/games/make-the-link/` is a timing and aiming game through a UHF pass, not a lesson page of power/rate buttons. The player feels the tradeoff in the first ten seconds: a wide, weak dipole versus a 12° dish that drops the link if you miss. Sound is muted by default. The MoQ class room and solo fallback stay.
 
 ## Plan
 
-1. Add pure game rules in `site/src/games/make-the-link/logic.mjs` (free-space path loss, received power, SNR, bitrate, antenna gain and packet counts) and a `node:test` file that exercises those rules.
-1b. Add a class room over MoQ in `site/src/games/make-the-link/net.ts`, using the same `POST /api/games/moq-token` flow, `@moq/net` and the MoQ.pro relay as Catch the Pass. Register `make-the-link` in `site/src/games-token.mjs`. Without a token the game still plays alone.
-2. Add the game page, how-to steps, and a DOM/SVG player in `site/src/pages/games/make-the-link.astro` and `site/src/games/make-the-link/`. Follow the existing Catch the Pass chrome: crumbs, 44px taps, reserved stage height, `aria-live` status, and a classroom note that this is a sped-up desk model.
-3. List the game on `site/src/pages/games/index.astro`, in `site/src/components/PlayLearn.astro`, in the sitemap, and with a mission patch in `site/src/games/patches.mjs`.
-4. Add the student lesson `site/src/content/quests/make-the-link.md` (order 12 on this branch, off current main; after Keep the Lights On lands this becomes 13) and a row in this log’s browser table.
-5. Rebuild the static site (`npm test` and `npm run build` in `site/`). `docs/` was rebuilt with `npm run build:github`. Other open game pull requests edit the same list page, Play & learn, sitemap, patches, `quest/README.md` and `docs/`. Whichever merges later needs a rebase and that rebuild run again. Do not merge or deploy this pull request automatically.
-6. Do not add or modify `.github/workflows`.
+1. Keep the link budget in `site/src/games/make-the-link/logic.mjs` honest, with tests in `site/tests/make-the-link.test.mjs`. Sources (checked 28 Nov 2026):
+   - Frequency: 437 MHz, a common IARU-coordinated amateur CubeSat downlink band (435–438 MHz).
+   - Bitrate: 9600 bit/s GMSK/AX.25 is a standard amateur CubeSat downlink; 1200 bit/s is the slower fallback.
+   - Path loss: ITU-R P.525 free-space formula, `20 log10(d_km) + 20 log10(f_MHz) + 32.45`.
+   - Antenna: a half-wave dipole is 2.15 dBi. A small classroom Yagi is modeled at 10 dBi with a 28° half-power beam. A compact dish/helix is modeled at 16 dBi with a 12° beam. Pointing loss is 3 dB at the beam edge (the half-power definition).
+   - Transmitter: 10 mW, 100 mW and 1 W (10 / 20 / 30 dBm), typical CubeSat beacon-to-1 W-class settings.
+   - Range: an ISS-class orbit around 400 km at 51.6° inclination; overhead range is a few hundred kilometres, horizon range a couple of thousand.
+2. The player aims along the pass (drag the sky or arrow keys). A dish left on the rise horizon misses the goal; tracking with a sensible power and rate can win.
+3. The stage comes first (16:10, min-height 16 rem) with a ground station in the foreground, a beam cone, and the CubeSat on the pass. HUD sits on the canvas. Level chips stay hidden until Levels is pressed. First visit shows a short start card.
+4. WebAudio (`feel.ts`) is muted by default, with a Muted/Sound toggle and the M key. Short `navigator.vibrate` pulses on packets, lock and miss.
+5. Keep `net.ts`, the token allowlist, 44 px taps, low CLS, and the solo fallback. Do not edit `.github/workflows`. Do not merge or deploy this pull request automatically.
 
 ### How to check
-- [ ] Pressing **Play with others** asks `/api/games/moq-token` for this game and, when the relay is configured, publishes a station track. When the token endpoint answers 503, the game stays playable on this computer.
 
-- [ ] `npm test` in `site/` reports a passing `make-the-link` test file, and `npm run build` completes.
-- [ ] At 360px and 1280px, `/games/make-the-link/` has a reserved stage (no jumpy height) and layout shift stays close to 0 (well under 0.1). Taps on the game controls are at least 44px tall.
-- [ ] Level 1 can be finished on 100 mW and Slow with the dipole. A low pass on 10 mW Fast with a dipole misses the goal. Leaving 1 W on for all of **Power care** is a loss even if the packet count is reached.
-- [ ] `quest --root . check` exits 0, and the pull request was not merged automatically.
+- [ ] `npm test` in `site/` reports a passing `make-the-link` test file, including pointing-loss and “dish left at the horizon misses” cases, and `npm run build` completes.
+- [ ] At 360 px and 1280 px the pass stage is visible without a level-list wall, reserved height does not jump, and layout shift stays close to 0 (well under 0.1). Game controls are at least 44 px tall.
+- [ ] Level 1 can be finished by tracking with 100 mW and 1200 bit/s on a dipole. A dish that is not tracked misses a distant pass.
+- [ ] Sound starts muted. Play with others still asks `/api/games/moq-token` and stays playable on a 503.
+- [ ] Before/after screenshots are under `/workspace/cubesat/games-rework/`. `quest --root . check` exits 0, and the pull request was not merged automatically.

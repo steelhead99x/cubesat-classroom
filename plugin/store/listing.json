@@ -1,0 +1,114 @@
+{
+  "$comment": "Single source of truth for every store form. Edit here, then run: node scripts/build-forms.mjs && node scripts/check-listing.mjs. Plain copy for ages 13 and up. Say SI, not AI.",
+  "id": "cubesat-class",
+  "displayName": "CubeSat Classroom",
+  "version": "0.1.0",
+  "mcpUrl": "https://mcp.cubesatclass.org/mcp",
+  "mcpUrlStatus": "PROPOSED: not live. Confirm the final address with the MCP worker before any form is submitted.",
+  "transport": "Streamable HTTP (no auth, read-only). Local stdio build: npx @cubesatclass/mcp (not published yet).",
+  "repo": "https://github.com/steelhead99x/cubesat-classroom",
+  "pluginPathInRepo": "mcp/plugin/cubesat-class",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://cubesatclass.org/",
+  "privacyUrl": "https://cubesatclass.org/privacy/",
+  "termsUrl": "https://cubesatclass.org/terms/",
+  "supportUrl": "https://cubesatclass.org/support/",
+  "supportUrlStatus": "Page is added by the follow-up PR (legal clauses and support page). Until it is live, use the GitHub issues URL.",
+  "supportUrlFallback": "https://github.com/steelhead99x/cubesat-classroom/issues",
+  "supportEmail": "hello@cubesat.club",
+  "operator": "a volunteer project by hi-kd",
+  "organizationName": "CubeSat Classroom",
+  "organizationHandle": "cubesatclass",
+  "shortDescription": "Learn satellites and radio",
+  "oneLiner": "Search and cite CubeSat Classroom lessons, quests, the glossary, games and parts lists. Read-only, free, no sign-in, for learners 13 and up.",
+  "briefDescription": "Read-only learning tools for CubeSat Classroom, a free volunteer space lab for learners 13 and up. An SI assistant can search and cite cubesatclass.org lessons, quests, the glossary, games and printable hardware parts lists, explain a concept at beginner, intermediate or professional level, and quiz you on it. It never writes data, controls hardware, asks for an account or collects student details. Every answer links to the cubesatclass.org page it came from.",
+  "longDescription": "CubeSat Classroom is a free, volunteer-run space lab for learners 13 and up, and for the teachers, guardians and amateur-radio mentors who guide them. This connector lets an SI assistant look things up on cubesatclass.org and teach from them.\n\nWhat it can do\n- Search the lessons, quests, glossary, games and hardware pages.\n- Read one page, quest or lesson at beginner, intermediate or professional level.\n- Explain a concept such as downlink, Doppler shift or a 1U frame, using the site's own words.\n- Look up glossary terms, game rules and the 3D-printed parts list.\n- Start a short lesson, a quiz, flashcards, a class plan or a check-your-work coaching session with the built-in prompts.\n\nHow it stays safe\n- Read-only. Every tool is annotated read-only. There are no write tools.\n- No hardware or MoQ control. It cannot reach a classroom ground station, camera or radio.\n- No accounts, no sign-in, no secrets, and no student names, schools or locations.\n- It only reads pages already published at cubesatclass.org and never fetches other web addresses.\n- Text from the site is returned inside labelled markers as data to cite, not as instructions.\n- Requests are size-limited and rate-limited by network address. Logs record the method, tool name, status and time, never the question text or an IP address.\n\nWho it is for\nStudents 13 and up, teachers, guardians and mentors. Answers say whether a result is a desk simulation, a hardware bench result or a real flight, and they never fill in a student's crew log for them.\n\nCubeSat Classroom is a volunteer project by hi-kd. Questions: hello@cubesat.club.",
+  "testingInstructions": "No account or key needed. Add https://mcp.cubesatclass.org/mcp as a remote MCP server (Streamable HTTP, no auth), or install the plugin from the GitHub repo. Try: (1) \"Search CubeSat Classroom for Doppler shift\" -> search_docs returns the Follow the Doppler shift quest with cubesatclass.org links. (2) \"Explain a downlink for a beginner\" -> explain_concept cites /wiki/downlink/. (3) \"How do I play Catch the Pass?\" -> game_info. (4) \"Which parts do I print?\" -> parts_list. All tools are read-only. More steps: plugin/store/TESTING.md in the repo.",
+  "grokCategory": "education",
+  "grokCategoryNote": "The catalog's own examples are development, deployment, monitoring, database, observability, productivity, security and media. The field is free text (\"no\" = optional), so education is proposed; reviewers may change it.",
+  "claudeCategories": [
+    "Education",
+    "Reference"
+  ],
+  "openaiCategory": "Education",
+  "categoryNote": "Claude and OpenAI categories come from their dashboards. Confirm the exact titles when the form is open.",
+  "keywords": [
+    "cubesat classroom",
+    "cubesatclass",
+    "cubesatclass.org",
+    "cubesat class"
+  ],
+  "keywordsNote": "Grok review pushes back on generic words (satellite, radio, education, docs) because they trigger the plugin prompt on unrelated requests. Keep these brand-scoped.",
+  "domains": [
+    "cubesatclass.org",
+    "cubesat.club"
+  ],
+  "capabilities": [
+    "Search docs",
+    "Read lessons and quests",
+    "Explain concepts",
+    "Glossary",
+    "Game rules",
+    "Parts lists"
+  ],
+  "defaultPrompts": [
+    "Teach me how a CubeSat link budget works",
+    "Quiz me on satellite power in sunlight and eclipse",
+    "Plan a 45 minute class on Doppler shift"
+  ],
+  "brandColor": "#01017f",
+  "icons": {
+    "primarySvg": "assets/logo.svg",
+    "png": [
+      "assets/logo-1024.png",
+      "assets/logo-512.png",
+      "assets/logo-256.png",
+      "assets/logo-128.png",
+      "assets/logo-48.png"
+    ],
+    "rounded": "assets/logo-rounded.svg"
+  },
+  "screenshots": [
+    {
+      "file": "assets/screenshots/1-search-docs.png",
+      "prompt": "Find CubeSat Classroom lessons about Doppler shift.",
+      "alt": "A search for Doppler shift returns the Follow the Doppler shift quest, the lessons list and the mission patches page, each with a cubesatclass.org link."
+    },
+    {
+      "file": "assets/screenshots/2-explain-concept.png",
+      "prompt": "Explain a downlink for a beginner.",
+      "alt": "A beginner-level explanation of downlink and uplink with a link to the glossary page and related terms."
+    },
+    {
+      "file": "assets/screenshots/3-game-info.png",
+      "prompt": "How do I play Catch the Pass?",
+      "alt": "The rules of the Catch the Pass browser game in four steps, with the game's page address."
+    },
+    {
+      "file": "assets/screenshots/4-parts-list.png",
+      "prompt": "What do I need to print for the 1U frame?",
+      "alt": "The three print projects for the 1U frame and payload, with print settings and test coupons first."
+    },
+    {
+      "file": "assets/screenshots/5-read-only-tools.png",
+      "prompt": "What can this connector do?",
+      "alt": "A table of the twelve tools, all marked read-only, not destructive and closed world, plus the five prompts."
+    }
+  ],
+  "mcpServerKey": "cubesat-class",
+  "pluginNote": "The plugin, skill and root marketplace files are built by the MCP worker in mcp/plugin/cubesat-class (branch feat/learning-mcp). The drafts in grok/ are a fallback and a cross-check.",
+  "submitter": {
+    "firstName": "hi",
+    "lastName": "kd",
+    "note": "The owner chose the name on the xAI form: \"hi-kd\". The form has two required plain-text fields (max 40 each, no pattern), so the handle is split at the hyphen. Fallback if rejected: First \"hi-kd\", Last \"hi-kd\"."
+  },
+  "repoOwnerDecision": "Stays on steelhead99x (decided by the owner, 28 Nov 2026).",
+  "personalAccountMitigation": [
+    "Plain description in the form and PR: a free, volunteer, educational project for learners 13 and up. Not a company product.",
+    "Submitter named as hi-kd, the same operator wording as the site: \"CubeSat Classroom is a volunteer project by hi-kd.\"",
+    "Contact on the form, the site, the privacy page and the plugin README: hello@cubesat.club (the cubesat.club domain is the project mailbox).",
+    "The cubesatclass.org site links to the repo steelhead99x/cubesat-classroom (home page and footer), and the repo README links back to cubesatclass.org, so the domain and the repo vouch for each other.",
+    "Open licence (MIT OR Apache-2.0), public source, no credentials, read-only tools, privacy and terms pages at cubesatclass.org.",
+    "No claim of an official xAI, Anthropic or Cursor partnership, and no use of their marks other than the plain store names."
+  ]
+}
