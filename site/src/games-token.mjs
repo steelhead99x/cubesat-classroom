@@ -19,8 +19,8 @@ export const TOKEN_TTL = 600;
 // Keep older namespaces for cached clients. Terrain rules replay in their own rooms; v3 added
 // the moving target, v4 rooms (room.mjs ROOM_PROTOCOL) let the next player take over when
 // the host leaves, which older clients can't follow, and v5 marks history copied on a stand-in's
-// word, which v4 clients would misread. v6 gives each relay session its own broadcast path.
-const GAMES = { 'recovery-clock': { rooms: false }, 'balloon-watch': { rooms: false }, 'swarm-count': { rooms: false }, 'catch-the-pass': { rooms: false }, 'keep-the-lights-on': { rooms: false }, 'make-the-link': { rooms: false }, 'hold-the-point': { rooms: false }, 'read-the-beacon': { rooms: false }, 'pick-the-orbit': { rooms: false }, 'rockoon-battle': { rooms: true }, 'rockoon-battle-v2': { rooms: true }, 'rockoon-battle-v3': { rooms: true }, 'rockoon-battle-v4': { rooms: true }, 'rockoon-battle-v5': { rooms: true }, 'rockoon-battle-v6': { rooms: true }, 'rockoon-wars': { rooms: true } };
+// word, which v4 clients would misread.
+const GAMES = { 'recovery-clock': { rooms: false }, 'balloon-watch': { rooms: false }, 'swarm-count': { rooms: false }, 'catch-the-pass': { rooms: false }, 'keep-the-lights-on': { rooms: false }, 'make-the-link': { rooms: false }, 'hold-the-point': { rooms: false }, 'read-the-beacon': { rooms: false }, 'pick-the-orbit': { rooms: false }, 'rockoon-battle': { rooms: true }, 'rockoon-battle-v2': { rooms: true }, 'rockoon-battle-v3': { rooms: true }, 'rockoon-battle-v4': { rooms: true }, 'rockoon-battle-v5': { rooms: true }, 'rockoon-battle-v6': { rooms: true }, 'rockoon-battle-v7': { rooms: true }, 'rockoon-wars': { rooms: true } };
 const ROOM = 'live';
 const ROOM_CODE = /^[A-HJ-NP-Z2-9]{5}$/;
 const PLAYER_ID = /^[0-9a-f]{12}$/;

@@ -182,3 +182,4 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Prepare the CubeSat Classroom plugin store listing](/quest/m0/plugin-store-listing.md)
 - [Describe the learning connector in Privacy and Terms, and add a support page](/quest/m0/connector-privacy-and-support.md)
 - [Add a read-only learning MCP server, plugin and skill for cubesatclass.org](/quest/m0/learning-mcp.md)
+- [Rate-limit IPv6 callers of the learning MCP server by their /64](/quest/m0/mcp-ipv6-rate-limit.md)
