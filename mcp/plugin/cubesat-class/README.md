@@ -22,7 +22,8 @@ or, on older versions:
 | `.cursor-plugin/plugin.json` | Cursor Marketplace |
 | `skills/cubesat-class/SKILL.md` | Any Agent Skills client |
 | `AGENTS.md` | Agents that read AGENTS.md |
-| `assets/icon.png`, `assets/logo.svg` | Store listings |
+| `assets/logo-512.png` | Logo (navy plate, 512×512), the same file as `plugin/store/assets/logo-512.png` |
+| `LICENSE-MIT`, `LICENSE-APACHE` | Licence copies, so this folder can be published as its own repo |
 
 No account, no keys, no settings. Privacy: https://cubesatclass.org/privacy/ · Terms: https://cubesatclass.org/terms/
 

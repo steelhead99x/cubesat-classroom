@@ -54,9 +54,35 @@ test('plugin manifests agree on name, URLs and the endpoint', () => {
   assert.equal(mcp.mcpServers['cubesat-class'].url, 'https://mcp.cubesatclass.org/mcp');
   assert.equal(mcp.mcpServers['cubesat-class'].type, 'streamable-http');
   assert.equal(dotMcp.mcpServers['cubesat-class'].url, 'https://mcp.cubesatclass.org/mcp');
-  assert.ok(statSync(join(root, base, 'assets/icon.png')).size > 1000);
+  assert.ok(statSync(join(root, base, 'assets/logo-512.png')).size > 1000);
   const all = JSON.stringify([portable, claude, cursor, mcp, dotMcp]);
   assert.doesNotMatch(all, /authorization|bearer|token|secret|api[_-]?key/i, 'no credentials in any manifest');
+});
+
+test('plugin keywords stay brand-scoped and the folder works as its own repo', () => {
+  const base = 'plugin/cubesat-class/';
+  const brand = ['cubesat classroom', 'cubesatclass', 'cubesatclass.org', 'cubesat class'];
+  const manifests = ['plugin.json', '.claude-plugin/plugin.json', '.cursor-plugin/plugin.json'].map(f => JSON.parse(read(base + f)));
+  const markets = ['../.claude-plugin/marketplace.json', '../.cursor-plugin/marketplace.json'].map(f => JSON.parse(read(f)));
+  for (const m of [...manifests, ...markets.map(x => x.plugins[0])]) {
+    assert.equal(m.name, 'cubesat-class');
+    assert.deepEqual(m.keywords, brand, 'generic keywords trigger the plugin on unrelated requests');
+  }
+  // Every relative path a manifest names must resolve inside the plugin folder, so the folder
+  // can be copied out and published on its own (Cursor reads plugin.json at the repo root).
+  const paths = JSON.stringify(manifests).match(/"(\.\/)?(assets|skills)\/[^"]+"/g) ?? [];
+  assert.ok(paths.length >= 3);
+  for (const p of paths) {
+    const rel = p.slice(1, -1).replace(/^\.\//, '');
+    assert.doesNotMatch(rel, /\.\./);
+    assert.ok(statSync(join(root, base, rel)).isFile(), rel);
+  }
+  for (const f of ['LICENSE-MIT', 'LICENSE-APACHE', 'README.md', 'mcp.json', 'skills/cubesat-class/SKILL.md']) {
+    assert.ok(statSync(join(root, base, f)).isFile(), f);
+  }
+  const png = readFileSync(join(root, base, 'assets/logo-512.png'));
+  assert.equal(png.readUInt32BE(16), 512);
+  assert.equal(png.readUInt32BE(20), 512);
 });
 
 test('SKILL.md follows the Agent Skills format and always cites cubesatclass.org', () => {
