@@ -160,7 +160,7 @@ function init(root: HTMLElement) {
 
   // ---- The class room over MoQ ----
   type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
-  type StationState = { cs: string; [k: string]: unknown };
+  type StationState = import('./net').StationState;
   let mode: 'missions' | 'live' = 'missions';
   let classroom: { status: ClassStatus; callsign: string; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
   const classStatus = root.querySelector<HTMLElement>('[data-class-status]');
@@ -181,16 +181,34 @@ function init(root: HTMLElement) {
   function publish(force = false) {
     if (mode !== 'live' || !classroom) return;
     classroom.sendStation(snapshot(), force);
+    paintClassBoard();
   }
+  let nextBoardPaint = 0;
+  let boardTimer = 0;
   function paintClassBoard() {
+    if (boardTimer) return;
+    boardTimer = window.setTimeout(renderClassBoard, Math.max(0, nextBoardPaint - performance.now()));
+  }
+  function renderClassBoard() {
+    boardTimer = 0;
+    nextBoardPaint = performance.now() + 200;
     const board = root.querySelector('[data-class-board]');
     const total = root.querySelector('[data-class-total]');
     const feedEl = root.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
+    const local = snapshot();
+    const crew = [local, ...peers.values()].filter(s => s.level === local.level);
+    const first = crew.filter(s => s.command !== 0 && s.command * s.errorDeg > 0);
+    const second = crew.filter(s => s.inContact && Math.abs(s.errorDeg) <= 3 && !s.saturated);
+    const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
+    const result = root.querySelector('[data-crew-result]');
+    if (result) result.textContent = classroom?.status === 'live'
+      ? (paired ? 'Team goal met!' : `Same mission: ${crew.length} station(s). First role: ${first.length} · second role: ${second.length}`)
+      : 'Join the live class to try the team goal.';
     if (board) {
-      board.replaceChildren(...[...peers.values()].map(s => {
+      board.replaceChildren(...[...peers.values()].slice(0, 12).map(s => {
         const li = document.createElement('li');
         li.textContent = `${s.cs}: error ${s.errorDeg.toFixed(1)}°${s.inContact ? ' · in contact' : ''}${s.saturated ? ' · wheel full' : ''}`;
         return li;

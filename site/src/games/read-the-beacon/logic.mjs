@@ -104,6 +104,11 @@ export const LEVELS = [
     retran: 2,
     need: 7,
   },
+  {
+    id: 'last-downlink', name: 'Last downlink',
+    summary: 'Recover nine of ten frames before contact ends. Six are damaged and you can request only one repeat.',
+    frames: 10, flip: 6, retran: 1, need: 9,
+  },
 ];
 
 function mulberry(seed) {

@@ -1,4 +1,5 @@
 ---
+import CrewRoom from '../../components/CrewRoom.astro';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -40,6 +41,7 @@ const hex = '0123456789ABCDEF'.split('');
         ))}
       </div>
       <div data-live class="live-note" hidden>
+        <CrewRoom />
         <p data-class-status aria-live="polite">Not connected.</p>
         <p class="small">Everyone in the class room shares telemetry over MoQ. Stations are anonymous call signs. There are no names and no chat. If the relay is offline, you can still play on this computer.</p>
       </div>
@@ -84,6 +86,9 @@ const hex = '0123456789ABCDEF'.split('');
     <div class="class-board" data-class-panel hidden>
       <h3 class="t-label">Stations playing now</h3>
       <p data-class-total class="small">Press “Play with others” to join.</p>
+      <h3>Cross-check the downlink</h3>
+      <p>Hold a damaged frame while another station checks a clean copy of the same sequence. Pick the same level and advance together.</p>
+      <p data-crew-result></p>
       <ol data-class-board class="log"></ol>
       <h3 class="t-label">Heard in the class</h3>
       <ul data-class-feed class="log"></ul>

@@ -39,6 +39,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <div class="overlay" data-overlay hidden></div>
       </div>
       <p class="air" data-air hidden></p>
+      <details data-pressure hidden><summary>Barometer challenge</summary>
+        <p>Will the balloon reach release above or below 900 hPa? Pick a forecast and compare with the crew.</p>
+        <button type="button" data-forecast="high">900 hPa or higher</button>
+        <button type="button" data-forecast="low">Below 900 hPa</button>
+        <p data-forecast-result role="status"></p>
+      </details>
       <div class="controls" data-controls role="group" aria-label="Aim and launch">
         <div class="grp">
           <button type="button" data-adj="angle:1" aria-label="Aim more to the left">◀</button>
