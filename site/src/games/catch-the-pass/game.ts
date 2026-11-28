@@ -753,6 +753,9 @@ function init(root: HTMLElement) {
     // Elevation grid
     ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '11px "IBM Plex Mono", monospace'; ctx.lineWidth = 1;
     ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.setLineDash([2, 6]);
+    for (const az of [-60, -30, 0, 30, 60]) {
+      ctx.beginPath(); ctx.moveTo(toX(az), pad.t); ctx.lineTo(toX(az), gy); ctx.stroke();
+    }
     for (const el of [30, 60]) { ctx.beginPath(); ctx.moveTo(pad.l, toY(el)); ctx.lineTo(w - pad.r, toY(el)); ctx.stroke(); ctx.fillText(el + '°', 6, toY(el) + 4); }
     ctx.setLineDash([]);
     // Ground: two rows of hills and a ground station dish that points where your antenna points

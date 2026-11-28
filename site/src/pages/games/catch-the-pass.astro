@@ -1,5 +1,7 @@
 ---
 import CrewRoom from '../../components/CrewRoom.astro';
+import GameHeading from '../../components/GameHeading.astro';
+import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -15,10 +17,9 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
 ---
 <Base title="Catch the Pass | CubeSat Classroom games" description="Track a CubeSat across the sky with a ground-station antenna, choose a LoRa spreading factor and download its packets before it sets. A free browser game." canonical={siteOrigin + '/games/catch-the-pass/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell py-8 sm:py-12">
+  <div class="shell game-page game-pass py-8 sm:py-12">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Catch the Pass</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <h1>Catch the Pass</h1>
-    <p class="lede mt-2">Keep your antenna on the CubeSat as it crosses the sky, and catch its packets before it sets.</p>
+    <GameHeading name="Catch the Pass" art="pass">Keep your antenna on the CubeSat as it crosses the sky, and catch its packets before it sets.</GameHeading>
 
     <section class="ctp mt-5" data-ctp aria-labelledby="ctp-title">
       <h2 id="ctp-title" class="sr-only">Game</h2>

@@ -1,0 +1,28 @@
+.game-page {--instrument:#88cffa}
+.game-power {--instrument:#ffdb76}
+.game-point {--instrument:#c3b1ff}
+.game-beacon {--instrument:#91ebca}
+.game-orbit {--instrument:#ffb896}
+.game-rockoon {--instrument:#ffcb72}
+.game-page section:is([data-ctp],[data-htp],[data-ktlo],[data-mtl],[data-pto],[data-rtb],[data-rw]) {border:1px solid #495d81;border-top:3px solid var(--instrument);box-shadow:0 12px 32px #08133226}
+.game-page .dash .numbers > div {min-width:0;padding:.3rem .55rem;border-left:2px solid var(--instrument);background:#ffffff08}
+.game-page .dash .numbers dd {color:#fff;font-variant-numeric:tabular-nums}
+.game-page .stage {outline:1px solid #7488b455;outline-offset:-1px}
+.game-page .class-board:not([hidden]) {margin-top:1rem;border-inline-start:4px solid #456a99;padding:.85rem 1rem;background:color-mix(in srgb,currentColor 5%,transparent);border-radius:.45rem}
+.game-rockoon details[data-pressure]:not([hidden]) {padding:.35rem .7rem;background:#182548;border-radius:.6rem;color:white}
+.game-rockoon details[data-pressure] summary {cursor:pointer;font-weight:650}
+.game-page .play-controls {min-width:0}
+@media(min-width:1080px){
+.game-page .play-layout {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(19rem,1fr);align-items:start;gap:1rem}
+.game-page .play-layout .stage {margin-top:0}
+.game-page .play-controls {padding:.65rem;background:#080e2d;border:1px solid #36466a;border-radius:.75rem}
+.game-page .play-controls .deck {margin:0}
+.game-page .play-controls .deck,.game-page .play-controls .sliders {display:flex;flex-direction:column;align-items:stretch;gap:.65rem}
+}
+@media(max-width:640px){
+.game-page .levels {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;scroll-padding-inline:.3rem}
+.game-page .levels button {flex:none;white-space:nowrap}
+.game-page .dash .numbers > div {padding:.15rem .3rem}
+}
+.game-page .play-layout .stage {width:100%;min-width:0}
+.game-page .play-layout .overlay {overflow:auto}

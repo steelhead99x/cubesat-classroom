@@ -1,5 +1,7 @@
 ---
 import CrewRoom from '../../components/CrewRoom.astro';
+import GameHeading from '../../components/GameHeading.astro';
+import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -13,10 +15,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Make the Link | CubeSat Classroom games" description="Close a UHF radio link during a CubeSat pass. Pick transmit power, bitrate and a ground antenna, and catch packets before it sets. A free browser game." canonical={siteOrigin + '/games/make-the-link/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell py-8 sm:py-12">
+  <div class="shell game-page game-link py-8 sm:py-12">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Make the Link</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <h1>Make the Link</h1>
-    <p class="lede mt-2">Watch the range grow and shrink during a pass, then pick a power, bitrate and antenna that still close the link.</p>
+    <GameHeading name="Make the Link" art="link">Watch the range grow and shrink during a pass, then pick a power, bitrate and antenna that still close the link.</GameHeading>
 
     <section class="mtl mt-5" data-mtl aria-labelledby="mtl-title">
       <h2 id="mtl-title" class="sr-only">Game</h2>
@@ -58,10 +59,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         </div>
       </div>
       <p class="now" data-now></p>
+      <div class="play-layout">
       <div class="stage">
         <svg data-stage viewBox="0 0 640 400" role="img" aria-label="CubeSat pass and radio link" aria-describedby="mtl-keys"></svg>
         <div class="overlay" data-overlay></div>
       </div>
+        <div class="play-controls">
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
 
       <div class="deck">
@@ -88,6 +91,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
               <button type="button" data-antenna={id} aria-pressed={id === 'dipole' ? 'true' : 'false'} title={a.hint}>{a.label} <small>+{a.gr} dBi</small></button>
             ))}
           </div>
+        </div>
+      </div>
         </div>
       </div>
     </section>

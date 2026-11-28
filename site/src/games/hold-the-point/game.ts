@@ -112,6 +112,8 @@ function init(root: HTMLElement) {
       <ellipse cx="320" cy="400" rx="260" ry="80" fill="#1d2a6b"/>
       <path d="M40 300h560" stroke="#ea0303" stroke-width="2"/>
       <path d="M320 70 L305 300 L335 300 Z" fill="none" stroke="#2b3a85" stroke-width="2" stroke-dasharray="4 8"/>
+      <circle cx="320" cy="200" r="85" stroke="#685ea1" fill="none"/>
+      <circle cx="320" cy="200" r="80" fill="none" stroke="#afa6e1" stroke-width="5" pathLength="60" stroke-dasharray="0.2 0.8"/>
       <g transform="translate(320 200) rotate(${theta.toFixed(2)})">
         <rect x="-18" y="-16" width="36" height="32" rx="3" fill="#fff"/>
         <rect x="-40" y="-12" width="18" height="24" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>

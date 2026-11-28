@@ -1,5 +1,7 @@
 ---
 import CrewRoom from '../../components/CrewRoom.astro';
+import GameHeading from '../../components/GameHeading.astro';
+import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -14,10 +16,9 @@ const hex = '0123456789ABCDEF'.split('');
 ---
 <Base title="Read the Beacon | CubeSat Classroom games" description="Decode a CubeSat beacon frame, trust the CRC, and repair a flipped bit or ask for a retransmit. A free browser game." canonical={siteOrigin + '/games/read-the-beacon/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell py-8 sm:py-12">
+  <div class="shell game-page game-beacon py-8 sm:py-12">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Read the Beacon</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <h1>Read the Beacon</h1>
-    <p class="lede mt-2">Read a short telemetry frame, trust it only when the CRC passes, and repair a flipped nibble when you cannot ask again.</p>
+    <GameHeading name="Read the Beacon" art="beacon">Read a short telemetry frame, trust it only when the CRC passes, and repair a flipped nibble when you cannot ask again.</GameHeading>
 
     <section class="rtb mt-5" data-rtb aria-labelledby="rtb-title">
       <h2 id="rtb-title" class="sr-only">Game</h2>
@@ -59,10 +60,12 @@ const hex = '0123456789ABCDEF'.split('');
         </div>
       </div>
       <p class="now" data-now></p>
+      <div class="play-layout">
       <div class="stage">
         <svg data-stage viewBox="0 0 640 400" role="img" aria-label="Beacon pass and current telemetry frame" aria-describedby="rtb-keys"></svg>
         <div class="overlay" data-overlay></div>
       </div>
+        <div class="play-controls">
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
 
       <dl class="fields">
@@ -80,6 +83,8 @@ const hex = '0123456789ABCDEF'.split('');
         <button type="button" data-accept disabled>Accept</button>
         <button type="button" data-retransmit disabled>Retransmit</button>
         <button type="button" data-skip disabled>Skip</button>
+      </div>
+        </div>
       </div>
     </section>
 
