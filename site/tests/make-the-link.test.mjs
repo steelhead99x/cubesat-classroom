@@ -1,0 +1,85 @@
+// Game rules for /games/make-the-link/ (src/games/make-the-link/logic.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as G from '../src/games/make-the-link/logic.mjs';
+
+const run = (game, seconds, each) => {
+  const dt = 1 / 20;
+  for (let t = 0; t < seconds && !game.ended; t += dt) {
+    if (each) each(game, t);
+    G.step(game, {}, dt);
+  }
+  return game;
+};
+
+test('free-space path loss matches the ITU classroom formula', () => {
+  assert.equal(G.fsplDb(1000, 437).toFixed(2), (20 * Math.log10(1000) + 20 * Math.log10(437) + 32.45).toFixed(2));
+  assert.ok(G.fsplDb(2000, 437) > G.fsplDb(500, 437));
+});
+
+test('range is farthest at the ends of the pass and closest in the middle', () => {
+  const level = G.LEVELS[0];
+  assert.equal(G.rangeKm(level, 0), level.farKm);
+  assert.equal(G.rangeKm(level, 1), level.farKm);
+  assert.ok(Math.abs(G.rangeKm(level, 0.5) - level.closeKm) < 1e-9);
+  assert.ok(G.rangeKm(level, 0.25) > level.closeKm);
+});
+
+test('a louder transmitter or a higher-gain antenna raises received power', () => {
+  const far = G.LEVELS[1].farKm;
+  const quiet = G.receivedDbm(10, G.GT_DB, G.ANTENNAS.dipole.gr, far);
+  const loud = G.receivedDbm(30, G.GT_DB, G.ANTENNAS.dipole.gr, far);
+  const yagi = G.receivedDbm(10, G.GT_DB, G.ANTENNAS.yagi.gr, far);
+  assert.ok(loud - quiet > 19 && loud - quiet < 21);
+  assert.ok(yagi > quiet);
+});
+
+test('an overhead pass on 100 mW and Slow with a dipole catches the goal', () => {
+  const game = G.createGame(G.LEVELS[0]);
+  G.setPower(game, 20);
+  G.setRate(game, 1200);
+  run(game, G.PASS_S + 1);
+  assert.equal(game.ended, true);
+  assert.equal(game.won, true);
+  assert.ok(game.packets >= G.LEVELS[0].packets);
+});
+
+test('a low pass on 10 mW Fast with a dipole misses the goal', () => {
+  const game = G.createGame(G.LEVELS[1]);
+  G.setPower(game, 10);
+  G.setRate(game, 50000);
+  run(game, G.PASS_S + 1);
+  assert.equal(game.ended, true);
+  assert.equal(game.won, false);
+  assert.ok(game.packets < G.LEVELS[1].packets);
+});
+
+test('a locked antenna cannot be changed, and an unlocked one can', () => {
+  const locked = G.createGame(G.LEVELS[0]);
+  G.setAntenna(locked, 'yagi');
+  assert.equal(locked.antenna, 'dipole');
+  const open = G.createGame(G.LEVELS[2]);
+  G.setAntenna(open, 'dish');
+  assert.equal(open.antenna, 'dish');
+});
+
+test('Power care is lost if the transmitter stays on 1 W the whole pass', () => {
+  const game = G.createGame(G.LEVELS[3]);
+  G.setPower(game, 30);
+  G.setRate(game, 1200);
+  run(game, G.PASS_S + 1);
+  assert.equal(game.ended, true);
+  assert.ok(game.packets >= G.LEVELS[3].packets);
+  assert.equal(game.won, false);
+  assert.match(game.message, /average power/i);
+});
+
+test('Power care is won if you drop to 100 mW for most of the pass', () => {
+  const game = G.createGame(G.LEVELS[3]);
+  G.setRate(game, 1200);
+  run(game, G.PASS_S + 1, g => {
+    G.setPower(g, g.rangeKm > 1400 ? 20 : 10);
+  });
+  assert.equal(game.won, true);
+  assert.ok(game.stars >= 1);
+});
