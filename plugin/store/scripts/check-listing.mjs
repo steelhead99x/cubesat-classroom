@@ -47,9 +47,9 @@ L.claudeCategories.length >= 1 && L.claudeCategories.length <= 5 ? ok('claude: 1
 // URLs
 for (const k of ['homepage', 'privacyUrl', 'termsUrl', 'supportUrl', 'supportUrlFallback', 'mcpUrl', 'repo']) https(`url: ${k}`, L[k]);
 /^[^@\s]+@[^@\s]+\.[a-z]+$/.test(L.supportEmail) ? ok('support email shape') : bad('support email', L.supportEmail);
-// Plain copy: say SI, never AI; no emoji; no placeholders
+// Plain copy: say real-time intelligence, never AI or SI; no emoji; no placeholders
 const copy = [L.oneLiner, L.briefDescription, L.longDescription, L.testingInstructions, L.shortDescription, ...L.defaultPrompts, ...L.screenshots.map(s => s.alt)].join('\n');
-/\bAI\b/.test(copy) ? bad('wording', 'the word "AI" appears; use SI') : ok('wording: SI, not AI');
+/\b(AI|SI)\b|Super Intelligence/.test(copy) ? bad('wording', 'AI or SI appears; say real-time intelligence') : ok('wording: real-time intelligence, not AI or SI');
 /\p{Extended_Pictographic}/u.test(copy) ? bad('wording', 'emoji in listing copy') : ok('wording: no emoji');
 /\[[A-Z ]{3,}\]|TODO|lorem/i.test(copy) ? bad('wording', 'placeholder text') : ok('wording: no placeholders');
 new RegExp(['Bit' + 'Prairie', 'Ky' + 'le', 'Dou' + 'glas'].join('|'), 'i').test(JSON.stringify(L)) ? bad('operator', 'a company or full name appears') : ok('operator: hi-kd only');
