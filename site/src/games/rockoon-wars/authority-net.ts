@@ -23,7 +23,7 @@ type Command =
   | { kind: 'shop'; version: number; buys: string[] };
 
 type Seat = { player: string; ticket: string; callsign: string };
-type Reply = { state: RoomState; seat?: Seat; error?: string };
+type Reply = { serverNow: number; state: RoomState; seat?: Seat; error?: string };
 type Events = { status(status: LinkStatus, detail?: string): void; state(state: RoomState): void };
 const POLL_MS = 2_500;
 
@@ -43,6 +43,11 @@ export class RoomLink {
   #seen = new Map<string, number>();
   #remoteUpdate = false;
   #deadline: number | null = null;
+  #clockOffset = 0;
+
+  now() {
+    return performance.now() + this.#clockOffset;
+  }
 
   #openRelay() {
     const relay = new RelayLink(this.room, {
@@ -79,6 +84,7 @@ export class RoomLink {
   }
 
   async #request(input: Command | { kind: 'create' | 'join' | 'sync' }): Promise<Reply> {
+    const sentAt = performance.now();
     const response = await fetch('/api/games/rockoon-room', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...input, room: this.room, ticket: this.ticket }),
@@ -91,6 +97,8 @@ export class RoomLink {
       if (response.status === 403 || response.status === 404 || response.status === 405) error.name = 'RoomClosed';
       throw error;
     }
+    if (!Number.isFinite(body.serverNow)) throw new Error('The game server did not provide a clock.');
+    this.#clockOffset = body.serverNow - (sentAt + performance.now()) / 2;
     return body;
   }
 
@@ -141,7 +149,7 @@ export class RoomLink {
   #schedule() {
     clearTimeout(this.#timer);
     const interval = this.#relay?.status === 'live' ? 12_000 : POLL_MS;
-    const untilDeadline = this.#deadline === null ? Infinity : Math.max(250, this.#deadline - Date.now());
+    const untilDeadline = this.#deadline === null ? Infinity : Math.max(250, this.#deadline - this.now());
     this.#timer = setTimeout(() => void this.#tick(), this.#remoteUpdate ? 250 : Math.min(interval, untilDeadline));
   }
 

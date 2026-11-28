@@ -111,5 +111,5 @@ export function handleRoom(previous, input, now) {
   advance(room, now);
   command(room, seat, input, now);
   advance(room, now);
-  return { room, status: 200, body: { state: snapshot(room), ...(joining && { seat }) } };
+  return { room, status: 200, body: { serverNow: now, state: snapshot(room), ...(joining && { seat }) } };
 }

@@ -248,7 +248,8 @@ function start(root: HTMLElement) {
   }
 
   const onlineReady = () => mode !== 'online' || link?.status === 'live';
-  const canAct = () => !(mode === 'online' && roomState?.awaitingReady) && (turnClock()?.until ?? Infinity) > Date.now() && onlineReady() && myTurn() && !anim && !paused && !banner && !howto;
+  const turnNow = () => mode === 'online' && link ? link.now() : Date.now();
+  const canAct = () => !(mode === 'online' && roomState?.awaitingReady) && (turnClock()?.until ?? Infinity) > turnNow() && onlineReady() && myTurn() && !anim && !paused && !banner && !howto;
 
   function clearAscent() {
     ascent = null;
@@ -303,7 +304,7 @@ function start(root: HTMLElement) {
       }
       const clock = turnClock();
       if (clock && paused && mode === 'local') clock.until += frameMs;
-      const remaining = Math.max(0, Math.ceil(((clock?.until ?? Date.now() + TURN_MS) - Date.now()) / 1000));
+      const remaining = clock ? Math.max(0, Math.ceil((clock.until - turnNow()) / 1000)) : TURN_MS / 1000;
       if (timeDisplay.textContent !== `${remaining} s`) timeDisplay.textContent = `${remaining} s`;
       timeDisplay.hidden = !clock;
       if (clock && remaining === 0 && mode === 'local' && !paused && !banner) {

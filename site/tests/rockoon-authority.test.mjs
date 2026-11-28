@@ -123,7 +123,8 @@ test('after a shot, the next crew gets a full turn after it is ready', () => {
   assert.equal(result.awaitingReady, true);
   game.advance(9_000);
   assert.equal(send('ready', shooter.ticket, { version: 2 }).body.state.awaitingReady, true);
-  const ready = send('ready', next.ticket, { version: 2 }).body.state;
+  const { state: ready, serverNow } = send('ready', next.ticket, { version: 2 }).body;
+  assert.equal(ready.deadline - serverNow, 15_000);
   assert.equal(ready.awaitingReady, false);
   assert.equal(ready.deadline, first.deadline + 9_000);
   game.advance(14_999);
