@@ -1,7 +1,7 @@
 ---
 title: Read the Beacon
 patch: Telemetry
-order: 12
+order: 15
 summary: Decode a short CubeSat beacon, trust a frame only when its CRC passes, and repair a flipped nibble when you cannot ask again.
 minutes: 15
 skill: Telemetry decoding
