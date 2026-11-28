@@ -44,3 +44,14 @@ test('a keyed crew keeps its encryption when a new connection follows help navig
     delete globalThis.location;
   }
 });
+
+test('a private crew link with a missing key cannot send a plaintext frame', async () => {
+  globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=ABCDE&private=1');
+  try {
+    const frames = [];
+    await roomCrypto().write({ writeJson: frame => frames.push(frame) }, { private: true });
+    assert.deepEqual(frames, []);
+  } finally {
+    delete globalThis.location;
+  }
+});

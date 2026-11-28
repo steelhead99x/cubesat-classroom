@@ -2,6 +2,7 @@
   <label>Crew code <input name="crew" pattern="[A-HJ-NP-Z2-9]{5}" maxlength="5" placeholder="ABCDE" title="Five capital letters or digits, excluding I, O, 0 and 1" /></label>
   <button type="submit">Create private invite</button>
   <a href="?">Public room</a>
+  <p data-key-missing role="status" hidden>Open the full private invite link again to reconnect.</p>
   <details data-crew-invite hidden>
     <summary>Share private invite</summary>
     <label>Invite link <input readonly data-invite-link /></label>
@@ -21,11 +22,18 @@ canvas {display:block;margin-top:.5rem}
   import { setupInvite, inviteKey } from '../games/room-invite';
   const current = new URL(location.href);
   const code = current.searchParams.get('crew');
+  const keyed = new URLSearchParams(current.hash.slice(1)).has('key');
+  if (code && keyed && current.searchParams.get('private') !== '1') {
+    current.searchParams.set('private', '1');
+    history.replaceState(history.state, '', current);
+  }
   for (const form of document.querySelectorAll<HTMLFormElement>('.crew-room')) {
     const input = form.querySelector<HTMLInputElement>('input[name=crew]')!;
     const invite = form.querySelector<HTMLElement>('[data-crew-invite]')!;
     if (code) input.value = code;
-    if (code && new URLSearchParams(current.hash.slice(1)).has('key')) {
+    const notice = form.querySelector<HTMLElement>('[data-key-missing]')!;
+    notice.hidden = keyed || current.searchParams.get('private') !== '1';
+    if (code && keyed) {
       invite.hidden = false;
       setupInvite(invite, current);
     }
@@ -35,6 +43,7 @@ canvas {display:block;margin-top:.5rem}
       const next = new URL(current.pathname, current.origin);
       const crew = input.value || Array.from(crypto.getRandomValues(new Uint8Array(5)), b => alphabet[b % 32]).join('');
       next.searchParams.set('crew', crew);
+      next.searchParams.set('private', '1');
       next.hash = new URLSearchParams({ key: inviteKey() }).toString();
       location.assign(next);
     });

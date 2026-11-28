@@ -12,7 +12,9 @@ export function inviteKey() {
 function roomKey() {
   // Keep a keyed crew invite across mode switches, even if a help anchor replaced the hash.
   if (crewKey !== null && new URLSearchParams(location.search).get('crew') === crewCode) return crewKey;
-  return new URLSearchParams(location.hash.slice(1)).get('key');
+  const fragmentKey = new URLSearchParams(location.hash.slice(1)).get('key');
+  if (fragmentKey === null && new URLSearchParams(location.search).get('private') === '1') return '';
+  return fragmentKey;
 }
 function key(hex: string) {
   if (!keys.has(hex)) {
