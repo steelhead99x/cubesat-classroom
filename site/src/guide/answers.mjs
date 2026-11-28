@@ -237,6 +237,18 @@ export const byQuest = {
       professional: 'A CRC detects errors. It does not, by itself, tell you which bit flipped, and a clever enough set of flips can still pass. That is why real links also use coding, sequence numbers and timeouts.',
     },
   },
+  'pick-the-orbit': {
+    hint: {
+      beginner: 'On Frequent contact, lower the altitude until passes per day is at least 15, then press Confirm. A 400 km orbit is a good first try.',
+      intermediate: 'Raising the altitude shrinks the eclipse fraction but also cuts how many passes you get in a day. Inclination sets the highest latitude you fly over, and it does not change the period.',
+      professional: 'Period is 2π√(a³/μ) with a = Re + altitude. The eclipse fraction in the game is acos(√(1 − (Re/a)²))/π, for the sun in the orbit plane. Work one example by hand, then compare it with the readout.',
+    },
+    why: {
+      beginner: 'How high you fly changes how often a ground station can talk to you, and how long you spend in the dark.',
+      intermediate: 'A polar orbit can photograph the poles, but it will miss a mid-latitude station unless you also keep enough passes and a short enough eclipse.',
+      professional: 'Real mission design also includes launch inclination, lighting, debris risk and licensing. The circular, beta-zero model is a first cut, not a flight design.',
+    },
+  },
 };
 
 export const questTopics = [

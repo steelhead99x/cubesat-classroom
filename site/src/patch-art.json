@@ -428,6 +428,29 @@
           "d": "M68 24h8v14h-8zM86 24h8v14h-8z"
         }
       ]
+    },
+    "pick-the-orbit": {
+      "tone": "#a4c9ff",
+      "about": "A CubeSat on a circular orbit around Earth.",
+      "shapes": [
+        {
+          "layer": "tone",
+          "kind": "fill",
+          "gap": 1.4,
+          "d": "M50 42a11 11 0 1 0 0-22 11 11 0 0 0 0 22z"
+        },
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.4,
+          "d": "M26 34a24 13 0 1 1 48 0 24 13 0 1 1-48 0z"
+        },
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M72 24h7v5h-7z"
+        }
+      ]
     }
   }
 }
