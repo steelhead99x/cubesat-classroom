@@ -121,7 +121,7 @@ export interface Kit<G> {
 
 type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
 interface Room {
-  status: ClassStatus; callsign: string; player: string;
+  status: ClassStatus; callsign: string; player: string; clockOffset: number;
   start(): Promise<void>; stop(): void; sendEvent(n: { kind: string; text: string }): void;
 }
 
@@ -335,7 +335,10 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   const clock = $<HTMLButtonElement>('[data-clock]');
   let round = '', observer = '', estimate: number | null = null, completed = false, timerStart: number | null = null;
   let observerAway = false;
-  let lastReading: number | null = null;
+  const recentReadingMs = 30_000;
+  let lastReading: { value: number; at: number } | null = null;
+  let recentResultAt = 0;
+  const roomNow = () => Date.now() + (room?.clockOffset ?? 0);
   const finished = new Set<string>();
   if (clock) clock.onclick = () => {
     if (!observed) return;
@@ -367,6 +370,10 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   if (openBtn) openBtn.onclick = () => { begin(crypto.randomUUID(), 'local'); room?.sendEvent({ kind: 'round', text: round }); };
   function sendHeartbeat() {
     if (room?.status !== 'live') return;
+    if (!round && recentResultAt && roomNow() - recentResultAt > recentReadingMs) {
+      recentResultAt = 0;
+      if (result) result.textContent = 'Waiting for an observer to open a round.';
+    }
     const cutoff = performance.now() - 10_000;
     let changed = false;
     for (const [id, heardAt] of peers) {
@@ -380,7 +387,9 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     }
     room.sendEvent({ kind: 'presence', text: 'ready' });
     if (observer !== 'local' || !round) return;
-    if (completed && lastReading !== null) room?.sendEvent({ kind: 'reading', text: round + '/' + lastReading });
+    if (completed && lastReading && roomNow() - lastReading.at <= recentReadingMs) {
+      room.sendEvent({ kind: 'recent-reading', text: `${round}/${lastReading.value}/${lastReading.at}` });
+    }
     else if (!completed) room?.sendEvent({ kind: 'round', text: round });
   }
   let heartbeat = window.setInterval(sendHeartbeat, 1500);
@@ -396,7 +405,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     ev.preventDefault();
     if (completed || observer !== 'local' || !observed) return;
     const value = observed.valueAsNumber;
-    lastReading = value;
+    lastReading = { value, at: Math.round(roomNow()) };
     room?.sendEvent({ kind: 'reading', text: round + '/' + value });
     close(value);
   };
@@ -434,7 +443,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
           paintFeed();
         }
         if (note.kind === 'score') { hear(note.text); return; }
-        const [key, reading] = note.text.split('/');
+        const [key, reading, timestamp] = note.text.split('/');
         if (!/^[a-f0-9-]{36}$/.test(key)) return;
         if (note.kind === 'round' && key === round && id === observer && observerAway) {
           observerAway = false;
@@ -445,9 +454,19 @@ export function mountKit<L extends { id: string; name: string; summary: string }
           begin(key, id);
           hear('A field round is open.');
         }
-        if (note.kind !== 'reading' || !/^\d+$/.test(reading) || Number(reading) > fr.max) return;
-        if (!round) begin(key, id);
-        if (observer === id && round === key && !completed) close(Number(reading));
+        if ((note.kind !== 'reading' && note.kind !== 'recent-reading') ||
+            !/^\d+$/.test(reading) || Number(reading) > fr.max) return;
+        const value = Number(reading);
+        if (note.kind === 'recent-reading') {
+          const at = Number(timestamp);
+          const age = roomNow() - at;
+          if (!Number.isSafeInteger(at) || age < -2_000 || age > recentReadingMs) return;
+          if (!round && result && at > recentResultAt) {
+            recentResultAt = at;
+            result.textContent = `Last reading: ${value} ${fr.unit}. Waiting for a new round.`;
+          }
+        }
+        if (observer === id && round === key && !completed) close(value);
       },
       leave: (id: string) => {
         peers.delete(id); paintFeed();
@@ -458,6 +477,8 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     if (room.status === 'off' || room.status === 'offline') void room.start();
   }
   function leaveClass() {
+    if (!round && recentResultAt && result) result.textContent = 'Waiting for an observer to open a round.';
+    recentResultAt = 0;
     room?.stop(); room = null; peers.clear(); feed.length = 0; paintFeed();
     if (classStatus) classStatus.textContent = 'Not connected.';
     root.dataset.sky = 'off';
