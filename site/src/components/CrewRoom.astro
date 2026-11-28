@@ -34,7 +34,7 @@ canvas {display:block;margin-top:.5rem}
     const invite = form.querySelector<HTMLElement>('[data-crew-invite]')!;
     if (code) input.value = code;
     const notice = form.querySelector<HTMLElement>('[data-key-missing]')!;
-    notice.hidden = keyed || current.searchParams.get('private') !== '1';
+    notice.hidden = keyed || (!code && current.searchParams.get('private') !== '1');
     if (code && keyed) {
       invite.hidden = false;
       setupInvite(invite, current);

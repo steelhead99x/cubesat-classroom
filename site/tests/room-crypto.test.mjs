@@ -9,22 +9,27 @@ test('private room frames are encrypted, ordered, and rejected by a different ke
     const room = roomCrypto();
     const frames = [];
     const track = { writeJson: value => frames.push(value) };
-    await Promise.all([room.write(track, { sequence: 1 }), room.write(track, { sequence: 2 })]);
+    await Promise.all([room.write(track, { order: 1 }, 'alice/session', 'events'), room.write(track, { order: 2 }, 'alice/session', 'events')]);
     assert.equal(frames.length, 2);
     assert.notEqual(frames[0].iv, frames[1].iv);
-    assert.doesNotMatch(JSON.stringify(frames), /sequence/);
+    assert.doesNotMatch(JSON.stringify(frames), /order/);
+    const first = frames[0];
+    const readFirst = { readJson: async () => first };
     const reader = { readJson: async () => frames.shift() };
-    assert.deepEqual(await room.read(reader), { sequence: 1 });
-    assert.deepEqual(await room.read(reader), { sequence: 2 });
+    assert.equal(await room.read(readFirst, 'bob/session', 'events'), null);
+    assert.equal(await room.read(readFirst, 'alice/session', 'station'), null);
+    assert.deepEqual(await room.read(reader, 'alice/session', 'events'), { order: 1 });
+    assert.equal(await room.read(readFirst, 'alice/session', 'events'), null);
+    assert.deepEqual(await room.read(reader, 'alice/session', 'events'), { order: 2 });
     globalThis.location.hash = '#key=' + inviteKey();
-    await roomCrypto().write(track, 'another crew');
+    await roomCrypto().write(track, 'another crew', 'alice/session', 'events');
     globalThis.location.hash = '#key=' + secret;
-    assert.equal(await room.read(reader), null);
+    assert.equal(await room.read(reader, 'alice/session', 'events'), null);
     globalThis.location.hash = '#step-aim';
-    await room.write(track, { sequence: 3 });
+    await room.write(track, { order: 3 }, 'alice/session', 'events');
     assert.equal(typeof frames[0]?.payload, 'string');
-    assert.deepEqual(await room.read(reader), { sequence: 3 });
-    assert.equal(await room.read({ readJson: async () => ({ sequence: 3 }) }), null);
+    assert.deepEqual(await room.read(reader, 'alice/session', 'events'), { order: 3 });
+    assert.equal(await room.read({ readJson: async () => ({ order: 3 }) }, 'alice/session', 'events'), null);
   } finally {
     delete globalThis.location;
   }
@@ -38,7 +43,7 @@ test('a keyed crew keeps its encryption when a new connection follows help navig
     const { roomCrypto: newConnection } = await import('../src/games/room-crypto.ts?crew-navigation');
     url.hash = 'step-aim';
     const frames = [];
-    await newConnection().write({ writeJson: frame => frames.push(frame) }, { private: true });
+    await newConnection().write({ writeJson: frame => frames.push(frame) }, { private: true }, 'alice/session', 'events');
     assert.equal(typeof frames[0]?.payload, 'string');
   } finally {
     delete globalThis.location;
@@ -52,11 +57,24 @@ test('missing and malformed private invite keys block connections and plaintext 
       const room = roomCrypto();
       assert.equal(room.invalidInvite, true);
       const frames = [];
-      await room.write({ writeJson: frame => frames.push(frame) }, { private: true });
+      await room.write({ writeJson: frame => frames.push(frame) }, { private: true }, 'alice/session', 'events');
       assert.deepEqual(frames, []);
     }
     globalThis.location = new URL('https://example.test/games/hold-the-point/');
     assert.equal(roomCrypto().invalidInvite, false);
+  } finally {
+    delete globalThis.location;
+  }
+});
+
+test('a crew frame cannot cross room codes even if the key is reused', async () => {
+  const secret = inviteKey();
+  globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=ABCDE#key=' + secret);
+  try {
+    const frames = [];
+    await roomCrypto().write({ writeJson: value => frames.push(value) }, 'reading', 'alice', 'events');
+    globalThis.location.searchParams.set('crew', 'FGHJK');
+    assert.equal(await roomCrypto().read({ readJson: async () => frames[0] }, 'alice', 'events'), null);
   } finally {
     delete globalThis.location;
   }

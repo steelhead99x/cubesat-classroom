@@ -29,6 +29,7 @@ const sessionId = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => 
 
 export class RoomLink {
   #crypto = roomCrypto();
+  #publisher = '';
   status: LinkStatus = 'off';
   clockOffset = 0;
   callsign = '';
@@ -182,7 +183,9 @@ export class RoomLink {
     // violation and closes its whole session; its reconnect then did the same to the first
     // player, and the room flickered for 15 to 50 seconds. The token lets a player publish under
     // its id and anything beneath it.
-    const broadcast = origin.createBroadcast(Moq.Path.from(token.player, sessionId()));
+    const path = Moq.Path.from(token.player, sessionId());
+    const broadcast = origin.createBroadcast(path);
+    this.#publisher = Moq.Path.parts(path).join('/');
     this.#track = broadcast.createTrack('state', { priority: 1 });
     broadcast.announce();
     this.#set('live');
@@ -232,7 +235,7 @@ export class RoomLink {
       subs.push(state);
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(state).catch(() => undefined);
+          const msg = await this.#crypto.read(state, key.replace(/\/$/, ''), 'state').catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(state)) break;
           const clean = cleanSnapshot(msg);
           if (clean) try { this.#events.peer(id, clean as Snapshot); } catch (error) { console.warn('room peer handler failed', error); }
@@ -250,7 +253,7 @@ export class RoomLink {
 
   #write() {
     if (this.#track && this.status === 'live' && this.#snapshot) {
-      try { this.#crypto.write(this.#track, this.#snapshot); } catch { /* the session is closing */ }
+      try { this.#crypto.write(this.#track, this.#snapshot, this.#publisher, 'state'); } catch { /* the session is closing */ }
     }
   }
 

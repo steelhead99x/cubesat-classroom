@@ -59,6 +59,7 @@ export function cleanEvent(raw: unknown): ClassEvent | null {
 
 export class ClassRoom {
   #crypto = roomCrypto();
+  #publisher = '';
   status: ClassStatus = 'off';
   callsign = '';
   player = '';
@@ -176,7 +177,9 @@ export class ClassRoom {
     }
     this.#origin = origin;
     this.#connection = connection;
-    const broadcast = origin.createBroadcast(Moq.Path.from(token.player));
+    const path = Moq.Path.from(token.player);
+    const broadcast = origin.createBroadcast(path);
+    this.#publisher = Moq.Path.parts(path).join('/');
     this.#station = broadcast.createTrack('station', { priority: 1 });
     this.#eventsTrack = broadcast.createTrack('events', { priority: 2 });
     broadcast.announce();
@@ -224,7 +227,7 @@ export class ClassRoom {
       subs.push(station, events);
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(station).catch(() => undefined);
+          const msg = await this.#crypto.read(station, id, 'station').catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(station)) break;
           const clean = cleanStation(msg);
           if (clean) this.#events.station(id, clean);
@@ -232,7 +235,7 @@ export class ClassRoom {
       })();
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(events).catch(() => undefined);
+          const msg = await this.#crypto.read(events, id, 'events').catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(events)) break;
           const clean = cleanEvent(msg);
           if (clean) this.#events.event(id, clean);
@@ -248,11 +251,11 @@ export class ClassRoom {
     const now = performance.now();
     if (!force && now - this.#lastSent < 200) return;
     this.#lastSent = now;
-    this.#crypto.write(this.#station, { ...state, cs: this.callsign });
+    this.#crypto.write(this.#station, { ...state, cs: this.callsign }, this.#publisher, 'station');
   }
 
   sendEvent(note: ClassEvent) {
-    if (this.#eventsTrack && this.status === 'live') this.#crypto.write(this.#eventsTrack, note);
+    if (this.#eventsTrack && this.status === 'live') this.#crypto.write(this.#eventsTrack, note, this.#publisher, 'events');
   }
 
   #cleanup() {

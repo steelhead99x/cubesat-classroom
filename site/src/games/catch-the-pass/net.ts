@@ -52,6 +52,7 @@ export function cleanPacket(raw: unknown): PacketNote | null {
 
 export class LiveSky {
   #crypto = roomCrypto();
+  #publisher = '';
   status: SkyStatus = 'off';
   callsign = '';
   player = '';
@@ -176,7 +177,9 @@ export class LiveSky {
     }
     this.#origin = origin;
     this.#connection = connection;
-    const broadcast = origin.createBroadcast(Moq.Path.from(token.player));
+    const path = Moq.Path.from(token.player);
+    const broadcast = origin.createBroadcast(path);
+    this.#publisher = Moq.Path.parts(path).join('/');
     this.#station = broadcast.createTrack('station', { priority: 1 });
     this.#packets = broadcast.createTrack('packets', { priority: 2 });
     broadcast.announce();
@@ -225,7 +228,7 @@ export class LiveSky {
       subs.push(station, packets);
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(station).catch(() => undefined);
+          const msg = await this.#crypto.read(station, id, 'station').catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(station)) break;
           const clean = cleanStation(msg);
           if (clean) this.#events.station(id, clean);
@@ -233,7 +236,7 @@ export class LiveSky {
       })();
       void (async () => {
         for (;;) {
-          const msg = await this.#crypto.read(packets).catch(() => undefined);
+          const msg = await this.#crypto.read(packets, id, 'packets').catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(packets)) break;
           const clean = cleanPacket(msg);
           if (clean) this.#events.packet(id, clean);
@@ -249,11 +252,11 @@ export class LiveSky {
     const now = performance.now();
     if (!force && now - this.#lastSent < 200) return;
     this.#lastSent = now;
-    this.#crypto.write(this.#station, { ...state, cs: this.callsign });
+    this.#crypto.write(this.#station, { ...state, cs: this.callsign }, this.#publisher, 'station');
   }
 
   sendPacket(note: PacketNote) {
-    if (this.#packets && this.status === 'live') this.#crypto.write(this.#packets, note);
+    if (this.#packets && this.status === 'live') this.#crypto.write(this.#packets, note, this.#publisher, 'packets');
   }
 
   #cleanup() {
