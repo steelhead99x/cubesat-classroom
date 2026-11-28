@@ -1,0 +1,31 @@
+// CubeSat Classroom MCP: a read-only, stateless MCP endpoint (Streamable HTTP at /mcp).
+// It has no secrets, no KV, no Durable Objects and no outbound fetches; the content is the
+// build-time index in generated/index.json (run `npm run index` after building site/).
+//
+// Deploying needs Kyle's OK. The custom domain below creates the mcp.cubesatclass.org DNS
+// record on the first deploy; see README.md "Deploy".
+{
+  "name": "cubesat-classroom-mcp",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-11-01",
+  // No workers.dev or preview URLs: one public address only.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "mcp.cubesatclass.org", "custom_domain": true }],
+  // 300 MCP requests a minute per network address. A classroom shares one address, and
+  // hosted clients (claude.ai, ChatGPT, Grok) call from their own shared egress addresses, so
+  // the limit is set for many users per address. One learner's question is usually 2 to 5
+  // requests. namespace_id is account-wide: the site uses 4410 and 4411, cubesat.app uses 4401.
+  "ratelimits": [
+    { "name": "MCP_LIMIT", "namespace_id": "4412", "simple": { "limit": 300, "period": 60 } }
+  ],
+  // Workers Logs keeps only this Worker's own one-line request logs, which hold fixed labels
+  // (see LOG_FIELDS in src/http.mjs). Cloudflare's automatic invocation logs are off, because
+  // they record the request URL and connection details. Traces stay off.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

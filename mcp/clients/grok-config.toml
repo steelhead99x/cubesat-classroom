@@ -1,0 +1,3 @@
+# Grok Build CLI: ~/.grok/config.toml (or .grok/config.toml for one project)
+[mcp_servers.cubesat-class]
+url = "https://mcp.cubesatclass.org/mcp"
