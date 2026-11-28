@@ -1,3 +1,4 @@
+import { readRoomJson, writeRoomJson } from '../room-crypto';
 // Rockoon Battle rooms over Media over QUIC (MoQ).
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to one room,
@@ -28,6 +29,7 @@ const sessionId = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => 
 
 export class RoomLink {
   status: LinkStatus = 'off';
+  clockOffset = 0;
   callsign = '';
   player = '';
   readonly room: string;
@@ -130,6 +132,7 @@ export class RoomLink {
     // After the first token (or after a reload, with the saved seat), keep the same seat (player
     // id) with the Worker's seat ticket.
     const seat = this.player && this.#ticket ? { player: this.player, ticket: this.#ticket } : {};
+    const sent = Date.now();
     const res = await fetch(this.#endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -141,6 +144,8 @@ export class RoomLink {
     const body = await res.json().catch(() => ({}));
     if (!res.ok || typeof body.url !== 'string') throw new Error(body.error ?? 'Online play is not available.');
     if (new URL(body.url).protocol !== 'https:') throw new Error('The relay must use https.');
+    const received = Date.now();
+    if (Number.isFinite(body.now) && received - sent < 5000) this.clockOffset = Math.round(body.now - (sent + received) / 2);
     return body as Token;
   }
 
@@ -222,7 +227,7 @@ export class RoomLink {
       subs.push(state);
       void (async () => {
         for (;;) {
-          const msg = await state.readJson().catch(() => undefined);
+          const msg = await readRoomJson(state).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(state)) break;
           const clean = cleanSnapshot(msg);
           if (clean) try { this.#events.peer(id, clean as Snapshot); } catch (error) { console.warn('room peer handler failed', error); }
@@ -240,7 +245,7 @@ export class RoomLink {
 
   #write() {
     if (this.#track && this.status === 'live' && this.#snapshot) {
-      try { this.#track.writeJson(this.#snapshot); } catch { /* the session is closing */ }
+      try { writeRoomJson(this.#track, this.#snapshot); } catch { /* the session is closing */ }
     }
   }
 
