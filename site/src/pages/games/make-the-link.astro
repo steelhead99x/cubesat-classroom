@@ -17,7 +17,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell game-page game-link py-8 sm:py-12">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Make the Link</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <GameHeading name="Make the Link" art="link">Watch the range grow and shrink during a pass, then pick a power, bitrate and antenna that still close the link.</GameHeading>
+    <GameHeading name="Make the Link" art="link">Track a 437 MHz CubeSat through a pass. Aim the antenna, or the dish’s 12° beam will go dark.</GameHeading>
 
     <section class="mtl mt-5" data-mtl aria-labelledby="mtl-title">
       <h2 id="mtl-title" class="sr-only">Game</h2>
@@ -30,6 +30,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <div class="tools">
           <button type="button" data-pause class="start">Start</button>
           <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
+          <button type="button" data-mute aria-pressed="true" aria-label="Sound is muted" title="Sound is muted">Muted</button>
           <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
         </div>
       </div>
@@ -46,26 +47,26 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <p class="small">Everyone in the class room shares telemetry over MoQ. Stations are anonymous call signs. There are no names and no chat. If the relay is offline, you can still play on this computer.</p>
       </div>
 
-      <div class="dash">
-        <dl class="numbers">
-          <div><dt>Range</dt><dd data-range>—</dd></div>
-          <div><dt>Received</dt><dd data-pr>—</dd></div>
-          <div><dt>SNR</dt><dd data-snr>—</dd></div>
-          <div><dt>Packets</dt><dd data-packets>0/8</dd></div>
-        </dl>
-        <div class="meter">
-          <span class="t-label"><Fragment set:html={icon('signal', 15)} /> Link <span data-link>—</span></span>
-          <div class="bar" aria-hidden="true"><i data-snr-bar></i></div>
-        </div>
-      </div>
-      <p class="now" data-now></p>
       <div class="play-layout">
       <div class="stage">
         <svg data-stage viewBox="0 0 640 400" role="img" aria-label="CubeSat pass and radio link" aria-describedby="mtl-keys"></svg>
+        <div class="hud" data-hud>
+          <div class="hud-row">
+            <span>Range <strong data-range>—</strong></span>
+            <span>SNR <strong data-snr>—</strong></span>
+            <span>Packets <strong data-packets>0/8</strong></span>
+            <span data-link class="flag">—</span>
+          </div>
+          <div class="meter">
+            <span class="t-label">Link</span>
+            <div class="bar" aria-hidden="true"><i data-snr-bar></i></div>
+          </div>
+        </div>
         <div class="overlay" data-overlay></div>
       </div>
         <div class="play-controls">
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
+      <p class="now" data-now></p>
 
       <div class="deck">
         <div class="group" role="group" aria-label="Transmit power">
@@ -109,7 +110,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     </div>
 
     <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="mtl-keys" /></div>
-    <p class="note mt-6">A desk model of a {FREQ_MHZ} MHz UHF pass. Free-space path loss uses the ITU classroom formula. The noise floor and gains are a teaching scale, not a flight design. Play with others shares telemetry over Media over QUIC (MoQ) on the same relay as Catch the Pass.</p>
+    <p class="note mt-6">A sped-up 437 MHz desk model. Free-space path loss follows ITU-R P.525. 9600 bit/s is a common amateur CubeSat downlink. The dish has a 12° beam, the Yagi about 28°, the dipole 2.15 dBi and a wide view. Play with others shares telemetry over Media over QUIC (MoQ).</p>
   </div>
   <SiteFooter slot="footer" />
 </Base>
@@ -181,4 +182,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .class-board { margin-top: .7rem; }
   .class-board .log { list-style: none; padding: 0; margin: .3rem 0 0; display: grid; gap: .3rem; font-family: var(--font-mono); font-size: .85rem; }
   @media (max-width: 480px) { .tabs { width: 100%; } .tabs button { flex: 1; } }
+
+  .mtl[data-playing="1"] .levels, .mtl:not([data-levels="1"]) .levels { display: none; }
+  .mtl[data-levels="1"]:not([data-playing="1"]) .levels { display: flex; }
+  .hud { position: absolute; left: 0; right: 0; top: 0; padding: .45rem .6rem .3rem; background: linear-gradient(rgb(7 11 40 / .88), rgb(7 11 40 / 0)); pointer-events: none; z-index: 1; }
+  .hud-row { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font: 700 .78rem var(--font-mono); color: #d6dcff; }
+  .hud-row .flag { color: var(--gold, #ffd23f); }
+  .stage { position: relative; }
+  .overlay { z-index: 2; }
+  .tools [data-mute] { min-width: 5.2rem; }
+
 </style>
