@@ -47,9 +47,9 @@
 
   html { scroll-behavior: smooth; }
   body { color: var(--ink); background: var(--paper); line-height: 1.62; font-size: 1.0625rem; -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
-  nav a { color: #cfdcef; text-decoration: none; }
-  nav a:hover { color: #fff; }
-  nav [aria-current="page"] { color: #fff; text-decoration: underline; text-decoration-color: var(--color-horizon); text-decoration-thickness: 2px; text-underline-offset: .45em; }
+  /* Header nav colours stay on the navy sky. Do not paint every <nav> this way:
+     game breadcrumbs sit on paper, and a global aria-current: #fff made the
+     current game name invisible. */
 
   :focus-visible { outline: 3px solid var(--color-orbit); outline-offset: 3px; }
   h1, h2, h3 { font-family: var(--font-display); font-weight: 750; line-height: 1.06; }

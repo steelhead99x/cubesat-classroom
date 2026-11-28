@@ -2,12 +2,12 @@
 title: Make the Link
 patch: Link budget
 order: 13
-summary: Close a UHF radio link during a CubeSat pass by choosing transmit power, bitrate and a ground antenna.
+summary: Track a 437 MHz CubeSat through a pass. Aim the ground antenna, pick power and bitrate, and catch enough packets before the satellite sets.
 minutes: 15
 skill: Radio link budgets
 tool:
   name: Make the Link
-  href: /games/make-the-link/#step-range
+  href: /games/make-the-link/
   note: A game. Everything you see is a desk model of a 437 MHz pass. Free-space path loss uses the ITU classroom formula, sped up so one pass fits in about a minute.
 beginner:
   steps:

@@ -12,6 +12,8 @@ const run = (game, seconds, each) => {
   return game;
 };
 
+const track = (g) => { G.setAim(g, G.satAngle(g.phase)); };
+
 test('free-space path loss matches the ITU classroom formula', () => {
   assert.equal(G.fsplDb(1000, 437).toFixed(2), (20 * Math.log10(1000) + 20 * Math.log10(437) + 32.45).toFixed(2));
   assert.ok(G.fsplDb(2000, 437) > G.fsplDb(500, 437));
@@ -38,7 +40,7 @@ test('an overhead pass on 100 mW and Slow with a dipole catches the goal', () =>
   const game = G.createGame(G.LEVELS[0]);
   G.setPower(game, 20);
   G.setRate(game, 1200);
-  run(game, G.PASS_S + 1);
+  run(game, G.PASS_S + 1, track);
   assert.equal(game.ended, true);
   assert.equal(game.won, true);
   assert.ok(game.packets >= G.LEVELS[0].packets);
@@ -48,7 +50,7 @@ test('a low pass on 10 mW Fast with a dipole misses the goal', () => {
   const game = G.createGame(G.LEVELS[1]);
   G.setPower(game, 10);
   G.setRate(game, 50000);
-  run(game, G.PASS_S + 1);
+  run(game, G.PASS_S + 1, track);
   assert.equal(game.ended, true);
   assert.equal(game.won, false);
   assert.ok(game.packets < G.LEVELS[1].packets);
@@ -67,7 +69,7 @@ test('Power care is lost if the transmitter stays on 1 W the whole pass', () => 
   const game = G.createGame(G.LEVELS[3]);
   G.setPower(game, 30);
   G.setRate(game, 1200);
-  run(game, G.PASS_S + 1);
+  run(game, G.PASS_S + 1, track);
   assert.equal(game.ended, true);
   assert.ok(game.packets >= G.LEVELS[3].packets);
   assert.equal(game.won, false);
@@ -78,8 +80,32 @@ test('Power care is won if you drop to 100 mW for most of the pass', () => {
   const game = G.createGame(G.LEVELS[3]);
   G.setRate(game, 1200);
   run(game, G.PASS_S + 1, g => {
+    track(g);
     G.setPower(g, g.rangeKm > 1400 ? 20 : 10);
   });
   assert.equal(game.won, true);
   assert.ok(game.stars >= 1);
+});
+
+test('pointing loss is 0 on axis and 3 dB at the half-power beam edge', () => {
+  assert.equal(G.pointingLossDb(0, 28), 0);
+  assert.ok(Math.abs(G.pointingLossDb(14, 28) - 3) < 1e-9);
+  assert.ok(G.pointingLossDb(28, 28) > G.pointingLossDb(14, 28));
+});
+
+test('a dish left aimed at the rise horizon misses a distant pass', () => {
+  const game = G.createGame(G.LEVELS[2]);
+  G.setAntenna(game, 'dish');
+  G.setPower(game, 30);
+  G.setRate(game, 1200);
+  // aim stays at -90; the satellite walks out of the 12° dish beam
+  run(game, G.PASS_S + 1);
+  assert.equal(game.ended, true);
+  assert.ok(game.packets < G.LEVELS[2].packets);
+});
+
+test('the satellite angle is -90° at rise, 0° overhead and 90° at set', () => {
+  assert.equal(G.satAngle(0), -90);
+  assert.equal(G.satAngle(0.5), 0);
+  assert.equal(G.satAngle(1), 90);
 });
