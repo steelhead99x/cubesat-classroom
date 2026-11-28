@@ -18,6 +18,7 @@ test('a quiet orbit with only the beacon on finishes with the battery still up',
   assert.equal(game.won, true);
   assert.ok(game.stars >= 1);
   assert.ok(game.minBattery >= G.SAFE_FRACTION);
+  assert.ok(game.minBattery <= G.START_FRACTION + 0.2);
 });
 
 test('sunlit and eclipse follow the level eclipse fraction', () => {
@@ -35,12 +36,28 @@ test('leaving the radio on through a long night drains the battery into safe mod
   assert.equal(game.won, false);
 });
 
-test('a radio contact counts once the radio has been on for the required time, then the radio switches off', () => {
+test('a radio contact counts only while a ground station is in view, then the radio switches off', () => {
   const game = G.createGame(G.LEVELS[1]);
+  const window = G.LEVELS[1].contactWindows[0];
+  // Start at the beginning of the window so the required on-time fits inside it.
+  game.t = (window.phase - window.width / 2) * G.GAME_ORBIT_S + 0.05;
+  G.step(game, {}, 0.01);
+  assert.equal(game.inContactWindow, true);
   G.setLoad(game, 'radio', true);
   run(game, G.LEVELS[1].contactS + 0.3);
   assert.equal(game.contacts, 1);
   assert.equal(game.loads.radio, false);
+});
+
+test('the radio does not count a contact outside a ground-station window', () => {
+  const game = G.createGame(G.LEVELS[1]);
+  // Park just before eclipse, well after the first window at phase 0.18
+  game.t = 0.45 * G.GAME_ORBIT_S;
+  G.step(game, {}, 0.01);
+  assert.equal(game.inContactWindow, false);
+  G.setLoad(game, 'radio', true);
+  run(game, G.LEVELS[1].contactS + 0.5, g => { if (!g.inContactWindow && !g.safeMode) G.setLoad(g, 'radio', true); });
+  assert.equal(game.contacts, 0);
 });
 
 test('a photo only counts when the camera is on in sunlight', () => {
@@ -89,4 +106,11 @@ test('winning with a larger battery margin earns more stars', () => {
   const easy = run(G.createGame(G.LEVELS[0]), G.GAME_ORBIT_S * 2 + 1);
   assert.equal(easy.won, true);
   assert.ok(easy.stars >= 2);
+});
+
+test('nameplate energy and solar input match the cited 1U hardware', () => {
+  assert.equal(G.BATTERY_WH, 20);
+  assert.equal(G.SOLAR_W, 2.4);
+  assert.equal(G.LOADS.radio.watts, 3);
+  assert.equal(G.START_FRACTION, 0.4);
 });
