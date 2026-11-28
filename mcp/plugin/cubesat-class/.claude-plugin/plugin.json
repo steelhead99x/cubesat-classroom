@@ -1,0 +1,16 @@
+{
+  "name": "cubesat-class",
+  "displayName": "CubeSat Classroom",
+  "version": "0.1.0",
+  "description": "Learn with CubeSat Classroom: search and cite cubesatclass.org lessons, quests, glossary, games and parts lists. Read-only, no account, for learners 13 and up.",
+  "author": { "name": "hi-kd (CubeSat Classroom volunteer project)", "url": "https://cubesatclass.org/" },
+  "homepage": "https://cubesatclass.org/",
+  "repository": "https://github.com/steelhead99x/cubesat-classroom",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["education", "space", "cubesat", "satellite", "amateur-radio", "stem", "learning", "docs"],
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://github.com/steelhead99x/cubesat-classroom/tree/main/mcp",
+  "supportUrl": "https://github.com/steelhead99x/cubesat-classroom/issues",
+  "privacyPolicyUrl": "https://cubesatclass.org/privacy/",
+  "termsOfServiceUrl": "https://cubesatclass.org/terms/"
+}

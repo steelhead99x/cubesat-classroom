@@ -97,6 +97,18 @@ if [ -n "$docs_status" ]; then
   exit 1
 fi
 
+echo "=== Learning MCP server ==="
+# Indexes the site build above (site/dist), then typechecks, tests every tool, resource and
+# prompt over memory, stdio and HTTP, and bundles the Worker without deploying it.
+(
+  cd mcp
+  npm ci
+  npm run index
+  npm run typecheck
+  npm test
+  npm run dry-run
+)
+
 echo "=== Mobile app ==="
 (
   cd mobile

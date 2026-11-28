@@ -1,0 +1,13 @@
+{
+  "name": "cubesat-classroom",
+  "description": "CubeSat Classroom plugins for learners 13 and up, their teachers and mentors.",
+  "owner": { "name": "hi-kd (CubeSat Classroom volunteer project)", "url": "https://cubesatclass.org/" },
+  "plugins": [
+    {
+      "name": "cubesat-class",
+      "source": "./mcp/plugin/cubesat-class",
+      "description": "Search and cite cubesatclass.org lessons, quests, glossary, games and parts lists. Read-only, no account.",
+      "category": "education"
+    }
+  ]
+}
