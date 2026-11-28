@@ -19,6 +19,7 @@ export async function GET() {
     '/games/keep-the-lights-on/',
     '/games/make-the-link/',
     '/games/hold-the-point/',
+    '/games/read-the-beacon/',
     '/rockoon/workbook/',
     '/hardware/',
     '/wiki/',

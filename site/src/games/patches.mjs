@@ -80,6 +80,20 @@ const ART = {
       <rect x="9" y="-6" width="11" height="12" fill="${SKY}" stroke="#fff" stroke-width="1"/>
       <circle cx="0" cy="0" r="3.2" fill="${GOLD}"/>
     </g>`,
+  // A ground dish catching a short beacon frame from a passing 1U CubeSat.
+  beacon: `
+    <path d="M28 104c18-8 34-10 52-10s34 2 52 10v40H28z" fill="#1d2a6b"/>
+    <path d="M28 104h104" stroke="${FLAG}" stroke-width="2"/>
+    <path d="M48 100a14 14 0 0 0 20-20z" fill="#fff"/>
+    <path d="M60 86l22-24" stroke="${GOLD}" stroke-width="2.2" stroke-dasharray="2 5" stroke-linecap="round"/>
+    <g transform="translate(104 52) rotate(-20)">
+      <rect x="-6" y="-7" width="12" height="14" rx="1.5" fill="#fff"/>
+      <rect x="-18" y="-5" width="10" height="10" fill="${SKY}" stroke="#fff" stroke-width="1"/>
+      <rect x="8" y="-5" width="10" height="10" fill="${SKY}" stroke="#fff" stroke-width="1"/>
+    </g>
+    <rect x="70" y="58" width="8" height="8" rx="1" fill="${GOLD}"/>
+    <rect x="80" y="58" width="8" height="8" rx="1" fill="#fff"/>
+    <rect x="90" y="58" width="8" height="8" rx="1" fill="${GOLD}"/>`,
 };
 
 /** A game's mission patch as inline SVG. `game` is a key in ART. */

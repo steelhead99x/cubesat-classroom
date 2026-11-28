@@ -1,1 +1,5 @@
+<<<<<<<< HEAD:docs/_astro/PatchShelf.astro_astro_type_script_index_0_lang.BfJfblH8.js
 import{n as e,r as t}from"./patches.YUj0AZ8y.js";function n(n){t(n);let r=document.querySelectorAll(`.patch-shelf [data-patch]`).length,i=e().size;for(let e of document.querySelectorAll(`[data-patch-count]`))e.textContent=i===0?`No patches yet. Finish a quest to earn your first.`:i>=r?`All ${r} patches earned. You are ready for the real station.`:`${i} of ${r} patches earned.`}n(),document.addEventListener(`patchearned`,e=>n(e.detail));
+========
+import{n as e,r as t}from"./patches.CKPLebO-.js";function n(n){t(n);let r=document.querySelectorAll(`.patch-shelf [data-patch]`).length,i=e().size;for(let e of document.querySelectorAll(`[data-patch-count]`))e.textContent=i===0?`No patches yet. Finish a quest to earn your first.`:i>=r?`All ${r} patches earned. You are ready for the real station.`:`${i} of ${r} patches earned.`}n(),document.addEventListener(`patchearned`,e=>n(e.detail));
+>>>>>>>> 6cbb466 (Add Read the Beacon, a telemetry and CRC game):docs/_astro/PatchShelf.astro_astro_type_script_index_0_lang.Do4tWTuO.js

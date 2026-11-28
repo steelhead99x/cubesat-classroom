@@ -400,6 +400,34 @@
           "d": "M54 38a5 5 0 1 0 0.01 0z"
         }
       ]
+    },
+    "read-the-beacon": {
+      "tone": "#6fd3a0",
+      "about": "A ground dish catches a short beacon frame from a passing CubeSat.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M34 58a14 14 0 0 0 22-22z"
+        },
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.6,
+          "d": "M48 42l16-16"
+        },
+        {
+          "layer": "tone",
+          "kind": "fill",
+          "gap": 1.4,
+          "d": "M72 20h18v22H72z"
+        },
+        {
+          "layer": "white",
+          "kind": "fill",
+          "d": "M68 24h8v14h-8zM86 24h8v14h-8z"
+        }
+      ]
     }
   }
 }
