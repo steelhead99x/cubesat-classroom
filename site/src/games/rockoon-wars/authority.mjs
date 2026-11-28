@@ -8,6 +8,7 @@ export const ROOM_LIFETIME_MS = 3 * 60 * 60_000;
 const LOBBY_LEASE_MS = 30_000;
 const SHOP_MS = 120_000;
 const TURN_MS = 15_000;
+const READY_GRACE_MS = 18_000;
 const MAX_SEATS = 16;
 const randomHex = size => Array.from(crypto.getRandomValues(new Uint8Array(size)), byte => byte.toString(16).padStart(2, '0')).join('');
 const knownWeapon = id => typeof id === 'string' && Object.hasOwn(WEAPON, id);
@@ -16,7 +17,7 @@ const error = (status, error) => ({ status, body: { error } });
 
 function newRoom(now) {
   return { expires: now + ROOM_LIFETIME_MS, creator: null, seats: [], host: null, match: null,
-    actions: [], picks: {}, rising: null, deadline: null };
+    actions: [], picks: {}, rising: null, deadline: null, awaitingReady: false };
 }
 
 function addSeat(room, now) {
@@ -33,7 +34,9 @@ function commit(room, action, now) {
   room.actions.push(action);
   room.rising = null;
   room.picks = {};
-  room.deadline = room.match.phase === 'over' ? null : now + (room.match.phase === 'play' ? TURN_MS : SHOP_MS);
+  room.awaitingReady = action.kind === 'fire' && room.match.phase === 'play';
+  room.deadline = room.match.phase === 'over' ? null
+    : now + (room.match.phase === 'shop' ? SHOP_MS : room.awaitingReady ? READY_GRACE_MS : TURN_MS);
 }
 
 function advance(room, now) {
@@ -60,6 +63,13 @@ function command(room, seat, input, now) {
       if (Array.isArray(input.buys) && input.buys.length <= 40 && input.buys.every(knownWeapon)
           && !Object.hasOwn(room.picks, seat.player)) room.picks[seat.player] = input.buys;
     } else if (room.match.phase === 'play' && room.host.order[room.match.turn] === seat.player) {
+      if (room.awaitingReady) {
+        if (input.kind === 'ready') {
+          room.awaitingReady = false;
+          room.deadline = now + TURN_MS;
+        }
+        return;
+      }
       if (input.kind === 'rise') room.rising ??= seat.player;
       const shot = input.shot;
       if (input.kind === 'fire' && room.rising === seat.player && shot && inRange(shot.angle, 180)
@@ -76,7 +86,7 @@ function snapshot(room) {
     ids: phase === 'shop' ? room.host.order.filter(id => !Object.hasOwn(room.picks, id))
       : phase === 'play' ? [room.host.order[room.match.turn]] : [] };
   return { creator: room.creator, people: room.seats.map(({ player, callsign }) => ({ player, callsign })),
-    host: room.host, actions: room.actions, waiting, rising: room.rising, deadline: room.deadline };
+    host: room.host, actions: room.actions, waiting, rising: room.rising, deadline: room.deadline, awaitingReady: !!room.awaitingReady };
 }
 
 /** Processes one RPC synchronously. The adapter persists the updated room before returning. */

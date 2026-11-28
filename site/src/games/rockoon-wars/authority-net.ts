@@ -13,11 +13,12 @@ export interface RoomState {
   waiting: Extract<NextAction, { kind: 'wait' | 'over' }>;
   rising: string | null;
   deadline: number | null;
+  awaitingReady: boolean;
 }
 
 type Command =
   | { kind: 'start' }
-  | { kind: 'rise'; version: number }
+  | { kind: 'ready' | 'rise'; version: number }
   | { kind: 'fire'; version: number; shot: { angle: number; power: number; weapon: string } }
   | { kind: 'shop'; version: number; buys: string[] };
 
@@ -95,6 +96,10 @@ export class RoomLink {
 
   async start(create: boolean, ticket = '') {
     this.ticket = ticket;
+    if (new URLSearchParams(location.hash.slice(1)).has('key')) {
+      this.#set('offline', 'Private invites require the encrypted Rockoon game.');
+      return null;
+    }
     this.#set('connecting');
     try {
       const { seat, state } = await this.#request({ kind: create ? 'create' : 'join' });

@@ -109,3 +109,25 @@ test('the Worker bounds and rate-limits the new same-origin endpoint', async () 
   assert.equal((await post({ room: 'K7QX2', kind: 'sync', ticket: 'a'.repeat(48) })).status, 429);
   assert.equal(calls.length, 1);
 });
+
+test('after a shot, the next crew gets a full turn after it is ready', () => {
+  const game = lobby();
+  const { a, b, send, begin } = game;
+  begin();
+  send('shop', a.ticket, { version: 0, buys: [] });
+  const first = send('shop', b.ticket, { version: 0, buys: [] }).body.state;
+  const shooter = first.waiting.ids[0] === a.player ? a : b;
+  const next = shooter === a ? b : a;
+  send('rise', shooter.ticket, { version: 1 });
+  const result = send('fire', shooter.ticket, { version: 1, shot: { angle: 90, power: 40, weapon: 'baby' } }).body.state;
+  assert.equal(result.awaitingReady, true);
+  game.advance(9_000);
+  assert.equal(send('ready', shooter.ticket, { version: 2 }).body.state.awaitingReady, true);
+  const ready = send('ready', next.ticket, { version: 2 }).body.state;
+  assert.equal(ready.awaitingReady, false);
+  assert.equal(ready.deadline, first.deadline + 9_000);
+  game.advance(14_999);
+  assert.equal(send('sync', next.ticket).body.state.actions.length, 2);
+  game.advance(1);
+  assert.equal(send('sync', next.ticket).body.state.actions.at(-1).kind, 'skip');
+});

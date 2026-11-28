@@ -2,7 +2,7 @@ import { MAX_BODY_BYTES, readSmallJson } from './games-token.mjs';
 import { ROOM_CODE } from './games/rockoon-wars/room.mjs';
 
 const SEAT = /^[0-9a-f]{48}$/;
-const KINDS = new Set(['create', 'join', 'sync', 'start', 'shop', 'rise', 'fire']);
+const KINDS = new Set(['create', 'join', 'sync', 'start', 'shop', 'ready', 'rise', 'fire']);
 const reply = (body, status) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
 export async function rockoonRoom(request, env) {

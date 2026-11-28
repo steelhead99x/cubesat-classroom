@@ -201,7 +201,7 @@ function start(root: HTMLElement) {
   function turnClock() {
     if (!match || match.phase !== 'play') return;
     if (mode === 'online') {
-      return roomState?.actions.length === playedActions && roomState.deadline
+      return roomState?.actions.length === playedActions && !roomState.awaitingReady && roomState.deadline
         ? { turn: match.log.length, until: roomState.deadline } : undefined;
     }
     return localClock?.turn === match.log.length ? localClock : undefined;
@@ -248,7 +248,7 @@ function start(root: HTMLElement) {
   }
 
   const onlineReady = () => mode !== 'online' || link?.status === 'live';
-  const canAct = () => (turnClock()?.until ?? Infinity) > Date.now() && onlineReady() && myTurn() && !anim && !paused && !banner && !howto;
+  const canAct = () => !(mode === 'online' && roomState?.awaitingReady) && (turnClock()?.until ?? Infinity) > Date.now() && onlineReady() && myTurn() && !anim && !paused && !banner && !howto;
 
   function clearAscent() {
     ascent = null;
@@ -295,6 +295,9 @@ function start(root: HTMLElement) {
     meter.hidden = !ascent || ascent.elapsed < LIFT_TIME || !canAct();
     if (!meter.hidden) marker.style.left = `${50 + 50 * meterPosition()}%`;
     if (host && match?.phase === 'play' && !anim) {
+      if (mode === 'online' && !banner && !howto && roomState?.awaitingReady && myTurn() && !link?.pending('ready', playedActions)) {
+        link?.send({ kind: 'ready', version: playedActions });
+      }
       if (mode === 'local' && !turnClock() && !banner && !howto) {
         localClock = { turn: match.log.length, until: Date.now() + TURN_MS };
       }
