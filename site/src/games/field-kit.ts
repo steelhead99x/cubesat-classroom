@@ -315,7 +315,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   const feedEl = $('[data-class-feed]');
   const peersEl = $('[data-class-total]');
   const feed: string[] = [];
-  const peers = new Set<string>();
+  const peers = new Map<string, number>();
   const paintFeed = () => {
     if (feedEl) feedEl.replaceChildren(...feed.map(t => Object.assign(document.createElement('li'), { textContent: t })));
     if (peersEl) peersEl.textContent = room?.status === 'live'
@@ -366,6 +366,19 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   }
   if (openBtn) openBtn.onclick = () => { begin(crypto.randomUUID(), 'local'); room?.sendEvent({ kind: 'round', text: round }); };
   function sendHeartbeat() {
+    if (room?.status !== 'live') return;
+    const cutoff = performance.now() - 10_000;
+    let changed = false;
+    for (const [id, heardAt] of peers) {
+      if (heardAt >= cutoff) continue;
+      changed = peers.delete(id) || changed;
+      markObserverAway(id);
+    }
+    if (changed) {
+      if (!peers.size && classStatus) classStatus.textContent = 'Crew updates paused. Check that everyone opened the same invite.';
+      paintFeed();
+    }
+    room.sendEvent({ kind: 'presence', text: 'ready' });
     if (observer !== 'local' || !round) return;
     if (completed && lastReading !== null) room?.sendEvent({ kind: 'reading', text: round + '/' + lastReading });
     else if (!completed) room?.sendEvent({ kind: 'round', text: round });
@@ -388,6 +401,12 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     close(value);
   };
 
+  function markObserverAway(id: string) {
+    if (observer !== id || completed || observerAway) return;
+    observerAway = true;
+    if (openBtn) openBtn.disabled = false;
+    if (result) result.textContent = 'Observer updates stopped. Your guess is saved. Keep waiting or open a new round.';
+  }
   async function joinClass() {
     feed.length = 0; peers.clear(); paintFeed();
     if (classStatus) classStatus.textContent = 'Connecting to the MoQ relay…';
@@ -400,7 +419,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
         classStatus.textContent = ({
           off: 'Not connected.',
           connecting: 'Connecting to the MoQ relay…',
-          live: `Live over MoQ as ${room?.callsign}. Your results show up for the class.`,
+          live: `Relay connected as ${room?.callsign}. Waiting for crew updates.`,
           offline: `${detail ?? 'The class room is offline.'} You can still play on this computer.`,
         } as Record<ClassStatus, string>)[s];
         root.dataset.sky = s;
@@ -408,7 +427,12 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       },
       station: () => {},
       event: (id: string, note: { kind: string; text: string }) => {
-        peers.add(id);
+        const first = !peers.size;
+        peers.set(id, performance.now());
+        if (first) {
+          if (classStatus) classStatus.textContent = 'Receiving crew updates.';
+          paintFeed();
+        }
         if (note.kind === 'score') { hear(note.text); return; }
         const [key, reading] = note.text.split('/');
         if (!/^[a-f0-9-]{36}$/.test(key)) return;
@@ -421,15 +445,14 @@ export function mountKit<L extends { id: string; name: string; summary: string }
           begin(key, id);
           hear('A field round is open.');
         }
-        if (note.kind === 'reading' && observer === id && round === key && !completed && /^\d+$/.test(reading) && Number(reading) <= fr.max) close(Number(reading));
+        if (note.kind !== 'reading' || !/^\d+$/.test(reading) || Number(reading) > fr.max) return;
+        if (!round) begin(key, id);
+        if (observer === id && round === key && !completed) close(Number(reading));
       },
       leave: (id: string) => {
         peers.delete(id); paintFeed();
-        if (observer === id && !completed) {
-          observerAway = true;
-          if (openBtn) openBtn.disabled = false;
-          if (result) result.textContent = 'Observer disconnected. Your guess is saved. Keep waiting or open a new round.';
-        }
+        if (!peers.size && room?.status === 'live' && classStatus) classStatus.textContent = 'Relay connected. Waiting for crew updates.';
+        markObserverAway(id);
       },
     }, '/api/games/moq-token', cfg.id) as unknown as Room;
     if (room.status === 'off' || room.status === 'offline') void room.start();
