@@ -2,7 +2,7 @@
 //
 // 1. Click through: tick each step, Back and Next, progress saved only in this browser
 //    (localStorage). No account, no name, nothing sent anywhere.
-// 2. With an SI (Super Intelligence) tutor: copy a prompt into an SI tool that has the
+// 2. With a real-time intelligence tutor: copy a prompt into a tool that has the
 //    CubeSat Class MCP installed. The MCP is read-only and lives in mcp/ (see its README).
 //
 // Pure functions only, so tests can run them without a browser.
@@ -10,7 +10,7 @@
 /** Planned public address of the CubeSat Class MCP (Streamable HTTP, read-only, no sign-in). */
 export const mcpEndpoint = 'https://mcp.cubesatclass.org/mcp';
 
-/** Setup steps for each SI tool, kept with the MCP code. */
+/** Setup steps for each tool, kept with the MCP code. */
 export const mcpSetup = (repo) => `${repo}/tree/main/mcp#install`;
 
 const LEVELS = ['beginner', 'intermediate', 'professional'];

@@ -1,4 +1,4 @@
-// The two ways through a lesson: the SI tutor prompt and the click-through progress record.
+// The two ways through a lesson: the tutor prompt and the click-through progress record.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ test('every lesson gets a prompt at every level that names the MCP tool and the 
       assert.ok(p.includes(`get_lesson with quest_id "${id}" and level "${level}"`), `${id} ${level}`);
       assert.ok(p.includes(`https://cubesatclass.org/quests/${id}/`));
       assert.match(p, /Do not ask for my name/);
-      assert.doesNotMatch(p, /\bAI\b/, 'use SI wording');
+      assert.doesNotMatch(p, /\b(AI|SI)\b|Super Intelligence/, 'say real-time intelligence');
       assert.ok(p.length < 900, 'short enough to paste on a phone');
     }
   }
@@ -55,9 +55,9 @@ test('progress keys hold only the lesson id and level, nothing personal', () => 
   assert.equal(mcpSetup('https://github.com/o/r'), 'https://github.com/o/r/tree/main/mcp#install');
 });
 
-test('lesson pages say SI, never AI', () => {
+test('lesson pages say real-time intelligence, never AI or SI', () => {
   for (const file of ['../src/components/LessonSi.astro', '../src/components/LessonWaysHowTo.astro', '../src/components/LessonRunner.astro', '../src/pages/quests/[id].astro']) {
     const text = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert.doesNotMatch(text, /\bAI\b/, file);
+    assert.doesNotMatch(text, /\b(AI|SI)\b|Super Intelligence/, file);
   }
 });

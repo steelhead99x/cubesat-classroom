@@ -154,7 +154,7 @@
   .quest-steps strong { color: var(--color-ink); }
   .quest-steps code { font-size: .88em; padding: .05rem .3rem; border-radius: .3rem; background: var(--color-ground); color: var(--color-ink); }
 
-  /* Two ways through a lesson: a switch, the click-through runner and the SI prompt. */
+  /* Two ways through a lesson: a switch, the click-through runner and the tutor prompt. */
   .lesson-ways { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .25rem; border: 1px solid var(--color-line); border-radius: .22rem; background: #fff; }
   .lesson-ways button { min-height: 2.75rem; padding: .5rem 1rem; border-radius: 2px; font-weight: 600; font-size: .95rem; color: var(--color-muted); }
   .lesson-ways button:hover { color: var(--color-ink); }
