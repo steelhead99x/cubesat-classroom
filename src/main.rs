@@ -3,6 +3,7 @@ mod bridge;
 mod classroom;
 mod flight;
 mod live;
+mod mission;
 mod passes;
 mod receiver;
 
@@ -42,6 +43,9 @@ enum Command {
         #[arg(long)]
         sensor_dir: Option<PathBuf>,
     },
+    /// Mission Control: a four-player crew game that flies the bench CubeSat (or a
+    /// simulated FlatSat) through one pass at a time over Media over QUIC.
+    Mission(mission::MissionArgs),
     /// Record a bench pressure and temperature data set for a balloon quest.
     BalloonLog {
         #[arg(long)]
@@ -514,6 +518,7 @@ async fn main() -> Result<()> {
         Command::Classroom { port, sensor_dir } => {
             classroom::run(port, sensor_dir).await?;
         }
+        Command::Mission(args) => mission::run(args).await?,
         Command::BalloonLog {
             sensor_dir,
             output,

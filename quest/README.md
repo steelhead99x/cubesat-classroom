@@ -58,6 +58,7 @@ After a class tries a quest, tell us which steps they finished, which instructio
 - [Rehearse the five-minute demo offline](/quest/m0/demo-offline-rehearsal.md) and record a restart procedure.
 - [Trace a sensor value from file to display](/quest/m0/trace-sensor-fixtures.md) and verify what happens when an input is missing.
 - [Fly the Arduino bench CubeSat](/quest/m0/arduino-bench-cubesat.md) or the [Seeed XIAO bench CubeSat](/quest/m0/xiao-bench-cubesat.md): deploy, lose the signal, recover stored readings, and bring back data. See the [bench CubeSat guide](/docs/bench-cubesats.md).
+- [Fly one pass as a Mission Control crew](/quest/m0/mission-control.md): four stations fly the bench CubeSat, or a simulated FlatSat, over MoQ. See [Mission Control](/docs/mission-control.md).
 
 ### Flight work
 
