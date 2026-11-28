@@ -178,3 +178,4 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Add the Pick the Orbit mission game](/quest/m0/pick-the-orbit.md)
 - [Add the Read the Beacon telemetry game](/quest/m0/read-the-beacon.md)
 - [Add the Hold the Point attitude-control game](/quest/m0/hold-the-point.md)
+- [Prepare the CubeSat Classroom plugin store listing](/quest/m0/plugin-store-listing.md)
