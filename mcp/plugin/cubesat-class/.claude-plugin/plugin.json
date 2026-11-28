@@ -10,7 +10,7 @@
   "keywords": ["cubesat classroom", "cubesatclass", "cubesatclass.org", "cubesat class"],
   "icon": "./assets/logo-512.png",
   "documentationUrl": "https://github.com/steelhead99x/cubesat-classroom/tree/main/mcp",
-  "supportUrl": "https://github.com/steelhead99x/cubesat-classroom/issues",
+  "supportUrl": "https://cubesatclass.org/support/",
   "privacyPolicyUrl": "https://cubesatclass.org/privacy/",
   "termsOfServiceUrl": "https://cubesatclass.org/terms/"
 }

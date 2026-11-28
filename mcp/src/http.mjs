@@ -59,10 +59,10 @@ export function createHandler(index, opts = {}) {
       if (url.pathname === '/healthz') return done(text('ok'));
       return done(json({
         name: SERVER_NAME, title: SERVER_TITLE, version: SERVER_VERSION,
-        endpoint: `${url.origin}${MCP_PATH}`, transport: 'streamable-http', auth: 'none', readOnly: true,
-        about: 'Read-only lessons, quests, glossary, games and parts lists from cubesatclass.org for SI assistants.',
+        endpoint: `${/^(localhost|127\.0\.0\.1)$/.test(url.hostname) ? url.origin : `https://${url.host}`}${MCP_PATH}`, transport: 'streamable-http', auth: 'none', readOnly: true,
+        about: 'Read-only lessons, quests, glossary, games and parts lists from cubesatclass.org for real-time intelligence assistants.',
         docs: 'https://github.com/steelhead99x/cubesat-classroom/tree/main/mcp',
-        privacy: 'https://cubesatclass.org/privacy/', terms: 'https://cubesatclass.org/terms/',
+        privacy: 'https://cubesatclass.org/privacy/', terms: 'https://cubesatclass.org/terms/', support: 'https://cubesatclass.org/support/',
         indexBuiltAt: index.builtAt,
       }));
     }
