@@ -7,6 +7,7 @@ export const STEPS = [
   { id: 'rate', pic: 'signal', title: 'Pick a bitrate', text: 'Slow still works when the signal is weak. Fast needs a stronger signal, but fills the packet count more quickly. Keys 4, 5 and 6 work too.', keys: ['Slow', 'Middle', 'Fast'] },
   { id: 'antenna', pic: 'dish', title: 'Pick a ground antenna when you can', text: 'Some levels lock the antenna. When you can choose, a Yagi or a dish adds gain. Keys 7, 8 and 9 work too.', keys: ['Dipole', 'Yagi', 'Dish'] },
   { id: 'stars', pic: 'trophy', title: 'Catch enough packets', text: 'The signal bar turns green when the link closes. Catch the packets the level asks for before the CubeSat sets.', keys: [] },
+  { id: 'class', pic: 'globe', title: 'Play with others', text: 'Press Play with others to join the class room over MoQ. Your telemetry is published on a station track. If the relay is offline, you can still play on this computer.', keys: ['Play with others'] },
 ];
 
 /** Keyboard players can do everything above with these keys. */
