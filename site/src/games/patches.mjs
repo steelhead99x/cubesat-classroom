@@ -94,6 +94,16 @@ const ART = {
     <rect x="70" y="58" width="8" height="8" rx="1" fill="${GOLD}"/>
     <rect x="80" y="58" width="8" height="8" rx="1" fill="#fff"/>
     <rect x="90" y="58" width="8" height="8" rx="1" fill="${GOLD}"/>`,
+  // Earth with a tilted circular orbit and a CubeSat on the ring.
+  orbit: `
+    <circle cx="80" cy="78" r="22" fill="#1d2a6b"/>
+    <ellipse cx="80" cy="78" rx="22" ry="8" fill="none" stroke="#6fd3a0" stroke-width="1.6"/>
+    <ellipse cx="80" cy="78" rx="46" ry="22" fill="none" stroke="${GOLD}" stroke-width="3" transform="rotate(-28 80 78)"/>
+    <g transform="translate(118 66) rotate(-20)">
+      <rect x="-5" y="-4" width="10" height="8" rx="1.2" fill="#fff"/>
+      <rect x="-14" y="-3" width="8" height="6" fill="${SKY}" stroke="#fff" stroke-width="0.8"/>
+      <rect x="6" y="-3" width="8" height="6" fill="${SKY}" stroke="#fff" stroke-width="0.8"/>
+    </g>`,
 };
 
 /** A game's mission patch as inline SVG. `game` is a key in ART. */
