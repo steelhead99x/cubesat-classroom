@@ -1,3 +1,4 @@
+import { readRoomJson, writeRoomJson } from '../room-crypto';
 // The live sky over Media over QUIC (MoQ).
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to one
@@ -219,7 +220,7 @@ export class LiveSky {
       subs.push(station, packets);
       void (async () => {
         for (;;) {
-          const msg = await station.readJson().catch(() => undefined);
+          const msg = await readRoomJson(station).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(station)) break;
           const clean = cleanStation(msg);
           if (clean) this.#events.station(id, clean);
@@ -227,7 +228,7 @@ export class LiveSky {
       })();
       void (async () => {
         for (;;) {
-          const msg = await packets.readJson().catch(() => undefined);
+          const msg = await readRoomJson(packets).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(packets)) break;
           const clean = cleanPacket(msg);
           if (clean) this.#events.packet(id, clean);
@@ -243,11 +244,11 @@ export class LiveSky {
     const now = performance.now();
     if (!force && now - this.#lastSent < 200) return;
     this.#lastSent = now;
-    this.#station.writeJson({ ...state, cs: this.callsign });
+    writeRoomJson(this.#station, { ...state, cs: this.callsign });
   }
 
   sendPacket(note: PacketNote) {
-    if (this.#packets && this.status === 'live') this.#packets.writeJson(note);
+    if (this.#packets && this.status === 'live') writeRoomJson(this.#packets, note);
   }
 
   #cleanup() {
