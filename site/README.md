@@ -26,7 +26,7 @@ If Actions is turned back on, `.github/workflows/deploy-worker.yml` deploys the 
 
 Online Rockoon Battle uses one Durable Object per five-character room code. The Worker saves the room's turn history and issues credentials that let a browser keep its seat after a reload. The room closes three hours after creation. Each shop and turn has a two-minute deadline. The earlier relay routes stay available to cached clients. Catch the Pass still uses the relay.
 
-To try the room service locally, run `npm ci && npm run build` from `site/`, then `npx wrangler@4.166.0 dev --local`. Open the local Rockoon Battle page in two separate browser profiles. Make a room in one profile, enter the code in the other, and start a match. After both players press **Done**, reload one browser and check that it returns to the same callsign and turn. You can also block one browser's connection and verify that a late shot leaves any settled turn unchanged.
+To try the room service locally, run `npm ci && npm run build` from `site/`, then `npx wrangler@4.166.0 dev --local`. Open the local Rockoon Battle page with `?mode=worker` in two separate browser profiles. Private invite links always open the encrypted game. Make a room in one profile, enter the code in the other, and start a match. After both players press **Done**, reload one browser and check that it returns to the same callsign and turn. You can also block one browser's connection and verify that a late shot leaves any settled turn unchanged.
 
 
 | Custom domain | Role |

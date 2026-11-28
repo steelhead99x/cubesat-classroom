@@ -16,6 +16,7 @@
     "@moq/net": "^0.4.8",
     "@tailwindcss/vite": "^4.1.0",
     "astro": "^7.4.10",
+    "qrcode": "^1.5.4",
     "tailwindcss": "^4.1.0"
   },
   "devDependencies": {
