@@ -164,9 +164,13 @@ function init(root: HTMLElement) {
         return li;
       }));
     }
+    const planning = running && !!g && !g.launched && !helpOpen;
+    for (const selector of ['[data-alt-up]', '[data-alt-dn]', '[data-inc-up]', '[data-inc-dn]']) {
+      $(selector).toggleAttribute('disabled', !planning);
+    }
     const launchBtn = root.querySelector<HTMLButtonElement>('[data-launch]');
     if (launchBtn) {
-      launchBtn.disabled = !running || !g || !!g.launched;
+      launchBtn.disabled = !planning;
       launchBtn.textContent = g?.launched ? 'Launched' : 'Launch';
       launchBtn.hidden = !!g?.ended;
     }
@@ -391,13 +395,13 @@ function init(root: HTMLElement) {
   }
 
   function doLaunch() {
-    if (!game || game.launched || !running) return;
+    if (!game || game.launched || !running || helpOpen) return;
     G.launch(game);
     afterLaunch();
   }
 
-  function openHelp() { drag = null; helpOpen = true; setOverlay(helpCard()); }
-  function closeHelp() { helpOpen = false; setOverlay(null); if (!running) start(); }
+  function openHelp() { drag = null; helpOpen = true; setOverlay(helpCard()); paintHud(); }
+  function closeHelp() { helpOpen = false; setOverlay(null); if (!running) start(); else paintHud(); }
 
   canvas.addEventListener('pointerdown', ev => {
     if (drag || ev.button !== 0 || !game || game.launched || !running || helpOpen) return;
@@ -437,10 +441,10 @@ function init(root: HTMLElement) {
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   $('[data-mute]').addEventListener('click', () => { sound.setMuted(!sound.muted); paintMute(); if (!sound.muted) sound.tick(); });
   $('[data-launch]').addEventListener('click', () => doLaunch());
-  $('[data-inc-up]').addEventListener('click', () => { if (game && !game.launched) { G.setInc(game, game.incDeg + 2); paintHud(); } });
-  $('[data-inc-dn]').addEventListener('click', () => { if (game && !game.launched) { G.setInc(game, game.incDeg - 2); paintHud(); } });
-  $('[data-alt-up]').addEventListener('click', () => { if (game && !game.launched) { G.setAlt(game, game.altKm + 25); paintHud(); } });
-  $('[data-alt-dn]').addEventListener('click', () => { if (game && !game.launched) { G.setAlt(game, game.altKm - 25); paintHud(); } });
+  $('[data-inc-up]').addEventListener('click', () => { if (game && !game.launched && !helpOpen) { G.setInc(game, game.incDeg + 2); paintHud(); } });
+  $('[data-inc-dn]').addEventListener('click', () => { if (game && !game.launched && !helpOpen) { G.setInc(game, game.incDeg - 2); paintHud(); } });
+  $('[data-alt-up]').addEventListener('click', () => { if (game && !game.launched && !helpOpen) { G.setAlt(game, game.altKm + 25); paintHud(); } });
+  $('[data-alt-dn]').addEventListener('click', () => { if (game && !game.launched && !helpOpen) { G.setAlt(game, game.altKm - 25); paintHud(); } });
   levelButtons.forEach((b, i) => b.addEventListener('click', () => {
     if (!unlocked(i)) return;
     levelIndex = i; paintLevels(); start();

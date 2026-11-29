@@ -128,7 +128,7 @@ function init(root: HTMLElement) {
         const raw = btn.getAttribute('data-power') ?? btn.getAttribute('data-rate') ?? btn.getAttribute('data-antenna');
         const pressed = key === 'antenna' ? raw === String(value) : Number(raw) === Number(value);
         btn.setAttribute('aria-pressed', String(pressed));
-        if (key === 'antenna') btn.disabled = level.antennaLocked && !pressed;
+        btn.disabled = helpOpen || !g || g.ended || (key === 'antenna' && level.antennaLocked && !pressed);
       });
     }
     ($('[data-pause]') as HTMLButtonElement).textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
@@ -188,7 +188,7 @@ function init(root: HTMLElement) {
   }
 
   function aimFromEvent(ev: PointerEvent) {
-    if (!game || game.ended) return;
+    if (!game || game.ended || helpOpen) return;
     // Client px -> SVG units (inverse screen CTM), then the inverse of the drawing transform.
     const ctm = svg.getScreenCTM();
     const inv = ctm && G.invertMatrix(ctm);
@@ -255,15 +255,11 @@ function init(root: HTMLElement) {
     else if (key === '?' || key === 'h') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
     else if (key === 'm') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
     else if (game && !game.ended) {
-      if (key === '1') { G.setPower(game, 10); paintHud(); }
-      else if (key === '2') { G.setPower(game, 20); paintHud(); }
-      else if (key === '3') { G.setPower(game, 30); paintHud(); }
-      else if (key === '4') { G.setRate(game, 1200); paintHud(); }
-      else if (key === '5') { G.setRate(game, 9600); paintHud(); }
-      else if (key === '6') { G.setRate(game, 50000); paintHud(); }
-      else if (key === '7') { G.setAntenna(game, 'dipole'); paintHud(); }
-      else if (key === '8') { G.setAntenna(game, 'yagi'); paintHud(); }
-      else if (key === '9') { G.setAntenna(game, 'dish'); paintHud(); }
+      const controls = ['[data-power="10"]', '[data-power="20"]', '[data-power="30"]',
+        '[data-rate="1200"]', '[data-rate="9600"]', '[data-rate="50000"]',
+        '[data-antenna="dipole"]', '[data-antenna="yagi"]', '[data-antenna="dish"]'];
+      const control = controls[Number(key) - 1];
+      if (/^[1-9]$/.test(key) && control) $<HTMLButtonElement>(control).click();
     }
   });
   window.addEventListener('keyup', ev => { keys.delete(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key); });
