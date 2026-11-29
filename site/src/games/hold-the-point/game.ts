@@ -60,7 +60,7 @@ function init(root: HTMLElement) {
   const idleCard = () => {
     const level = G.LEVELS[levelIndex];
     return `<div class="card">${patch('point', 'Hold the Point')}<h3>${level.name}</h3><p class="goal">${level.summary}</p>
-      <p>Hold the left or right side of the stage, or the buttons. Stay inside ${G.LIMIT_DEG}° while the contact is open. If the wheel fills, it cannot add torque that way.</p>
+      <p>Hold either side of the stage, or select Left or Right and then Coast. Stay inside ${G.LIMIT_DEG}° while the contact is open. If the wheel fills, it cannot add torque that way.</p>
       <div class="row"><button type="button" class="go" data-act="start">Start</button><button type="button" data-act="help">How to play</button></div></div>`;
   };
   const pauseCard = () => `<div class="card"><h3>Paused</h3><div class="row"><button type="button" class="go" data-act="resume">Resume</button><button type="button" data-act="restart">Start again</button></div></div>`;

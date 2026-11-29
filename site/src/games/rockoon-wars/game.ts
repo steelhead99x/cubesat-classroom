@@ -1072,11 +1072,11 @@ function start(root: HTMLElement) {
   // The buttons: hold to keep turning.
   const parseAdj = (b: HTMLElement) => { const [k, d] = (b.dataset.adj ?? '').split(':'); return [k as 'angle' | 'power' | 'weapon', Number(d)] as const; };
   let hold: ReturnType<typeof setTimeout> | undefined;
-  const stopHold = () => { clearTimeout(hold); hold = undefined; };
+  let holdPointer: number | undefined;
+  const stopHold = () => { clearTimeout(hold); hold = undefined; holdPointer = undefined; };
   hud.controls.addEventListener('pointerdown', e => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-adj]');
-    if (!btn || btn.disabled || e.button !== 0 || !e.isPrimary) return;
-    stopHold();
+    if (!btn || btn.disabled || e.button !== 0 || !e.isPrimary || holdPointer !== undefined) return;
     const [kind, d] = parseAdj(btn);
     adjust(kind, d);
     if (kind === 'weapon') return;
@@ -1087,9 +1087,12 @@ function start(root: HTMLElement) {
       hold = setTimeout(again, 60);
     };
     btn.setPointerCapture(e.pointerId);
+    holdPointer = e.pointerId;
     hold = setTimeout(again, 350);
   });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) hud.controls.addEventListener(ev, stopHold);
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    hud.controls.addEventListener(event, e => { if (e.pointerId === holdPointer) stopHold(); });
+  }
   window.addEventListener('blur', stopHold);
   hud.controls.addEventListener('click', e => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
