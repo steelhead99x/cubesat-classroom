@@ -55,8 +55,9 @@ function init(root: HTMLElement) {
   let liveSlot = -1;
   let last = performance.now();
   const keys = new Set<string>();
-  const padKeys = new Set<string>();
-  const padPointers = new Map<string, number>();
+  const padKeys = new Map<string, { sampled: boolean }>();
+  const padPointers = new Map<string, { id: number; sampled: boolean }>();
+  const padTaps = new Set<string>();
   let pointer: { az: number; el: number } | null = null;
   let pointerId: number | null = null;
   const pops: { x: number; y: number; text: string; age: number; kind: 'ok' | 'miss' }[] = [];
@@ -384,28 +385,39 @@ function init(root: HTMLElement) {
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-aim]')) {
     const key = b.dataset.aim!;
     b.addEventListener('pointerdown', e => {
-      if (e.button !== 0 || helpOpen || padPointers.has(key)) return;
+      if (e.button !== 0 || helpOpen || paused || padPointers.has(key)) return;
       e.preventDefault();
       if (!running && mode === 'missions' && overlay.hidden) start();
-      padPointers.set(key, e.pointerId);
+      padPointers.set(key, { id: e.pointerId, sampled: false });
       pointer = null;
       b.dataset.held = 'true';
       b.setPointerCapture(e.pointerId);
     });
     const endHold = (e: PointerEvent) => {
-      if (padPointers.get(key) !== e.pointerId) return;
+      const press = padPointers.get(key);
+      if (press?.id !== e.pointerId) return;
+      if (e.type === 'pointerup' && !press.sampled) padTaps.add(key);
       padPointers.delete(key);
       b.dataset.held = 'false';
     };
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(ev, endHold);
     // Keep the pad and the arrow-key shortcuts independent when both are held.
     b.addEventListener('keydown', e => {
-      if ((e.key !== 'Enter' && e.key !== ' ') || e.altKey || e.ctrlKey || e.metaKey || helpOpen) return;
+      if ((e.key !== 'Enter' && e.key !== ' ') || e.altKey || e.ctrlKey || e.metaKey || helpOpen || paused) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) { padKeys.add(key); pointer = null; }
+      if (!e.repeat) { padKeys.set(key, { sampled: false }); pointer = null; }
     });
-    b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') padKeys.delete(key); });
+    b.addEventListener('keyup', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const press = padKeys.get(key);
+      if (press && !press.sampled) padTaps.add(key);
+      padKeys.delete(key);
+    });
+    // Assistive technology can activate a button without a pointer or key event.
+    b.addEventListener('click', e => {
+      if (e.detail === 0 && !paused && !helpOpen) { padTaps.add(key); pointer = null; }
+    });
     b.addEventListener('blur', () => padKeys.delete(key));
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
@@ -433,6 +445,7 @@ function init(root: HTMLElement) {
     keys.clear();
     padKeys.clear();
     padPointers.clear();
+    padTaps.clear();
     pointerId = null;
     pointer = null;
     for (const b of root.querySelectorAll<HTMLElement>('[data-held="true"]')) b.dataset.held = 'false';
@@ -440,7 +453,14 @@ function init(root: HTMLElement) {
 
   function input() {
     const r = { az: 0, el: 0 };
-    const aimed = (key: string) => keys.has(key) || padKeys.has(key) || padPointers.has(key);
+    const aimed = (key: string) => {
+      const keyboard = padKeys.get(key);
+      const touch = padPointers.get(key);
+      if (keyboard) keyboard.sampled = true;
+      if (touch) touch.sampled = true;
+      const tapped = padTaps.delete(key);
+      return keys.has(key) || !!keyboard || !!touch || tapped;
+    };
     if (aimed('ArrowLeft') || keys.has('a')) r.az -= 1;
     if (aimed('ArrowRight') || keys.has('d')) r.az += 1;
     if (aimed('ArrowUp') || keys.has('w')) r.el += 1;
