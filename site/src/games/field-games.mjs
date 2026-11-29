@@ -1,8 +1,9 @@
 export const FIELD_GAMES = [
-  { id: 'recovery-clock', name: 'Recovery Clock', patch: 'recovery', unit: 'seconds', max: 3600, tolerance: 3,
-    brief: 'Predict how long a model rocket will spend under its parachute. A field observer times the descent from canopy opening to touchdown.' },
+  { id: 'recovery-clock', name: 'Recovery Clock', patch: 'recovery', unit: 'seconds', max: 3600, tolerance: 3, page: true,
+    mode: 'Solo levels, or time a real launch with your crew', time: 'About 1 minute per flight',
+    brief: 'Open your model rocket’s parachute and land inside the flags.' },
   { id: 'balloon-watch', name: 'Balloon Watch', patch: 'balloon', unit: 'hPa', max: 1100, tolerance: 5,
-    brief: 'Read the balloon’s current pressure aloud. Predict its next pressure reading, then compare with the barometer one minute later.' },
+    brief: 'Read the balloon’s air pressure. Guess what it will be in one minute, then check the sensor.' },
   { id: 'swarm-count', name: 'Swarm Count', patch: 'swarm', unit: 'drones', max: 100, tolerance: 0,
-    brief: 'Predict how many nano drones will be airborne at the next ten-second count. One observer counts from the ground while the crew makes its predictions.' },
+    brief: 'Guess how many small drones will be in the air in ten seconds. Then compare with the observer’s count.' },
 ];

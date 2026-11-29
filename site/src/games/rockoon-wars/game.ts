@@ -1,9 +1,10 @@
+import { validInviteKey } from '../room-crypto';
+import { inviteKey, setupInvite } from '../room-invite';
 // Rockoon Battle: the page's game. Rules live in logic.mjs, online rooms in room.mjs and net.ts,
 // and the canvas drawing in render.ts. Hot-seat and online play share one path: every move is
 // written into a player's snapshot and room.mjs decides what happens next, so both modes run
 // the very same rules.
 import * as G from './logic.mjs';
-import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
 import * as Room from './room.mjs';
@@ -11,7 +12,7 @@ import { claimSeat, loadSeat, saveSeat } from './seat.mjs';
 import { Renderer, rocketSvg, type Scene } from './render';
 import type { RoomLink, LinkStatus, Snapshot } from './net';
 
-type Snap = { forecast?: { turn: number; high: boolean }; p?: number; catchUp?: boolean; cs: string; joined: number; creator?: boolean; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]>; host?: Host; rising?: number; log?: Record<number, { angle: number; power: number; weapon: string } | 'skip'>; shopLog?: Record<number, string[][]>; standin?: Record<string, string> };
+type Snap = { clock?: { turn: number; until: number }; forecast?: { turn: number; high: boolean }; p?: number; catchUp?: boolean; cs: string; joined: number; creator?: boolean; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]>; host?: Host; rising?: number; log?: Record<number, { angle: number; power: number; weapon: string } | 'skip'>; shopLog?: Record<number, string[][]>; standin?: Record<string, string> };
 type Host = { seed: number; rounds: number; order: string[]; names: Record<string, string> };
 type Match = ReturnType<typeof G.createMatch>;
 type Field = NonNullable<Match['field']>;
@@ -21,6 +22,9 @@ const roundsFor = (crews: number) => Math.max(3, crews);
 const HOWTO_KEY = 'rockoon-battle:how-to-seen';
 const FLIGHT_SPEED = 1.6; // path points are 1/60 s of game time; play a little faster than real
 const LIFT_TIME = 1.1;
+const TURN_MS = 15_000;
+const PUBLIC_ROOM = 'PUBLC';
+const METER_CYCLE_MS = 1500;
 const BOOM_TIME = 0.45;
 const SETTLE_TIME = 0.8; // the balloon's trip back down to its pad
 
@@ -59,14 +63,12 @@ function start(root: HTMLElement) {
   let link: RoomLink | null = null;
   let me = '';
   let paused = false;
-  let howto = !seenHowto();
+  let howto = false;
   /** This screen's balloon on the way up, then waiting at the release point (`held` seconds). */
-  let ascent: { turn: number; elapsed: number; held: number; nudged: boolean } | null = null;
+  let ascent: { turn: number; elapsed: number; meterMs: number } | null = null;
   /** Another crew's balloon seen rising (from their `rising` flag): which turn, and since when. */
   let remoteRise: { key: string; since: number } | null = null;
-  const NUDGE_AFTER = 8; // seconds at the release point before the button pulses
-  const AUTO_RELEASE_AFTER = 15; // and before the rocket goes by itself
-  let anim: null | { phase: 'lift' | 'flight' | 'boom' | 'settle' | 'rest'; t: number; pos: number; path: number[][]; before: Field; after: Field; blast: ReturnType<typeof G.fire>['blast']; weapon: string; hit: ReturnType<typeof G.fire>['hit']; scored: boolean; shooter: number } = null;
+  let anim: null | { phase: 'lift' | 'flight' | 'boom' | 'settle' | 'rest'; t: number; pos: number; path: number[][]; flightSamples: number; before: Field; after: Field; blast: ReturnType<typeof G.fire>['blast']; weapon: string; hit: ReturnType<typeof G.fire>['hit']; scored: boolean; shooter: number } = null;
   /** Each player's last shot this round, drawn faintly so they can correct for the wind. */
   let ghosts: { round: number; paths: Record<number, number[][]> } = { round: -1, paths: {} };
   let banner: null | { title: string; text: string } = null; // round or match results, until dismissed
@@ -206,12 +208,22 @@ function start(root: HTMLElement) {
   }
 
   /** Records the next turn if this screen is the committer, and keeps a copy of the history. */
+  const timeDisplay = $('[data-turn-clock]');
+  const turnNow = () => Date.now() + (mode === 'online' ? link?.clockOffset ?? 0 : 0);
+  const meter = $('[data-accuracy]');
+  const marker = $('[data-accuracy-marker]');
+  const meterPosition = () => 1 - 4 * Math.abs(((ascent?.meterMs ?? 0) % METER_CYCLE_MS) / METER_CYCLE_MS - 0.5);
+  function turnClock() {
+    if (!match || !host || match.phase !== 'play') return;
+    const clock = snaps.get(Room.committerFor(host, goneIds()))?.clock;
+    return clock?.turn === match.log.length ? clock : undefined;
+  }
   function record() {
     if (!match || !host) return;
     syncCatchUpFlag();
     const gone = goneIds();
     const committer = Room.committerFor(host, gone);
-    let changed = mine.includes(committer) && Room.commit(match, host, snaps, gone, committer);
+    let changed = mine.includes(committer) && Room.commit(match, host, snaps, gone, committer, (turnClock()?.until ?? Infinity) <= turnNow());
     if (mode === 'online' && host.order.includes(me) && Room.mirror(match, host, snaps, me)) changed = true;
     if (changed) publish();
   }
@@ -258,7 +270,7 @@ function start(root: HTMLElement) {
         if (ghosts.round !== match.round) ghosts = { round: match.round, paths: {} };
         ghosts.paths[shooterIndex] = result.path;
         // match.field is the same object until the next round starts, so keep a copy to draw.
-        anim = { phase: staged ? 'flight' : 'lift', t: 0, pos: 0, path: result.path, before, after: match.field!, blast: result.blast, weapon: result.weapon, hit: result.hit, scored: false, shooter: shooterIndex };
+        anim = { phase: staged ? 'flight' : 'lift', t: 0, pos: 0, path: result.path, flightSamples: result.flightSamples, before, after: match.field!, blast: result.blast, weapon: result.weapon, hit: result.hit, scored: false, shooter: shooterIndex };
         drag = null;
         if (staged) beep('fire');
         return render();
@@ -292,7 +304,7 @@ function start(root: HTMLElement) {
     return host.order.filter(id => id !== me && now - (seen.get(id) ?? 0) > 30_000);
   }
 
-  const canAct = () => myTurn() && !anim && !paused && !banner && !howto;
+  const canAct = () => (turnClock()?.until ?? Infinity) > turnNow() && myTurn() && !anim && !paused && !banner && !howto;
 
   /** Ends this screen's balloon climb, and takes its "rising" flag back down. */
   function clearAscent() {
@@ -305,7 +317,7 @@ function start(root: HTMLElement) {
     if (!match || !canAct()) return;
     const id = host!.order[match.turn];
     if (!ascent) {
-      ascent = { turn: match.log.length, elapsed: 0, held: 0, nudged: false };
+      ascent = { turn: match.log.length, elapsed: 0, meterMs: 0 };
       // Let the other screens show this balloon rising too (display only).
       snapOf(id).rising = match.log.length;
       publish();
@@ -316,7 +328,11 @@ function start(root: HTMLElement) {
     if (ascent.elapsed < LIFT_TIME) return;
     const u = shooter();
     u.weapon = G.readyWeapon(match, match.turn);
-    snapOf(id).turns[match.log.length] = { angle: u.angle, power: u.power, weapon: u.weapon };
+    const position = meterPosition();
+    const offset = Math.abs(position) <= 0.16 ? 0 : Math.round(position * 12);
+    const angle = Math.max(0, Math.min(180, u.angle + offset));
+    say(offset === 0 ? 'Centered release.' : `Release drifted by ${Math.abs(offset)} degrees.`, true);
+    snapOf(id).turns[match.log.length] = { angle, power: u.power, weapon: u.weapon };
     delete snapOf(id).rising;
     publish();
     step();
@@ -326,7 +342,8 @@ function start(root: HTMLElement) {
   let last = performance.now();
   function frame(now: number) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const frameMs = now - last;
+    const dt = Math.min(0.05, frameMs / 1000);
     last = now;
     if (anim && !paused) advance(dt);
     if (ascent && !paused && ascent.elapsed < LIFT_TIME) {
@@ -336,17 +353,26 @@ function start(root: HTMLElement) {
         renderHud();
       }
     } else if (ascent && canAct()) {
-      // Waiting at the release point: nudge, then release, so one crew cannot stall the match.
-      ascent.held += dt;
-      if (!ascent.nudged && ascent.held >= NUDGE_AFTER) {
-        ascent.nudged = true;
-        say(`Press Release rocket. It goes by itself in ${AUTO_RELEASE_AFTER - NUDGE_AFTER} seconds.`, true);
-        renderHud();
-      } else if (ascent.held >= AUTO_RELEASE_AFTER) {
-        say('Rocket released automatically.', true);
-        fireNow();
-      }
+      ascent.meterMs += frameMs;
     }
+    meter.hidden = !ascent || ascent.elapsed < LIFT_TIME || !canAct();
+    if (!meter.hidden) marker.style.left = `${50 + 50 * meterPosition()}%`;
+    if (host && match?.phase === 'play' && !anim) {
+      const committer = Room.committerFor(host, goneIds());
+      if (!turnClock() && !banner && !howto && mine.includes(committer)) {
+        snapOf(committer).clock = { turn: match.log.length, until: turnNow() + TURN_MS };
+        publish();
+      }
+      const clock = turnClock();
+      if (clock && paused && mode === 'local') clock.until += frameMs;
+      const remaining = Math.max(0, Math.ceil(((clock?.until ?? turnNow() + TURN_MS) - turnNow()) / 1000));
+      if (timeDisplay.textContent !== `${remaining} s`) timeDisplay.textContent = `${remaining} s`;
+      timeDisplay.hidden = !clock;
+      if (clock && remaining === 0 && mine.includes(committer) && !paused && !banner) {
+        say('Time expired. Turn passed to the next crew.', true);
+        step();
+      }
+    } else timeDisplay.hidden = true;
     view.draw(scene(), paused ? 0 : dt, sceneSeed());
   }
   requestAnimationFrame(frame);
@@ -368,7 +394,7 @@ function start(root: HTMLElement) {
       }
       if (a.pos >= a.path.length - 1) {
         a.phase = 'boom'; a.t = 0;
-        if (a.blast) { view.boom(a.blast.x, a.blast.y, a.blast.r, true); beep('boom'); }
+        if (a.blast) { view.boom(a.blast.x, a.blast.y, a.blast.r, !a.blast.air); beep('boom'); }
         if (!a.scored) hitFeedback(a);
       }
     } else if (a.phase === 'boom' && a.t >= (a.blast ? BOOM_TIME : 0.2)) { a.phase = 'settle'; a.t = 0; }
@@ -407,7 +433,7 @@ function start(root: HTMLElement) {
           : { ...pad, ...G.balloonPosition(before.units[i], before.wind, lift) };
       });
       const away = phase === 'flight' || phase === 'boom' || phase === 'settle';
-      return { ...before, target: G.targetPosition(before, anim.pos / G.FLIGHT_SAMPLES_PER_SECOND), terrain: reshaped ? after.terrain : before.terrain, pads, units, colors, names, released: away ? shooter : undefined, active: -1, preview: null, drag: null,
+      return { ...before, target: G.targetPosition(before, Math.min(anim.pos, anim.flightSamples) / G.FLIGHT_SAMPLES_PER_SECOND), terrain: reshaped ? after.terrain : before.terrain, pads, units, colors, names, released: away ? shooter : undefined, active: -1, preview: null, drag: null,
         shot: phase === 'flight' ? { path: anim.path, pos: anim.pos } : null };
     }
     const act = canAct() && match.phase === 'play';
@@ -436,7 +462,7 @@ function start(root: HTMLElement) {
     const { blast, weapon, hit } = anim!;
     const score = hit.bullseye ? `Bullseye award! +${hit.points} points.`
       : hit.points ? `${hit.label}! +${hit.points} point${hit.points === 1 ? '' : 's'}.` : 'Missed the target.';
-    const impact = blast?.cutDepth
+    const impact = blast?.air ? 'Rocket burst at the target.' : blast?.cutDepth
       ? `${G.WEAPON[weapon].name} impact: ${G.WEAPON[weapon].impact.name.toLowerCase()}.`
       : blast ? 'Hit bedrock.' : '';
     const moved = blast?.moved.map(({ crew }) => match!.players[crew].name) ?? [];
@@ -525,7 +551,6 @@ function start(root: HTMLElement) {
     const label = rising ? 'Balloon rising…' : ascent ? 'Release rocket' : 'Launch balloon';
     if (hud.launch.textContent !== label) hud.launch.textContent = label;
     hud.launch.setAttribute('aria-disabled', String(!act || rising));
-    if (ascent?.nudged) hud.launch.dataset.nudge = 'true'; else delete hud.launch.dataset.nudge;
     // When it is not this screen's turn, the controls make way for a short note.
     let wait = '';
     if (anim || (playing && !act)) {
@@ -538,17 +563,13 @@ function start(root: HTMLElement) {
     hud.controls.dataset.wait = wait ? 'true' : 'false';
     hud.wait.textContent = wait;
     // The "what to do now" line: one instruction, and a link to that step on the page.
-    const step = (id: string, text: string) => {
-      const i = STEPS.findIndex(s => s.id === id);
-      return `<span class="now-n">Step ${i + 1} of ${STEPS.length}</span> ${esc(text)} <a href="#step-${id}">How?</a>`;
-    };
     const now = playing && act && p ? (rising ? 'Balloon rising…' : ascent
-      ? step('launch', 'Balloon ready. Adjust your aim and press Release rocket.')
-      : step('aim', `${p.name}: aim at the gold ring, then press Launch balloon.`))
-      : playing && wait ? esc(wait)
-      : match?.phase === 'shop' && !banner && !howto ? step('shop', 'Each crew chooses rockets, then presses Done.')
+      ? 'Balloon ready. Release when the marker crosses the center.'
+      : `${p.name}: aim at the gold ring, then press Launch balloon.`)
+      : playing && wait ? wait
+      : match?.phase === 'shop' && !banner && !howto ? 'Each crew chooses rockets, then presses Done.'
       : '';
-    if (hud.now.dataset.html !== now) { hud.now.innerHTML = now; hud.now.dataset.html = now; }
+    if (hud.now.dataset.html !== now) { hud.now.textContent = now; hud.now.dataset.html = now; }
   }
 
   /** A big, short "whose turn" card when the turn changes. */
@@ -598,14 +619,9 @@ function start(root: HTMLElement) {
   }
 
   function howtoHtml() {
-    // The key steps from the page's step-by-step instructions (steps.mjs), with their numbers.
-    const pick = ['wind', 'aim', 'launch'].map(id => [STEPS.findIndex(s => s.id === id), STEPS.find(s => s.id === id)!] as const);
     return `<h3>How to play</h3>
-      <ol class="steps">
-        ${pick.map(([i, s]) => `<li><span class="pic">${icon(s.pic, 34)}</span><b>Step ${i + 1}: ${esc(s.title)}</b><span>${esc(s.text)}</span></li>`).join('')}
-      </ol>
-      <p class="small"><a href="#steps">See all ${STEPS.length} steps</a>, each with its own link to share.</p>
-      <div class="row"><button type="button" class="go big" data-act="howto">Got it!</button></div>`;
+      <p>Wind carries the balloon, then bends the rocket and drifts the gold ring. Aim at the ring, set power, launch the balloon, and release the rocket at the top. Outside in, the rings score 2, 4, 6 and 10.</p>
+      <div class="row"><button type="button" class="go big" data-act="howto">Back to the hill</button></div>`;
   }
 
   function menuHtml() {
@@ -613,11 +629,11 @@ function start(root: HTMLElement) {
       <div class="row">${[2, 3, 4].map(n => `<button type="button" class="go big num" data-act="local" data-n="${n}">${n}</button>`).join('')}</div>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'online') return `<h3>Play online</h3><p>Each player uses their own computer or tablet.</p>
-      <div class="row"><button type="button" class="go big" data-act="create">✨ Make a room</button><button type="button" class="go big" data-act="to-join">🔑 Join a room</button></div>
+      <div class="row"><button type="button" class="go big" data-act="public">Public lobby</button><button type="button" class="go big" data-act="create">✨ Make a room</button><button type="button" class="go big" data-act="to-join">🔑 Join a room</button></div>
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
-      return `<h3>Join a room</h3><p>Type the 5-letter code your friend sees.</p>
+      return `<h3>Join a room</h3><p>Open the invite link or scan the QR code your friend shares, then press Join.</p>
         <div class="row"><input data-code class="code-in" aria-label="Room code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABC12" value="${esc(joinCode)}" /></div>
         <div class="row"><button type="button" class="go big" data-act="join">Join</button></div>
         <p class="small" role="alert">${esc(menuNote)}</p>
@@ -642,13 +658,14 @@ function start(root: HTMLElement) {
         : `<h3>Connecting…</h3><div class="row"><button type="button" data-act="quit">Cancel</button></div>`;
     }
     const people = present();
-    const creator = snapOf(me).creator;
+    const creator = link.room === PUBLIC_ROOM ? people[0]?.[0] === me : snapOf(me).creator;
     const list = people.map(([id, s]) => `<li>${id === me ? '🙂 ' : '👤 '}${esc(s.cs)}${id === me ? ' (you)' : ''}</li>`).join('');
     const canStart = creator && people.length >= 2;
     const code = esc(link.room).split('').map(c => `<span>${c}</span>`).join('');
     return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
       <p>${creator ? 'Tell your friends this code so they can join.' : 'You are in! Waiting for the room maker to press Start.'}</p>
       <ol class="people" aria-label="Players here">${list}</ol>
+      <details data-rockoon-invite><summary>Share room link and QR</summary><label>Invite link <input readonly data-invite-link></label><button type="button" data-copy-invite>Copy link</button><canvas role="img" aria-label="Room invite QR code"></canvas></details>
       <div class="row">${creator ? `<button type="button" class="go big" data-act="start"${canStart ? '' : ' disabled'}>${canStart ? `${icon('start')} Start` : 'Waiting for a friend…'}</button>` : ''}
       <button type="button" data-act="quit">Leave</button></div>`;
   }
@@ -695,6 +712,11 @@ function start(root: HTMLElement) {
     if (e.key === 'Enter' && (e.target as HTMLElement).matches('[data-code]')) { e.preventDefault(); joinTyped(); }
   });
   overlay.addEventListener('click', e => {
+    const invite = (e.target as HTMLElement).closest<HTMLElement>('[data-rockoon-invite]');
+    if (invite && !invite.dataset.ready) {
+      invite.dataset.ready = 'true';
+      setupInvite(invite, new URL(location.href));
+    }
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
     if (!btn || btn.disabled) return;
     const act = btn.dataset.act;
@@ -705,6 +727,7 @@ function start(root: HTMLElement) {
     else if (act === 'to-join') { menuStep = 'join'; menuNote = ''; render(); }
     else if (act === 'back') { joinAttempt++; joining = false; menuStep = menuStep === 'join' ? 'online' : 'home'; menuNote = ''; render(); }
     else if (act === 'local') startLocal(Number(btn.dataset.n));
+    else if (act === 'public') void startOnline(PUBLIC_ROOM, false);
     else if (act === 'create') void startOnline(Room.newRoomCode(cryptoRandom), true);
     else if (act === 'join') joinTyped();
     else if (act === 'start') hostStart();
@@ -736,13 +759,13 @@ function start(root: HTMLElement) {
     snaps.clear(); seen.clear();
     const order = Array.from({ length: Math.max(2, Math.min(4, n || 2)) }, (_, i) => String(i + 1).padStart(12, '0'));
     const names: Record<string, string> = {};
-    order.forEach((id, i) => { names[id] = `Player ${i + 1}`; snaps.set(id, { cs: names[id], joined: i, turns: {}, shops: {} }); });
+    order.forEach((id, i) => { names[id] = `Player ${i + 1}`; snaps.set(id, { cs: names[id], joined: i, turns: {}, shops: { 1: [] } }); });
     host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], rounds: roundsFor(order.length), order, names };
     mine = order;
     mode = 'local';
     match = Room.matchFor(host);
     banner = null; shopPick = {}; paused = false; lastTurnKey = '';
-    say('New game. Each player shops first, then round 1 starts.');
+    say('Round 1. Aim at the gold ring, then launch the balloon.');
     bringIntoView();
     step();
   }
@@ -799,8 +822,23 @@ function start(root: HTMLElement) {
     } else if (resume) return;
     snaps.clear(); seen.clear();
     host = null; match = null; banner = null; shopPick = {}; paused = false; lastTurnKey = '';
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const existingKey = fragment.get('room') === code ? fragment.get('key') : null;
+    if (code !== PUBLIC_ROOM && !creator && !validInviteKey(existingKey)) {
+      releaseSeat?.(); releaseSeat = null;
+      menuStep = 'join';
+      menuNote = 'Open the full private invite link or scan its QR code.';
+      return renderOverlay();
+    }
     mode = 'online';
-    history.replaceState(null, '', `#room=${code}`);
+    const next = new URL(location.href);
+    const room = new URLSearchParams({ room: code });
+    if (code !== PUBLIC_ROOM) {
+      room.set('key', creator ? inviteKey() : existingKey!);
+      next.searchParams.set('private', '1');
+    } else next.searchParams.delete('private');
+    next.hash = room.toString();
+    history.replaceState(null, '', next);
     // Was this page already in this room before a reload? (Session storage survives a reload of
     // the same tab, nothing else.)
     firstLive = true; notLiveSince = null;
@@ -946,6 +984,13 @@ function start(root: HTMLElement) {
     // Kept in the back/forward cache: coming back reloads, which resumes the seat.
     parked = e.persisted;
   });
+  root.addEventListener('click', event => {
+    if (mode !== 'online') return;
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#step-"]');
+    if (!link) return;
+    event.preventDefault();
+    document.getElementById(link.hash.slice(1))?.scrollIntoView({ block: 'start' });
+  });
   addEventListener('pageshow', e => { if (e.persisted && parked) location.reload(); });
 
   // ---- controls ----
@@ -1059,12 +1104,31 @@ function start(root: HTMLElement) {
     if (handled) e.preventDefault();
   }
 
-  render();
+  window.addEventListener('hashchange', () => {
+    // The page opens straight into a hot-seat game, so an invite opened in this tab also
+    // leaves that local game for the join screen. An online room is never left this way.
+    if (link || (mode !== 'menu' && mode !== 'local')) return;
+    const code = new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase() ?? '';
+    if (!Room.ROOM_CODE.test(code)) return;
+    if (mode === 'local') {
+      mode = 'menu'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
+      snaps.clear(); seen.clear(); mine = []; lastTurnKey = '';
+      pauseBtn.setAttribute('aria-pressed', 'false');
+    }
+    joinCode = code;
+    menuStep = 'join';
+    menuNote = '';
+    render();
+  });
+
   // Reloaded into a room this tab has a seat in: go straight back in, without pressing Join.
   {
     const code = joinCode.toUpperCase();
     let saved = null;
     try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
     if (saved) void startOnline(code, false, true);
+    else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
+    else if (!joinCode) startLocal(2);
+    else render();
   }
 }

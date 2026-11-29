@@ -1,0 +1,80 @@
+/* Shared look for the field games (Recovery Clock, Balloon Watch, Swarm Count). Everything is
+   scoped to .fk. The stage fills the width it is given and keeps a 16:10 shape; the canvas inside
+   letterboxes its scene, so a parent layout can size the stage however it likes. */
+.fk { --line: #2b3a85; --panel: #121a46; --gold: #ffd23f; background: #0b1240; color: #e8ecff; border-radius: .9rem; padding: .6rem; border: 1px solid #495d81; border-top: 3px solid var(--instrument, #88cffa); box-shadow: 0 12px 32px #08133226; }
+.game-recovery { --instrument: #ffb3a1; }
+.game-balloon { --instrument: #a4c9ff; }
+.game-swarm { --instrument: #b6f09a; }
+.fk button { min-height: 44px; min-width: 44px; padding: .45rem .85rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; font: 700 .95rem var(--font-sans); touch-action: manipulation; }
+.fk button:hover:not(:disabled) { filter: brightness(1.15); }
+.fk button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.fk button[aria-pressed="true"] { background: var(--gold); color: #0b1240; border-color: var(--gold); }
+.fk button:disabled { opacity: .5; cursor: not-allowed; }
+.fk .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
+.fk .tabs, .fk .tools { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.fk .tools .start { min-width: 6.5rem; background: linear-gradient(#ffe27a, #ffc62e); color: #0b1240; border-color: #ffc62e; box-shadow: 0 3px 0 #b88a10; }
+.fk .tools .ico { width: 2.75rem; padding: 0; display: inline-grid; place-items: center; }
+.fk .levels { display: flex; gap: .35rem; margin: .5rem 0; overflow-x: auto; scrollbar-width: thin; }
+.fk .levels button { display: inline-flex; align-items: center; gap: .35rem; flex: none; white-space: nowrap; }
+.fk .levels .n { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; background: #0b1240; color: var(--gold); font: 700 .8rem var(--font-mono); }
+.fk .stars-mini { font-size: .8rem; letter-spacing: .04em; }
+.fk .stage { container-type: inline-size; position: relative; width: 100%; max-height: 100%; aspect-ratio: 16 / 10; background: #050816; border-radius: .7rem; overflow: hidden; outline: 1px solid #7488b455; outline-offset: -1px; }
+.fk .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
+.fk .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: .6rem; background: rgb(5 8 24 / .5); overflow: auto; }
+.fk .overlay[hidden] { display: none; }
+.fk .overlay .card { max-width: 30rem; background: #121a46; color: #e8ecff; border: 1px solid var(--line); border-radius: .9rem; padding: .9rem 1rem; }
+.fk .overlay .card .patch { width: 3.4rem; height: auto; float: right; margin: 0 0 .3rem .6rem; }
+.fk .overlay h3 { font-size: 1.2rem; color: #fff; }
+.fk .overlay .goal { margin: .35rem 0 .5rem; line-height: 1.4; }
+.fk .overlay .facts { font: 600 .8rem var(--font-mono); color: #a4c9ff; margin: 0 0 .6rem; }
+.fk .overlay .row { display: flex; flex-wrap: wrap; gap: .4rem; clear: both; }
+.fk .overlay .go { background: linear-gradient(#ffe27a, #ffc62e); color: #0b1240; border-color: #ffc62e; }
+.fk .overlay .stars { letter-spacing: .15em; font-size: 1.3rem; margin: .2rem 0; color: var(--gold); }
+.fk .overlay .score { font: 800 1.05rem var(--font-mono); margin: .1rem 0 .3rem; }
+.fk .overlay .steps { list-style: none; margin: .4rem 0 .8rem; padding: 0; display: grid; gap: .45rem; font-size: .92rem; line-height: 1.4; }
+.fk .overlay .steps li { display: grid; grid-template-columns: 1.4rem 1fr; gap: .4rem; }
+.fk .play-controls { display: flex; flex-direction: column; gap: .5rem; margin-top: .5rem; min-width: 0; }
+.fk .now { margin: 0; min-height: 2.8em; line-height: 1.4; }
+.fk .big { width: 100%; min-height: 3.25rem; font-size: 1.1rem; background: #1f6a3a; border-color: #8dffb0; }
+.fk .big.hot { background: #ea0303; border-color: #ffb3a1; animation: fk-pulse .6s ease-in-out infinite alternate; }
+@keyframes fk-pulse { to { filter: brightness(1.3); } }
+@media (prefers-reduced-motion: reduce) { .fk .big.hot { animation: none; } }
+.fk .numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem .5rem; margin: 0; padding: .4rem .55rem; border-radius: .7rem; background: rgb(8 12 36 / .9); border: 1px solid var(--line); font-family: var(--font-mono); }
+.fk .numbers > div { min-width: 0; border-left: 2px solid var(--instrument, #88cffa); padding-left: .4rem; }
+.fk .numbers dt { font-size: .62rem; letter-spacing: .04em; text-transform: uppercase; opacity: .8; }
+.fk .numbers dd { margin: 0; font-size: .98rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fk .group[hidden] { display: none; }
+.fk .t-label { display: block; margin-bottom: .25rem; font: 600 .7rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.fk .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.fk .chips button[hidden] { display: none; }
+.fk .live-note { margin-top: .6rem; padding: .7rem; border: 1px solid var(--line); border-radius: .7rem; background: rgb(8 12 36 / .7); }
+.fk .live-note h3 { font-size: 1.05rem; color: #fff; margin-bottom: .25rem; }
+.fk .field-round { display: grid; gap: .8rem; margin: .6rem 0; }
+.fk .field-round form:not([hidden]) { display: grid; gap: .5rem; justify-items: start; margin-top: .5rem; }
+.fk .field-round label { display: grid; gap: .25rem; font-weight: 600; width: 100%; }
+.fk .field-round input[type=number] { max-width: 9rem; min-height: 44px; padding: .4rem .6rem; border-radius: .5rem; border: 1px solid #8da5bf; color: #10243d; background: #fff; font: 600 1.15rem var(--font-mono); }
+.fk .field-round [data-result] { border-top: 1px solid #65758a; padding-top: .5rem; }
+.fk .small { font-size: .9rem; opacity: .9; }
+.fk .crew-room input, .fk .crew-room button { min-height: 44px; }
+.game-page .howto { border: 1px solid var(--color-line, #d5d8ea); border-radius: .7rem; padding: .2rem 1rem; }
+.game-page .howto > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; font-size: 1.1rem; }
+.game-page .howto[open] > summary { border-bottom: 1px solid var(--color-line, #d5d8ea); margin-bottom: .6rem; }
+.game-page .class-board .log { margin: .3rem 0 0; padding-left: 1.1rem; }
+@media (min-width: 760px) { .fk .field-round { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1080px) { .fk .play-controls { margin-top: 0; } }
+@media (max-width: 420px) { .fk .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fk .tools .start { min-width: 5rem; } }
+@container (max-width: 520px) {
+  .fk .overlay { padding: .35rem; }
+  .fk .overlay .card { padding: .55rem .7rem; }
+  .fk .overlay .card .patch, .fk .overlay .facts, .fk .overlay .card.slim .goal { display: none; }
+  .fk .overlay h3 { font-size: 1.05rem; }
+  .fk .overlay .stars { font-size: 1.05rem; margin: 0; }
+  .fk .overlay p { margin: .15rem 0 .35rem; font-size: .88rem; line-height: 1.3; }
+}
+@media (max-width: 640px) {
+  .fk { display: flex; flex-direction: column; }
+  .fk > .top { order: 1; }
+  .fk > .play-layout { order: 2; margin-top: .45rem; }
+  .fk > .levels { order: 3; }
+  .fk > .live-note { order: 4; }
+}
