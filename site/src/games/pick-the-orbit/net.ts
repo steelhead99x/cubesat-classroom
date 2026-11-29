@@ -227,7 +227,7 @@ export class ClassRoom {
       for (const s of subs.splice(0)) s.close();
       if (!broadcast) return;
       const proof = this.#crypto.privateRoom
-        ? this.#crypto.followProof(id, broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
+        ? this.#crypto.followProof(id, () => broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
         : undefined;
       if (proof) subs.push(proof);
       const station = broadcast.track('station').subscribe({ priority: 1 }).ordered();
