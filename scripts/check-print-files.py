@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Check rebuilt hardware, tolerating minor retriangulation of known print assets."""
+import atexit
 from collections import Counter
+from functools import cache
 from io import BytesIO
 from pathlib import Path
 import math
+import os
 import struct
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
@@ -35,20 +39,32 @@ def require(condition, message):
         raise ValueError(message)
 
 
+@cache
+def build_stl_checker():
+    source = Path(__file__).with_name('print-stl.rs')
+    scratch = TemporaryDirectory(prefix='csc-print-stl-')
+    binary = Path(scratch.name) / ('print-stl.exe' if os.name == 'nt' else 'print-stl')
+    compiler = os.environ.get('RUSTC') or 'rustc'
+    try:
+        result = subprocess.run([compiler, '--edition=2024', '-O', source, '-o', binary],
+                                capture_output=True, text=True, errors='replace')
+    except OSError as exc:
+        scratch.cleanup()
+        raise ValueError(f'Cannot start the Rust compiler for STL validation: {exc}') from exc
+    if result.returncode != 0:
+        scratch.cleanup()
+        raise ValueError(result.stderr.strip() or f'Rust STL checker build failed with status {result.returncode}')
+    # Keep the temporary executable alive only for this Python process.
+    atexit.register(scratch.cleanup)
+    return binary
+
+
 def stl(data):
-    count, = struct.unpack_from('<I', data, 80)
-    require(len(data) == 84 + 50 * count, 'invalid binary STL length')
-    facets = np.frombuffer(data, dtype=[('normal', '<f4', (3,)),
-                                        ('vertices', '<f4', (3, 3)), ('attributes', '<u2')], offset=84)
-    require(np.all(facets['attributes'] == 0), 'nonzero STL facet attributes')
-    normals = facets['normal'].astype(float)
-    require(np.all(np.abs(np.linalg.norm(normals, axis=1) - 1) <= 1e-6), 'invalid STL facet normal')
-    a, b, c = facets['vertices'].astype(float).transpose(1, 0, 2)
-    winding = np.cross(b - a, c - a)
-    # Normals are written before the vertices are rounded to float32.
-    require(np.all(np.einsum('ij,ij->i', normals, winding) >=
-                   (1 - 1e-6) * np.linalg.norm(winding, axis=1)), 'STL facet normal disagrees with winding')
-    return [tuple(map(tuple, triangle)) for triangle in facets['vertices'].tolist()]
+    binary = build_stl_checker()
+    result = subprocess.run([binary], input=data, capture_output=True)
+    error = result.stderr.decode('utf-8', errors='replace').strip()
+    require(result.returncode == 0, error or f'Rust STL checker exited with status {result.returncode}')
+    return [(row[:3], row[3:6], row[6:]) for row in struct.iter_unpack('<9f', result.stdout)]
 
 
 def compare_stls(original, rebuilt):

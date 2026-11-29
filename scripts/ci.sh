@@ -81,6 +81,7 @@ cargo run --locked --release -p amsat-kit
 cargo clippy --locked --release -p cubesat-cad --all-targets -- -D warnings
 cargo test --locked --release -p cubesat-cad
 cargo run --locked --release -p cubesat-cad -- build hardware/rev-c
+rustfmt --edition 2024 --check scripts/print-stl.rs
 "$patch_python" scripts/test-print-files.py
 "$patch_python" scripts/check-print-files.py
 
