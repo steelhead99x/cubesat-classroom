@@ -8,7 +8,7 @@ The last places that said AI or SI now say "real-time intelligence", following K
 
 1. Edit `docs/assistant-plans.md`, `docs/fork-guide.md` and `docs/skills.md`. The hosted guide "says it is a real-time intelligence agent", which matches `AGENTS.md`.
 2. In `crates/printouts/src/quick_start.rs`, the sheet's heading becomes "With a real-time intelligence assistant." Regenerate `output/pdf/cubesat-classroom-quick-start.pdf` with `cargo run --locked -p printouts --bin quick-start-pdf`.
-3. In the five game lessons (keep-the-lights-on, read-the-beacon, pick-the-orbit, make-the-link, hold-the-point), the arithmetic note says "a real-time intelligence assistant". Rebuild `docs/` with `npm run build:github`.
+3. The five game lessons were already shortened in #176, which dropped the old SI lines, so they are left as they are on main.
 4. Leave `mcp/`, ids, file names, tool names and earlier quest records alone.
 
 ### Check your work
