@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/games/hold-the-point/logic.mjs';
+import { bindStageHold, RELEASE_EVENTS } from '../src/games/hold-the-point/input.mjs';
 
 const run = (game, seconds, each) => {
   const dt = 1 / 40;
@@ -80,3 +81,57 @@ test('a fractional command applies a fraction of the wheel torque', () => {
   G.step(half, {}, 0.2);
   assert.ok(Math.abs(half.h - full.h * 0.5) < 1e-9);
 });
+
+// ---- Stage hold input (review finding M3) ----
+
+function fakeStage() {
+  const stage = new EventTarget();
+  stage.captured = new Set();
+  stage.setPointerCapture = (id) => stage.captured.add(id);
+  stage.releasePointerCapture = (id) => stage.captured.delete(id);
+  stage.hasPointerCapture = (id) => stage.captured.has(id);
+  return stage;
+}
+const pointer = (type, pointerId = 7, clientX = 10) => Object.assign(new Event(type), { pointerId, clientX });
+
+function holdHarness() {
+  const stage = fakeStage();
+  const win = new EventTarget();
+  const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const game = G.createGame(G.LEVELS[0]);
+  const input = bindStageHold(stage, win, {
+    doc,
+    onHold: () => G.setCommand(game, 1),
+    onRelease: () => G.setCommand(game, 0),
+  });
+  return { stage, win, doc, game, input };
+}
+
+test('pointer capture sits on the persistent stage, not the pressed child', () => {
+  const { stage, game, input } = holdHarness();
+  stage.dispatchEvent(pointer('pointerdown', 3));
+  assert.ok(stage.captured.has(3));
+  assert.equal(input.holding, true);
+  assert.equal(game.command, 1);
+});
+
+for (const type of [...RELEASE_EVENTS, 'blur', 'visibilitychange']) {
+  test(`${type} zeroes the torque`, () => {
+    const { stage, win, doc, game, input } = holdHarness();
+    stage.dispatchEvent(pointer('pointerdown'));
+    G.step(game, {}, 0.1);
+    assert.ok(Math.abs(game.h) > 0, 'the wheel spins up while held');
+    if (type === 'blur') win.dispatchEvent(new Event('blur'));
+    else if (type === 'visibilitychange') { doc.visibilityState = 'hidden'; doc.dispatchEvent(new Event('visibilitychange')); }
+    else stage.dispatchEvent(pointer(type));
+    assert.equal(game.command, 0);
+    assert.equal(input.holding, false);
+    assert.equal(stage.captured.size, 0);
+    const h = game.h;
+    G.step(game, {}, 0.5);
+    assert.equal(game.h, h, 'no wheel torque after release');
+    // Moving after the release must not re-apply torque.
+    stage.dispatchEvent(pointer('pointermove'));
+    assert.equal(game.command, 0);
+  });
+}
