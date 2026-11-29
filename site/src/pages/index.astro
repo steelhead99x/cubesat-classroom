@@ -44,17 +44,16 @@ const lessonMinutes = lessons.reduce((sum, lesson) => sum + lesson.data.minutes,
     </svg>
     <div class="shell relative grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-[1fr_auto] lg:gap-16 lg:py-20">
       <div class="min-w-0">
-        <p class="t-label">Mission · Open-source space education</p>
         <h1 id="home-title" class="mt-4"><span class="md:block">Run a ground station</span> <span class="md:block">in your classroom.</span></h1>
-        <p class="lede mt-6">Use the simulator to read a satellite’s sensors, receive a picture and interrupt the signal.</p>
+        <p class="lede mt-6">Read a satellite’s sensors, receive a picture, and see what happens when the signal drops.</p>
 
         <section class="panel mt-8 max-w-[38rem]" aria-labelledby="flight-plan">
           <div class="panel-head">
-            <p id="flight-plan" class="t-label flex items-center gap-2.5 text-white/85"><span class="live-dot" aria-hidden="true"></span>Flight plan · First lessons</p>
+            <p id="flight-plan" class="t-label flex items-center gap-2.5 text-white/85">First five lessons</p>
             <p class="t-label hidden sm:block">Desk simulation</p>
           </div>
           <dl class="readouts">
-            <div class="flex flex-col-reverse"><dt class="t-label">Lessons</dt><dd class="readout">05</dd></div>
+            <div class="flex flex-col-reverse"><dt class="t-label">Lessons</dt><dd class="readout">5</dd></div>
             <div class="flex flex-col-reverse"><dt class="t-label">Total time</dt><dd class="readout">35<small>min</small></dd></div>
             <div class="flex flex-col-reverse"><dt class="t-label">Ages</dt><dd class="readout">13<small>+</small></dd></div>
             <div class="flex flex-col-reverse"><dt class="t-label">To start</dt><dd class="readout">$0</dd></div>
@@ -65,7 +64,7 @@ const lessonMinutes = lessons.reduce((sum, lesson) => sum + lesson.data.minutes,
           <a class="button launch" href="#demo">Try the simulator <span class="arrow" aria-hidden="true">→</span></a>
           <a class="button ghost" href="#pedal-lab">Try the receiver pedal <span class="arrow" aria-hidden="true">→</span></a>
         </div>
-        <p class="t-label note mt-5">No account · No equipment · Built by volunteers</p>
+        <p class="t-label note mt-5">No account or equipment needed.</p>
         <p class="note mt-3 max-w-[40rem] text-[.92rem] leading-relaxed">For learners 13 and up, guided by teachers, guardians and mentors. <a class="text-inherit underline underline-offset-4" href={missionBriefing}>Read the Summer 2027 mission briefing.</a></p>
       </div>
       <MissionEmblem class="mx-auto lg:w-[19rem] xl:w-[21rem]" />

@@ -1,7 +1,5 @@
-// How to play Catch the Pass, one action per step, like a building-instructions booklet. `pic` names an icon in
-// ../icons.mjs.
-// The page lists every step with its own link (/games/catch-the-pass/#step-track); the game's
-// first card and its "what to do now" line point at the same steps.
+// How to play Catch the Pass. These steps feed the ? help overlay. The page no longer
+// shows a 7-step card rail; coaching happens during the first pass.
 export const STEPS = [
   { id: 'level', pic: 'levels', title: 'Pick a level', text: 'Start with level 1. A star on a level unlocks the next one. Easy mode, on at first, makes passes slower and the antenna circle bigger.', keys: ['1 First light', 'Easy mode'] },
   { id: 'start', pic: 'start', title: 'Press Start', text: 'Press Start, or the Enter key. After a short countdown the satellite rises on the left.', keys: ['Start'] },

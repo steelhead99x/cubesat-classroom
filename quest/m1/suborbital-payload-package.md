@@ -17,4 +17,8 @@ Produce a draft Payload Information Package for the classroom sensor kit that a 
 4. List open questions from the flight plan, and add your own.
 5. Have an experienced mentor, engineer or teacher review it. Someone who has flown a hosted payload is ideal. Record their decision and changes.
 
+### Check your work
+
+You have one page for each of the eight topics in step 2, the four pieces of evidence in step 3, a list of open questions, and the reviewer's written decision and changes with their role and the date.
+
 A draft that follows the public guide does not establish acceptance or a flight slot. Teachers in Space and the flight provider decide.
