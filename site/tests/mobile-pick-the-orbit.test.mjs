@@ -12,8 +12,8 @@ const page = '/games/pick-the-orbit/';
 const built = existsSync(fileURLToPath(new URL(`../dist${page}index.html`, import.meta.url)));
 const chrome = findChrome();
 const check = readFileSync(new URL('./mobile/fit-check.js', import.meta.url), 'utf8');
-// Galaxy A16 and Pixel 9 Pro Chrome viewports (measured), an iPhone SE, a Pixel 7 and a portrait iPad.
-const phones = [['galaxy-a16', 384, 720], ['pixel-9-pro', 427, 840], ['iphone-se', 375, 667], ['pixel-7', 412, 915], ['ipad', 768, 1024]];
+// Galaxy A16 and Pixel 9 Pro Chrome viewports (measured on the phones over Chrome remote debugging), an iPhone SE, a Pixel 7 and a portrait iPad.
+const phones = [['galaxy-a16', 384, 692], ['pixel-9-pro', 426, 804], ['iphone-se', 375, 667], ['pixel-7', 412, 915], ['ipad', 768, 1024]];
 
 test('Pick the Orbit fits a phone screen with nothing over the globe', { skip: !built || !chrome ? 'needs npm run build and Chrome' : false }, async () => {
   const { chromium } = await import('playwright-core');
