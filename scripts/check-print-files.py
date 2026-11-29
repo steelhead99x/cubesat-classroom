@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check rebuilt hardware, tolerating minor retriangulation of known print assets."""
+import atexit
 from collections import Counter
 from functools import cache
 from io import BytesIO
@@ -43,16 +44,26 @@ def build_stl_checker():
     source = Path(__file__).with_name('print-stl.rs')
     scratch = TemporaryDirectory(prefix='csc-print-stl-')
     binary = Path(scratch.name) / ('print-stl.exe' if os.name == 'nt' else 'print-stl')
-    subprocess.run([os.environ.get('RUSTC', 'rustc'), '--edition=2024', '-O',
-                    source, '-o', binary], check=True)
+    compiler = os.environ.get('RUSTC') or 'rustc'
+    try:
+        result = subprocess.run([compiler, '--edition=2024', '-O', source, '-o', binary],
+                                capture_output=True, text=True, errors='replace')
+    except OSError as exc:
+        scratch.cleanup()
+        raise ValueError(f'Cannot start the Rust compiler for STL validation: {exc}') from exc
+    if result.returncode != 0:
+        scratch.cleanup()
+        raise ValueError(result.stderr.strip() or f'Rust STL checker build failed with status {result.returncode}')
     # Keep the temporary executable alive only for this Python process.
-    return scratch, binary
+    atexit.register(scratch.cleanup)
+    return binary
 
 
 def stl(data):
-    _, binary = build_stl_checker()
+    binary = build_stl_checker()
     result = subprocess.run([binary], input=data, capture_output=True)
-    require(result.returncode == 0, result.stderr.decode('utf-8', errors='replace').strip())
+    error = result.stderr.decode('utf-8', errors='replace').strip()
+    require(result.returncode == 0, error or f'Rust STL checker exited with status {result.returncode}')
     return [(row[:3], row[3:6], row[6:]) for row in struct.iter_unpack('<9f', result.stdout)]
 
 

@@ -1,8 +1,10 @@
 """Regression fixtures for the print freshness geometry exception."""
 from pathlib import Path
 from runpy import run_path
+import os
 import struct
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
@@ -58,6 +60,16 @@ class PrintFilesTest(unittest.TestCase):
         opposite = tuple(-x for x in struct.unpack_from('<3f', original, 84))
         with self.assertRaisesRegex(ValueError, 'normal disagrees with winding'):
             checker['compare_stls'](original, original[:84] + struct.pack('<3f', *opposite) + original[96:])
+
+    def test_stl_reports_missing_compiler(self):
+        build = checker['build_stl_checker']
+        build.cache_clear()
+        try:
+            with patch.dict(os.environ, {'RUSTC': str(hardware / 'missing-rustc')}):
+                with self.assertRaisesRegex(ValueError, 'Cannot start the Rust compiler'):
+                    build()
+        finally:
+            build.cache_clear()
 
     def test_disconnected_3mf_vertex(self):
         with ZipFile(hardware / 'amsat-cubesatsim/p1s/cubesat-test-coupons.3mf') as archive:
