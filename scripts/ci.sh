@@ -41,6 +41,10 @@ echo "=== Rust station (fmt, clippy, tests) ==="
 cargo fmt --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+# CSC-R1P bring-up firmware: host unit tests (run from the repo root, so its ESP toolchain
+# and target config are not picked up).
+cargo fmt --manifest-path firmware/csc-r1p-bringup/Cargo.toml --check
+cargo test --locked --manifest-path firmware/csc-r1p-bringup/Cargo.toml --lib
 
 if [ -f deny.toml ]; then
   if command -v cargo-deny >/dev/null 2>&1; then
