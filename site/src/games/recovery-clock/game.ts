@@ -1,3 +1,4 @@
+import { drawCloud, driftCloud } from '../clouds.mjs';
 // Recovery Clock: drawing, input and juice. The rules are in logic.mjs; the shared frame
 // (levels, overlay, sound, the class view over MoQ) is in ../field-kit.ts.
 import * as R from './logic.mjs';
@@ -17,6 +18,7 @@ function init(root: HTMLElement) {
   const pick = { tilt: 0, chute: 45 };
   const view = { top: 80 };
   const trail: { x: number; h: number }[] = [];
+  let lastCloudFrame = 0;
   const clouds = Array.from({ length: 6 }, (_, i) => ({ x: i * 120 + 30, y: 30 + (i % 3) * 28, s: 0.7 + (i % 2) * 0.5 }));
   let lastBeep = 0, landPuff = 0, levelNow: Level = R.LEVELS[0];
 
@@ -143,10 +145,13 @@ function init(root: HTMLElement) {
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
     sky.addColorStop(0, '#5aa7e8'); sky.addColorStop(1, '#bfe3ff');
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, GROUND);
-    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.fillStyle = 'rgba(245,251,255,.72)';
+    const cloudDt = lastCloudFrame ? Math.max(0, Math.min(.05, (now - lastCloudFrame) / 1000)) : 0;
+    lastCloudFrame = now;
     for (const c of clouds) {
-      if (!reduced) c.x = (c.x + wind * 0.05 * c.s + W + 80) % (W + 160) - 80;
-      ctx.beginPath(); ctx.ellipse(c.x, c.y, 34 * c.s, 11 * c.s, 0, 0, Math.PI * 2); ctx.ellipse(c.x + 18 * c.s, c.y - 7 * c.s, 20 * c.s, 10 * c.s, 0, 0, Math.PI * 2); ctx.fill();
+      const size = 22 * c.s;
+      if (!reduced) c.x = driftCloud(c.x, wind * 3 * c.s, cloudDt, 0, W, size * 1.6);
+      drawCloud(ctx, c.x, c.y, size);
     }
 
     // Altitude ladder.

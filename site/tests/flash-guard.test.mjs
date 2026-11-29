@@ -25,3 +25,9 @@ test('the games with full-screen washes go through the guard', () => {
   const kit = src('field-kit.ts');
   assert.match(kit, /flash\(color\) \{[^}]*mayFlash\(now, reduced\.matches\)/);
 });
+
+test('rocket impacts never start a full-screen wash and orbit success uses the shared guard', () => {
+  const src = f => readFileSync(new URL(`../src/games/${f}`, import.meta.url), 'utf8');
+  assert.doesNotMatch(src('rockoon-wars/render.ts'), /#flash/);
+  assert.match(src('pick-the-orbit/game.ts'), /if \(mayFlash\(performance\.now\(\), reduced\.matches\)\) flashHit = /);
+});

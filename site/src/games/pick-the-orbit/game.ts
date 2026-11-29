@@ -1,3 +1,4 @@
+import { flashGuard } from '../flash-guard.mjs';
 // Pick the Orbit: place a circular LEO on a globe, then launch. Rules in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -70,6 +71,7 @@ function init(root: HTMLElement) {
   let levelIndex = 0, game: Game | null = null, running = false, helpOpen = false;
   let raf = 0, lastTs = 0, drag: 'alt' | 'inc' | 'raan' | null = null, hover: 'alt' | 'inc' | 'raan' | null = null;
   let animT = 0, flashHit = 0;
+  const mayFlash = flashGuard();
   /** Until the player first moves the orbit, the guidance line shows the mission brief. */
   let touched = false;
   let startOrbit = { alt: 0, inc: 0, raan: 0 };
@@ -362,7 +364,8 @@ function init(root: HTMLElement) {
     sound.launch();
     buzz(12);
     if (game.won) {
-      sound.win(); flashHit = 0.28;
+      sound.win();
+      if (mayFlash(performance.now(), reduced.matches)) flashHit = 0.28;
       const hits = game.sim?.hits.filter(h => h.ok).length ?? 0;
       if (hits) sound.hit();
     } else { sound.fail(); buzz(30); }
