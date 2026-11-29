@@ -44,6 +44,28 @@ test('game controls preserve native activation and show the multiplayer board', 
         await page.locator('[data-cmd="1"][aria-pressed="true"]').waitFor();
         await page.keyboard.up('ArrowLeft');
         await page.locator('[data-cmd="0"][aria-pressed="true"]').waitFor();
+
+        await page.locator('svg[data-stage]').hover({ position: { x: 10, y: 30 } });
+        await page.mouse.down();
+        await page.locator('[data-cmd="1"][aria-pressed="true"]').waitFor();
+        await page.keyboard.press('p');
+        await page.locator('[data-cmd="0"][aria-pressed="true"]').waitFor();
+        await page.mouse.up();
+        await page.locator('[data-pause]').click();
+      }
+
+      if (game !== 'pick-the-orbit') {
+        const pause = page.locator('[data-pause]');
+        if (await pause.textContent() === 'Start') await pause.click();
+        assert.equal(await pause.textContent(), 'Pause', game);
+        await pause.click();
+        assert.equal(await pause.textContent(), 'Resume', game);
+        await page.locator('[data-help]').click();
+        assert.equal(await pause.textContent(), 'Close help', game);
+        await pause.click();
+        assert.equal(await pause.textContent(), 'Resume', game);
+        await pause.click();
+        assert.equal(await pause.textContent(), 'Pause', game);
       }
 
       await page.locator('[data-mode=live]').press('Enter');
@@ -53,6 +75,50 @@ test('game controls preserve native activation and show the multiplayer board', 
       await page.locator('[data-class-panel]').waitFor({ state: 'hidden' });
       await page.close();
     }
+
+    const beacon = await browser.newPage();
+    beacon.setDefaultTimeout(5_000);
+    await beacon.addInitScript(() => localStorage.setItem('read-the-beacon:best', '{"first-lock":3}'));
+    await beacon.goto(origin + '/games/read-the-beacon/');
+    await beacon.locator('[data-act=start]').click();
+    await beacon.locator('[data-level]').nth(1).click();
+    assert.equal(await beacon.locator('[data-frame]').textContent(), '0/10');
+    await beacon.locator('[data-act=start]').click();
+    assert.equal(await beacon.locator('[data-frame]').textContent(), '0/10');
+    await beacon.close();
+
+    const recovery = await browser.newPage();
+    recovery.setDefaultTimeout(5_000);
+    await recovery.goto(origin + '/games/recovery-clock/');
+    await recovery.locator('[data-act=start]').click();
+    const deploy = recovery.locator('[data-deploy]');
+    await recovery.locator('[data-deploy]:enabled').waitFor({ timeout: 18_000 });
+    await recovery.locator('[data-pause]').click();
+    assert.equal(await deploy.isDisabled(), true);
+    assert.equal(await deploy.textContent(), 'Open chute!');
+    await recovery.locator('[data-pause]').click();
+    await deploy.click();
+    assert.equal(await deploy.textContent(), 'Chute open');
+    await recovery.close();
+
+    const balloon = await browser.newPage();
+    balloon.setDefaultTimeout(5_000);
+    await balloon.goto(origin + '/games/balloon-watch/');
+    await balloon.locator('[data-open]').click();
+    await balloon.evaluate(() => {
+      File.prototype.text = () => new Promise(resolve => {
+        window.finishReading = () => resolve('pressure_pa,status\n92000,ok');
+      });
+    });
+    await balloon.locator('[data-csv]').setInputFiles({
+      name: 'station.csv', mimeType: 'text/csv', buffer: Buffer.from('pressure_pa,status\n92000,ok'),
+    });
+    await balloon.waitForFunction(() => typeof window.finishReading === 'function');
+    const reading = balloon.locator('[data-report] input[type=number]');
+    await reading.fill('975');
+    await balloon.evaluate(async () => { window.finishReading(); await Promise.resolve(); });
+    assert.equal(await reading.inputValue(), '975');
+    await balloon.close();
 
     const catchPage = await browser.newPage();
     catchPage.setDefaultTimeout(5_000);

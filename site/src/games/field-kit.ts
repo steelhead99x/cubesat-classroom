@@ -99,7 +99,7 @@ export interface KitConfig<L extends { id: string; name: string; summary: string
   create(level: L, index: number): G;
   step(game: G, dt: number): void;
   draw(ctx: CanvasRenderingContext2D, game: G | null, level: L, now: number, reduced: boolean, big: number): void;
-  hud(game: G | null, level: L): void;
+  hud(game: G | null, level: L, active: boolean): void;
   juice?(game: G, feel: Feel, kit: Kit<G>): void;
   idleHtml(level: L): string;
   helpHtml: string;
@@ -218,7 +218,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next level' : 'Try again'}</button>${next ? '<button type="button" data-act="restart">Replay</button>' : ''}</div></div>`;
   };
 
-  function hud() { cfg.hud(game, cfg.levels[levelIndex]); const p = $<HTMLButtonElement>('[data-pause]'); if (p) p.textContent = running && !paused ? 'Pause' : 'Start'; }
+  function hud() { cfg.hud(game, cfg.levels[levelIndex], running && !paused); const p = $<HTMLButtonElement>('[data-pause]'); if (p) p.textContent = helpOpen ? 'Close help' : !running ? 'Start' : paused ? 'Resume' : 'Pause'; }
   function showIdle() {
     running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0';
     setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); hud(); paint();
@@ -233,12 +233,12 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   }
   function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); announce('Paused.'); hud(); }
   function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); hud(); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
+  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); hud(); }
   function closeHelp() {
     helpOpen = false;
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; hud(); return; }
+    if (!game) { setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); hud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); hud(); return; }
     resume();
   }
   function finish(g: G) {
@@ -280,7 +280,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   };
 
   levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; paintLevels(); showIdle(); }));
-  $('[data-pause]')?.addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
+  $('[data-pause]')?.addEventListener('click', () => { if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]')?.addEventListener('click', () => start());
   $('[data-help]')?.addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   const muteBtn = $<HTMLButtonElement>('[data-mute]');
