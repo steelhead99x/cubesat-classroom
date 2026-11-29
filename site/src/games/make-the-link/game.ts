@@ -78,14 +78,14 @@ function init(root: HTMLElement) {
     announce(`Started ${G.LEVELS[levelIndex].name}. Track the satellite as it rises.`);
     paintHud(); draw();
   }
-  function pause() { if (!running || !game || game.ended) return; keys.clear(); paused = true; setOverlay(pauseCard()); announce('Paused.'); }
-  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; keys.clear(); if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
+  function pause() { if (!running || !game || game.ended) return; keys.clear(); paused = true; setOverlay(pauseCard()); announce('Paused.'); paintHud(); }
+  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); paintHud(); }
+  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; keys.clear(); if (running && game && !game.ended) paused = true; setOverlay(helpCard()); paintHud(); }
   function closeHelp() {
     helpOpen = false; markHowto();
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(idleCard()); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
+    if (!game) { setOverlay(idleCard()); paintHud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); paintHud(); return; }
     resume();
   }
   function recordStars(g: Game) {
@@ -131,7 +131,7 @@ function init(root: HTMLElement) {
         if (key === 'antenna') btn.disabled = level.antennaLocked && !pressed;
       });
     }
-    ($('[data-pause]') as HTMLButtonElement).textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
+    ($('[data-pause]') as HTMLButtonElement).textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     publish();
   }
 
@@ -226,7 +226,7 @@ function init(root: HTMLElement) {
   }
 
   levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; showIdle(); paintLevels(); }));
-  $('[data-pause]').addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
+  $('[data-pause]').addEventListener('click', () => { if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   const muteBtn = root.querySelector('[data-mute]');

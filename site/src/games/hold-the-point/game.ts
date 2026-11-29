@@ -38,7 +38,6 @@ function init(root: HTMLElement) {
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let classroom: { status: string; callsign: string; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
-  let pointerHold = false;
 
   const announce = (t: string) => { statusLine.textContent = t; };
   const unlocked = (i: number) => i === 0 || (best[G.LEVELS[i - 1].id] ?? 0) >= 1;
@@ -69,9 +68,10 @@ function init(root: HTMLElement) {
     return `<div class="card"><h3>${g.won ? 'Point held' : 'Run over'}</h3>${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>` : ''}<p>${g.message}</p>
       <div class="row"><button type="button" class="go" data-act="${next && g.won ? 'next' : 'restart'}">${next && g.won ? 'Next level' : 'Try again'}</button></div></div>`;
   };
-  function showIdle() { running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
+  function showIdle() { clearSteering(); running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
   function start() {
-    markHowto(); keys.clear(); helpOpen = false; paused = false;
+    clearSteering();
+    markHowto(); helpOpen = false; paused = false;
     game = G.createGame(G.LEVELS[levelIndex]);
     running = true; last = performance.now(); wasSat = false; wasInside = false; wasContact = false; flash = null;
     root.dataset.playing = '1'; root.dataset.levels = '0';
@@ -79,14 +79,14 @@ function init(root: HTMLElement) {
     announce(`Started ${G.LEVELS[levelIndex].name}.`);
     paintHud(); draw();
   }
-  function pause() { if (!running || !game || game.ended) return; clearKeyboardTorque(); paused = true; setOverlay(pauseCard()); announce('Paused.'); }
-  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; clearKeyboardTorque(); if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
+  function pause() { if (!running || !game || game.ended) return; clearSteering(); paused = true; setOverlay(pauseCard()); announce('Paused.'); paintHud(); }
+  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); paintHud(); }
+  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; clearSteering(); if (running && game && !game.ended) paused = true; setOverlay(helpCard()); paintHud(); }
   function closeHelp() {
     helpOpen = false; markHowto();
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(idleCard()); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
+    if (!game) { setOverlay(idleCard()); paintHud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); paintHud(); return; }
     resume();
   }
   function recordStars(g: Game) {
@@ -103,8 +103,9 @@ function init(root: HTMLElement) {
     btn.setAttribute('aria-label', feel.muted ? 'Sound is muted' : 'Sound is on');
     btn.title = btn.getAttribute('aria-label') ?? '';
   }
-  function clearKeyboardTorque() {
-    if (keys.size && !pointerHold) cmd(0);
+  function clearSteering() {
+    if (stageHold.holding) stageHold.release();
+    else if (keys.size) cmd(0);
     keys.clear();
   }
   function cmd(v: number) { if (game && !game.ended) { G.setCommand(game, v); paintHud(); } }
@@ -133,7 +134,7 @@ function init(root: HTMLElement) {
       btn.setAttribute('aria-pressed', String(Math.abs(v - (g?.command ?? 0)) < 0.15 && (v !== 0 || Math.abs(g?.command ?? 0) < 0.15)));
       btn.disabled = !g || g.ended;
     });
-    ($('[data-pause]') as HTMLButtonElement).textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
+    ($('[data-pause]') as HTMLButtonElement).textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     publish();
   }
 
@@ -197,7 +198,7 @@ function init(root: HTMLElement) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (running && !paused && game && !game.ended) {
-      if (!pointerHold && keys.size) {
+      if (!stageHold.holding && keys.size) {
         const left = keys.has('ArrowLeft') || keys.has('a');
         const right = keys.has('ArrowRight') || keys.has('d');
         const coast = keys.has('ArrowDown') || keys.has('s') || keys.has(' ');
@@ -217,17 +218,18 @@ function init(root: HTMLElement) {
   }
 
   levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; showIdle(); paintLevels(); }));
-  $('[data-pause]').addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
+  $('[data-pause]').addEventListener('click', () => { if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   const muteBtn = root.querySelector('[data-mute]');
   if (muteBtn) muteBtn.addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); });
   root.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach(btn => btn.addEventListener('click', () => cmd(Number(btn.getAttribute('data-cmd')))));
   svg.style.touchAction = 'none';
-  bindStageHold(svg, window, {
+  const stageHold = bindStageHold(svg, window, {
     doc: document,
-    onHold: (ev: PointerEvent) => { pointerHold = true; stickFromEvent(ev); },
-    onRelease: () => { pointerHold = false; keys.clear(); cmd(0); },
+    canHold: () => running && !paused && !helpOpen,
+    onHold: stickFromEvent,
+    onRelease: () => { keys.clear(); cmd(0); },
   });
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
@@ -249,7 +251,7 @@ function init(root: HTMLElement) {
   });
   window.addEventListener('keyup', ev => {
     const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
-    if (keys.delete(key) && !keys.size && !pointerHold) cmd(0);
+    if (keys.delete(key) && !keys.size && !stageHold.holding) cmd(0);
   });
 
   // ---- The class room over MoQ ----

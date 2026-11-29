@@ -108,23 +108,23 @@ function init(root: HTMLElement) {
   }
   function pause() {
     if (!running || !game || game.ended) return;
-    paused = true; setOverlay(pauseCard()); announce('Paused.');
+    paused = true; setOverlay(pauseCard()); announce('Paused.'); paintHud();
   }
   function resume() {
     if (!game || game.ended) return;
-    paused = false; last = performance.now(); setOverlay(null); announce('Resumed.');
+    paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); paintHud();
   }
   function openHelp() {
     afterHelp = overlay.hidden ? null : overlay.innerHTML;
     helpOpen = true;
     if (running && game && !game.ended) paused = true;
-    setOverlay(helpCard());
+    setOverlay(helpCard()); paintHud();
   }
   function closeHelp() {
     helpOpen = false; markHowto();
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(idleCard()); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
+    if (!game) { setOverlay(idleCard()); paintHud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); paintHud(); return; }
     resume();
   }
   function recordStars(g: Game) {
@@ -176,7 +176,7 @@ function init(root: HTMLElement) {
     const rec = $('[data-recover]') as HTMLButtonElement;
     rec.disabled = !g || !g.safeMode || g.ended || g.batteryWh / G.BATTERY_WH < G.SAFE_FRACTION + G.RECOVER_MARGIN;
     const pauseBtn = $('[data-pause]') as HTMLButtonElement;
-    pauseBtn.textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
+    pauseBtn.textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     pauseBtn.disabled = false;
     publish();
   }
@@ -281,7 +281,8 @@ function init(root: HTMLElement) {
     levelIndex = i; showIdle(); paintLevels();
   }));
   $('[data-pause]').addEventListener('click', () => {
-    if (!game || game.ended || !running) start();
+    if (helpOpen) closeHelp();
+    else if (!game || game.ended || !running) start();
     else if (paused) resume();
     else pause();
   });

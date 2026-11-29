@@ -78,7 +78,7 @@ function init(root: HTMLElement) {
     return out;
   })();
 
-  let levelIndex = 0, game: Game | null = null, running = false, paused = false, helpOpen = false, afterHelp: string | null = null;
+  let levelIndex = 0, game: Game | null = null, running = false, paused = false, helpOpen = false;
   let raf = 0, lastTs = 0, shake = 0, flash: { color: string; a: number } | null = null;
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   const announce = (t: string) => { statusLine.textContent = t; };
@@ -159,12 +159,12 @@ function init(root: HTMLElement) {
     const keepBtn = root.querySelector<HTMLButtonElement>('[data-keep]');
     const dropBtn = root.querySelector<HTMLButtonElement>('[data-drop]');
     const retBtn = root.querySelector<HTMLButtonElement>('[data-retransmit]');
-    const live = running && g && !g.ended && !paused && !!frame;
+    const live = running && g && !g.ended && !paused && !helpOpen && !!frame;
     if (keepBtn) keepBtn.disabled = !live;
     if (dropBtn) dropBtn.disabled = !live;
     if (retBtn) retBtn.disabled = !live || !g || g.retranLeft <= 0 || !!(read && read.ok);
     const pauseBtn = root.querySelector<HTMLButtonElement>('[data-pause]');
-    if (pauseBtn) pauseBtn.textContent = !running || (g && g.ended) ? 'Start' : paused ? 'Resume' : 'Pause';
+    if (pauseBtn) pauseBtn.textContent = helpOpen ? 'Close help' : !running || (g && g.ended) ? 'Start' : paused ? 'Resume' : 'Pause';
     paintMute();
   }
 
@@ -347,14 +347,14 @@ function init(root: HTMLElement) {
   }
   function pause() {
     if (!running || !game || game.ended) return;
-    paused = true; setOverlay(pauseCard()); publish(true);
+    paused = true; setOverlay(pauseCard()); paintHud(); publish(true);
   }
   function resume() {
     if (!game || game.ended) return;
-    paused = false; helpOpen = false; lastTs = 0; setOverlay(null);
+    paused = false; helpOpen = false; lastTs = 0; setOverlay(null); paintHud();
   }
-  function openHelp() { afterHelp = overlay.hidden ? 'none' : overlay.innerHTML; helpOpen = true; setOverlay(helpCard()); }
-  function closeHelp() { helpOpen = false; if (!running) setOverlay(idleCard()); else if (paused) setOverlay(pauseCard()); else if (game?.ended) setOverlay(endCard(game)); else setOverlay(null); afterHelp = null; }
+  function openHelp() { helpOpen = true; setOverlay(helpCard()); paintHud(); }
+  function closeHelp() { helpOpen = false; if (!running) setOverlay(idleCard()); else if (paused) setOverlay(pauseCard()); else if (game?.ended) setOverlay(endCard(game)); else setOverlay(null); paintHud(); }
 
   function afterCall(kind: 'keep' | 'drop' | 'repeat') {
     if (!game) return;
@@ -374,7 +374,8 @@ function init(root: HTMLElement) {
   }
 
   $('[data-pause]').addEventListener('click', () => {
-    if (!running || (game && game.ended)) start();
+    if (helpOpen) closeHelp();
+    else if (!running || (game && game.ended)) start();
     else if (paused) resume();
     else pause();
   });
@@ -385,8 +386,8 @@ function init(root: HTMLElement) {
   $('[data-drop]').addEventListener('click', () => { if (game && !game.ended && !paused) { G.drop(game); afterCall('drop'); } });
   $('[data-retransmit]').addEventListener('click', () => { if (game && !game.ended && !paused) { G.retransmit(game); afterCall('repeat'); } });
   levelButtons.forEach((b, i) => b.addEventListener('click', () => {
-    if (!unlocked(i)) return;
-    levelIndex = i; paintLevels(); if (!running || (game && game.ended)) showIdle();
+    if (!unlocked(i) || (i === levelIndex && running && !game?.ended)) return;
+    levelIndex = i; paintLevels(); showIdle(); publish(true);
   }));
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
@@ -405,9 +406,9 @@ function init(root: HTMLElement) {
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
     else if (k === 'm' || k === 'M') { ev.preventDefault(); sound.setMuted(!sound.muted); paintMute(); }
     else if (!game || game.ended || paused || helpOpen) return;
-    else if (k === 'k' || k === 'K') { ev.preventDefault(); G.keep(game); afterCall('keep'); }
-    else if (k === 'd' || k === 'D') { ev.preventDefault(); G.drop(game); afterCall('drop'); }
-    else if (k === 'r' || k === 'R') { ev.preventDefault(); G.retransmit(game); afterCall('repeat'); }
+    else if (k === 'k' || k === 'K') { ev.preventDefault(); $<HTMLButtonElement>('[data-keep]').click(); }
+    else if (k === 'd' || k === 'D') { ev.preventDefault(); $<HTMLButtonElement>('[data-drop]').click(); }
+    else if (k === 'r' || k === 'R') { ev.preventDefault(); $<HTMLButtonElement>('[data-retransmit]').click(); }
   });
 
   // ---- The class room over MoQ ----
