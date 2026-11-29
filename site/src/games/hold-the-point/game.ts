@@ -132,7 +132,7 @@ function init(root: HTMLElement) {
     root.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach(btn => {
       const v = Number(btn.getAttribute('data-cmd'));
       btn.setAttribute('aria-pressed', String(Math.abs(v - (g?.command ?? 0)) < 0.15 && (v !== 0 || Math.abs(g?.command ?? 0) < 0.15)));
-      btn.disabled = !g || g.ended;
+      btn.disabled = helpOpen || !g || g.ended;
     });
     ($('[data-pause]') as HTMLButtonElement).textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     publish();

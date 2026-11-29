@@ -171,10 +171,10 @@ function init(root: HTMLElement) {
       if (!btn) continue;
       const on = !!(g && !g.safeMode && g.loads[id]);
       btn.setAttribute('aria-pressed', String(on));
-      btn.disabled = !g || g.ended || g.safeMode;
+      btn.disabled = helpOpen || !g || g.ended || g.safeMode;
     }
     const rec = $('[data-recover]') as HTMLButtonElement;
-    rec.disabled = !g || !g.safeMode || g.ended || g.batteryWh / G.BATTERY_WH < G.SAFE_FRACTION + G.RECOVER_MARGIN;
+    rec.disabled = helpOpen || !g || !g.safeMode || g.ended || g.batteryWh / G.BATTERY_WH < G.SAFE_FRACTION + G.RECOVER_MARGIN;
     const pauseBtn = $('[data-pause]') as HTMLButtonElement;
     pauseBtn.textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     pauseBtn.disabled = false;
@@ -335,10 +335,10 @@ function init(root: HTMLElement) {
       feel.setMuted(!feel.muted);
       paintMute();
     } else if (game && !game.ended) {
-      if (key === '1') { G.setLoad(game, 'beacon', !game.loads.beacon); feel.tap(); paintHud(); }
-      else if (key === '2') { G.setLoad(game, 'radio', !game.loads.radio); feel.tap(); paintHud(); }
-      else if (key === '3') { G.setLoad(game, 'camera', !game.loads.camera); feel.tap(); paintHud(); }
-      else if (key === 'r' || key === 'R') { G.recover(game); paintHud(); }
+      if (key === '1') $<HTMLButtonElement>('[data-load="beacon"]').click();
+      else if (key === '2') $<HTMLButtonElement>('[data-load="radio"]').click();
+      else if (key === '3') $<HTMLButtonElement>('[data-load="camera"]').click();
+      else if (key === 'r' || key === 'R') $<HTMLButtonElement>('[data-recover]').click();
     }
   });
 

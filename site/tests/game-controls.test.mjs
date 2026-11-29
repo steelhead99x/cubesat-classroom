@@ -62,10 +62,32 @@ test('game controls preserve native activation and show the multiplayer board', 
         assert.equal(await pause.textContent(), 'Resume', game);
         await page.locator('[data-help]').click();
         assert.equal(await pause.textContent(), 'Close help', game);
+        if (game === 'make-the-link') {
+          const highPower = page.locator('[data-power="30"]');
+          assert.equal(await highPower.isDisabled(), true);
+          await pause.press('3');
+          assert.equal(await highPower.getAttribute('aria-pressed'), 'false');
+        }
+        if (game === 'hold-the-point') assert.equal(await page.locator('[data-cmd="1"]').isDisabled(), true);
+        if (game === 'keep-the-lights-on') {
+          const beaconLoad = page.locator('[data-load=beacon]');
+          const before = await beaconLoad.getAttribute('aria-pressed');
+          assert.equal(await beaconLoad.isDisabled(), true);
+          await pause.press('1');
+          assert.equal(await beaconLoad.getAttribute('aria-pressed'), before);
+        }
         await pause.click();
         assert.equal(await pause.textContent(), 'Resume', game);
         await pause.click();
         assert.equal(await pause.textContent(), 'Pause', game);
+      }
+
+      if (game === 'pick-the-orbit') {
+        await page.locator('[data-help]').click();
+        assert.equal(await page.locator('[data-launch]').isDisabled(), true);
+        assert.equal(await page.locator('[data-alt-up]').isDisabled(), true);
+        await page.locator('[data-act=close-help]').click();
+        assert.equal(await page.locator('[data-launch]').isEnabled(), true);
       }
 
       await page.locator('[data-mode=live]').press('Enter');
@@ -161,6 +183,20 @@ test('game controls preserve native activation and show the multiplayer board', 
         await rockoon.locator("[data-act=done]").click();
       }
       const launch = rockoon.locator('[data-fire]');
+      const clock = rockoon.locator('[data-turn-clock]');
+      await clock.waitFor();
+      await rockoon.locator('[data-help]').click();
+      const timeBeforeHelp = Number.parseInt(await clock.textContent(), 10);
+      await rockoon.waitForTimeout(2_200);
+      const timeInHelp = Number.parseInt(await clock.textContent(), 10);
+      assert.ok(timeInHelp >= timeBeforeHelp - 1, 'Help preserves the local turn time');
+      await rockoon.locator('[data-act=howto]').press('Escape');
+      await rockoon.locator('[data-act=howto]').waitFor({ state: 'hidden' });
+      const pause = rockoon.locator('[data-pause]');
+      await pause.click();
+      assert.equal(await pause.getAttribute('aria-label'), 'Resume');
+      await pause.click();
+      assert.equal(await pause.getAttribute('aria-label'), 'Pause');
       const adjust = rockoon.locator('[data-adj="angle:1"]');
       const angle = rockoon.locator('[data-angle]');
       await adjust.hover();
