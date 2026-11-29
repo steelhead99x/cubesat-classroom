@@ -2,28 +2,25 @@
 title: Light and shadow
 patch: Eclipse
 order: 5
-summary: Take readings over a minute and explain why the light level sometimes drops to zero.
+summary: "Chart the practice CubeSat’s light readings."
 minutes: 10
 skill: Patterns in data
 beginner:
   steps:
-    - Make a table with two columns, time and light.
-    - Ask for a reading every 10 seconds for one minute.
-    - Circle the rows where light is 0 lx.
-  check: Your table has at least six rows, and you circled the zeros.
-  discuss: Where could a satellite go that would make its light sensor read zero?
+    - "Press **Ask for a reading** every five seconds for 30 seconds."
+    - "Write down time and light in lx. Circle readings of 0 lx."
+  check: "Your notes include a bright reading and a dark one."
+  discuss: "What could make the light drop to zero?"
 intermediate:
   steps:
-    - Record time, light (lx) and temperature (°C) every 5 seconds for one minute.
-    - Find how long the light stays on and how long it stays off.
-    - Plot light against time on paper or in a spreadsheet.
-  check: You measured the on and off durations and drew the pattern.
-  discuss: The simulated cycle is 30 s. A real low-orbit pass around Earth takes about 90 minutes. What changes?
+    - "Record time and light every five seconds for a minute."
+    - "Plot the readings. Estimate how long light stays on and off."
+  check: "Your graph shows a repeating pattern."
+  discuss: "What would change if you took readings less often?"
 professional:
   steps:
-    - Sample once per second for 40 s and record `sequence`, light and temperature.
-    - Derive the light rule from the sequence numbers and confirm it against `Sample::synthetic` in the station source. In this demo the sequence is the time in seconds, like the station's `simulate` command; the installed classroom station counts requests instead.
-    - Describe how you would replace the synthetic eclipse with one computed from an orbit model.
-  check: You stated the rule (lit when sequence mod 30 is below 20) and verified it against the data.
-  discuss: What inputs would an eclipse model need, and where would you get them for a real satellite?
+    - "Use **Raw telemetry (last reply)** to log `sequence` and light around a change."
+    - "Compare your samples with the light rule in `StationDemo.astro`."
+  check: "Your notes include a sequence number on each side of a change."
+  discuss: "What would an orbit model need to predict an eclipse?"
 ---

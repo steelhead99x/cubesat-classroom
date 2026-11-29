@@ -18,7 +18,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <div class="shell game-page game-orbit">
     <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Pick the Orbit</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <GameHeading name="Pick the Orbit" art="orbit">Place the orbit on the globe so the ground track hits every target, then launch. After launch the orbit is frozen.</GameHeading>
+    <GameHeading name="Pick the Orbit" art="orbit">Choose a path over every target on the globe. Check it before you launch.</GameHeading>
 
     <section class="pto mt-5" data-pto aria-labelledby="pto-title">
       <h2 id="pto-title" class="sr-only">Game</h2>
@@ -29,7 +29,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         </div>
         <div class="side play-controls">
           <div class="top">
-            <div class="tabs" role="tablist" aria-label="Play mode">
+            <div class="tabs" role="group" aria-label="Play mode">
               <button type="button" data-mode="missions" aria-pressed="true"><Fragment set:html={icon('levels')} /> Missions</button>
               <button type="button" data-mode="live" aria-pressed="false"><Fragment set:html={icon('globe')} /> Play with others</button>
             </div>
@@ -50,7 +50,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           <div data-live class="live-note" hidden>
             <CrewRoom />
             <p data-class-status aria-live="polite">Not connected.</p>
-            <p class="small">Everyone in the class room shares their planned orbit over MoQ. Stations are anonymous call signs. There are no names and no chat. If the relay is offline, you can still play on this computer.</p>
+            <p class="small">See which orbits other players choose. The game uses call signs and has no chat. You can also play offline.</p>
           </div>
           <dl class="numbers">
             <div><dt>Period</dt><dd data-period>—</dd></div>

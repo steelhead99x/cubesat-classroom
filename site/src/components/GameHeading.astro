@@ -3,7 +3,7 @@ import { patch } from '../games/patches.mjs';
 const { name, art } = Astro.props;
 ---
 <header class="game-heading">
-  <div class="emblem" aria-hidden="true" set:html={patch(art, name, 'heading')} />
+  <div class="emblem" aria-hidden="true" set:html={patch(art, name)} />
   <div><h1>{name}</h1><p><slot /></p></div>
 </header>
 <style>

@@ -328,9 +328,12 @@ function init(root: HTMLElement) {
     if (mode === 'live' && classroom) classroom.sendEvent({ kind: game.won ? 'logged' : 'lost', text: game.message });
   }
 
+  let livePass: number | null = null;
+
   function start() {
     const level = G.LEVELS[levelIndex];
-    game = G.createGame(level, (Math.random() * 0xffff) | 0);
+    livePass = mode === 'live' ? Math.floor((Date.now() + (classroom?.clockOffset ?? 0)) / 120_000) : null;
+    game = G.createGame(level, livePass ?? ((Math.random() * 0xffff) | 0));
     running = true; paused = false; helpOpen = false; lastTs = 0;
     setOverlay(null);
     announce(`Pass started: ${level.name}. Keep good frames, drop bad ones.`);
@@ -339,7 +342,7 @@ function init(root: HTMLElement) {
   }
   function pause() {
     if (!running || !game || game.ended) return;
-    paused = true; setOverlay(pauseCard());
+    paused = true; setOverlay(pauseCard()); publish(true);
   }
   function resume() {
     if (!game || game.ended) return;
@@ -406,7 +409,7 @@ function init(root: HTMLElement) {
   type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
   type StationState = import('./net').StationState;
   let mode: 'missions' | 'live' = 'missions';
-  let classroom: { status: ClassStatus; callsign: string; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
+  let classroom: { status: ClassStatus; callsign: string; clockOffset: number; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
   const classStatus = root.querySelector<HTMLElement>('[data-class-status]');
   const peers = new Map<string, StationState>();
   const feed: string[] = [];
@@ -418,6 +421,8 @@ function init(root: HTMLElement) {
       level: level.id ?? level.name,
       seq: decoded && Number.isFinite(decoded.seq) ? decoded.seq : (g ? g.index : 0),
       crc: !!(decoded && decoded.ok),
+      pass: livePass,
+      active: !!(g && running && !paused && G.currentFrame(g)),
       accepted: g ? g.accepted.length : 0,
       retranLeft: g ? g.retranLeft : 0,
       tempC: decoded && Number.isFinite(decoded.tempC) ? decoded.tempC : 0,
@@ -445,7 +450,7 @@ function init(root: HTMLElement) {
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
     const local = snapshot();
-    const crew = [local, ...peers.values()].filter(s => s.level === local.level && s.seq === local.seq);
+    const crew = [local, ...peers.values()].filter(s => local.active && s.active && local.pass !== null && s.pass === local.pass && s.level === local.level && s.seq === local.seq);
     const first = crew.filter(s => !s.crc);
     const second = crew.filter(s => s.crc);
     const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
