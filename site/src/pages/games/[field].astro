@@ -12,25 +12,33 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title={game.name + ' | CubeSat Classroom'} description={game.brief}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page py-8" data-field={game.id}>
+  <div class="shell game-page" data-field={game.id}>
+    <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">{game.name}</span><a class="all" href={base + '/games/'}>← All games</a></nav>
     <GameHeading name={game.name} art={game.patch}>{game.brief}</GameHeading>
+    <details class="howto">
+      <summary aria-label="How to play" title="How to play">?</summary>
+      <div class="howto-card">
+        <p>One observer opens the round so the crew can lock a prediction. Then the observer shares the reading. You can play on this computer or join a live crew over MoQ.</p>
+      </div>
+    </details>
     <div class="network">
     <CrewRoom />
-    <button data-join>Join live on moq.pro</button><p data-network role="status">Play together on one device or join a live crew.</p>
+    <button data-join>Join live crew</button><p data-network role="status">Play together on one device or join a live crew.</p>
     </div>
-    <div class="roles">
-    <section><h2>Field observer</h2><p>One observer opens the round. Give the crew time to lock in predictions before sharing the reading.</p>
+    <div class="roles play-layout">
+    <section><h2>Field observer</h2><p>Start a round and wait for everyone to make a guess. Then share what you measured.</p>
       <button data-open>Open prediction round</button>
       <form data-report hidden><label>Observed reading ({game.unit}) <input type="number" required min="0" max={game.max} step="1" /></label>{game.id === 'recovery-clock' && <button type="button" data-clock>Start descent timer</button>}
         {game.id === 'swarm-count' && <button type="button" data-count>Count one airborne drone</button>}
         {game.id === 'balloon-watch' && <label>Load latest pressure from a station balloon CSV <input type="file" accept=".csv,text/csv" data-csv /></label>}
         <span data-measure role="status"></span><button>Share reading</button></form>
     </section>
-    <section><h2>Crew prediction</h2><p>Goal: finish within {game.tolerance} {game.unit} of the observer{game.tolerance === 0 ? ' (an exact count)' : ''}.</p>
+    <section><h2>Crew prediction</h2><p>{game.tolerance === 0 ? 'Try to match the observer’s count.' : `Try to get within ${game.tolerance} ${game.unit} of the reading.`}</p>
       <form data-predict><label>Your estimate ({game.unit}) <input type="number" required min="0" max={game.max} step="1" /></label><button disabled>Lock prediction</button></form>
       <p data-result role="status">Waiting for an observer to open a round.</p>
     </section>
+    </div>
     </div>
   </div><SiteFooter slot="footer" />
 </Base>

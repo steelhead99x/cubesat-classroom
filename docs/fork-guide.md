@@ -14,7 +14,7 @@ Original work is under MIT or Apache 2.0, your choice. Third-party material keep
 | Flight tools | `passes`, `flight-profile`, `sensor-bridge`, `balloon-log` commands | Satellites, suborbital flights, benches, balloons |
 | Quest board | `quest/` | Step-by-step work with reviewable evidence |
 | Print files | `hardware/` | A bench model to measure |
-| Rules for AI helpers | `AGENTS.md` | Student safety, accuracy and scope |
+| Rules for real-time intelligence helpers | `AGENTS.md` | Student safety, accuracy and scope |
 
 ## Make it yours in five steps
 
@@ -30,20 +30,20 @@ Check your work: `cargo test` passes, `npm run build` finishes, and your home pa
 
 Whatever you change, keep these from `AGENTS.md`: no personal details from students, an honest label on every result (desk simulation, hardware bench, received RF, and so on), and licensed operators for anything that transmits. Printed parts keep the [hardware design guide](../hardware/DESIGN-GUIDE.md)'s three rules: no loose pieces where possible, rocket-launch ready and durable, and easy enough for kids.
 
-## Working with AI coding tools (and saving tokens)
+## Working with real-time intelligence coding tools (and saving tokens)
 
-AI assistants charge by how much they read and write. A fork starts with most of the work already done, and a few habits keep the rest cheap:
+These assistants charge by how much they read and write. A fork starts with most of the work already done, and a few habits keep the rest cheap:
 
 - **Point the assistant at the right file.** `AGENTS.md` lists the starting points. Ask for a change in a named file rather than "improve the site".
 - **Reuse before you generate.** Copy an existing quest or page and edit the words. The quest format, three levels and page layout are already decided.
 - **Keep facts in one place.** Site settings live in `site/src/hubs.mjs`; the flight chart reads `site/src/data/flight-profile.json`, which is made by `cargo run -- flight-profile --json --step-s 10`. Regenerate that file when the flight numbers change.
-- **Let the checks do the reviewing.** `cargo test`, `cargo clippy --all-targets` and `npm run build` catch most mistakes without another AI pass.
-- **The quest guide needs no AI by default.** The site ships with prewritten answers. A live model is optional and capped (see `site/README.md`).
+- **Let the checks do the reviewing.** `cargo test`, `cargo clippy --all-targets` and `npm run build` catch most mistakes without another assistant pass.
+- **The quest guide needs no real-time intelligence by default.** The site ships with prewritten answers. A live model is optional and capped (see `site/README.md`).
 
 ## Map of the repository
 
 ```text
-AGENTS.md            Rules and starting points for AI helpers
+AGENTS.md            Rules and starting points for assistants
 README.md            Short introduction and quick start
 docs/                Guides: ground station, balloon lab, flight plan, reviews
 quest/               Quest board (m0 classroom, m1 design, m2 verification)

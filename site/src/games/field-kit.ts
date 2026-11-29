@@ -121,7 +121,7 @@ export interface Kit<G> {
 
 type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
 interface Room {
-  status: ClassStatus; callsign: string; player: string;
+  status: ClassStatus; callsign: string; player: string; clockOffset: number;
   start(): Promise<void>; stop(): void; sendEvent(n: { kind: string; text: string }): void;
 }
 
@@ -312,10 +312,23 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   let mode: 'missions' | 'live' = 'missions';
   let room: Room | null = null;
   const classStatus = $('[data-class-status]');
+  const retryCrew = $<HTMLButtonElement>('[data-retry-crew]');
   const feedEl = $('[data-class-feed]');
   const peersEl = $('[data-class-total]');
   const feed: string[] = [];
-  const peers = new Set<string>();
+  const peers = new Map<string, number>();
+  const privateCrew = new URL(location.href).searchParams.has('crew');
+  let peerPrompt: ReturnType<typeof setTimeout> | undefined;
+  function waitForCrew() {
+    clearTimeout(peerPrompt);
+    peerPrompt = setTimeout(() => {
+      if (room?.status !== 'live' || peers.size || !classStatus) return;
+      if (retryCrew) retryCrew.hidden = false;
+      classStatus.textContent = privateCrew
+        ? 'No crew updates yet. Ask everyone to reload and open the same full invite.'
+        : 'No crew updates yet. Share this game page to invite someone.';
+    }, 10_000);
+  }
   const paintFeed = () => {
     if (feedEl) feedEl.replaceChildren(...feed.map(t => Object.assign(document.createElement('li'), { textContent: t })));
     if (peersEl) peersEl.textContent = room?.status === 'live'
@@ -334,6 +347,12 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   const measure = $('[data-measure]');
   const clock = $<HTMLButtonElement>('[data-clock]');
   let round = '', observer = '', estimate: number | null = null, completed = false, timerStart: number | null = null;
+  let observerAway = false;
+  const recentReadingMs = 30_000;
+  let lastReading: { value: number; at: number } | null = null;
+  let recentResultAt = 0;
+  const roomNow = () => Date.now() + (room?.clockOffset ?? 0);
+  const finished = new Set<string>();
   if (clock) clock.onclick = () => {
     if (!observed) return;
     if (timerStart === null) { timerStart = performance.now(); clock.textContent = 'Stop at touchdown'; }
@@ -342,7 +361,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   $('[data-count]')?.addEventListener('click', () => { if (observed) observed.value = String(Math.min(fr.max, (Number(observed.value) || 0) + 1)); });
   const predictBtn = () => prediction?.querySelector('button') ?? null;
   function begin(id: string, owner: string) {
-    round = id; observer = owner; completed = false; estimate = null;
+    round = id; observer = owner; completed = false; estimate = null; observerAway = false; lastReading = null;
     prediction?.reset(); report?.reset();
     if (measure) measure.textContent = '';
     timerStart = null; if (clock) clock.textContent = 'Start timer';
@@ -353,6 +372,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   }
   function close(value: number) {
     completed = true;
+    finished.add(round);
     if (report) report.hidden = true;
     if (openBtn) openBtn.disabled = false;
     const pb = predictBtn(); if (pb) pb.disabled = true;
@@ -361,7 +381,35 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     if (hit) feel.good();
   }
   if (openBtn) openBtn.onclick = () => { begin(crypto.randomUUID(), 'local'); room?.sendEvent({ kind: 'round', text: round }); };
-  const heartbeat = window.setInterval(() => { if (observer === 'local' && !completed && round) room?.sendEvent({ kind: 'round', text: round }); }, 1500);
+  function sendHeartbeat() {
+    if (room?.status !== 'live') return;
+    if (!round && recentResultAt && roomNow() - recentResultAt > recentReadingMs) {
+      recentResultAt = 0;
+      if (result) result.textContent = 'Waiting for an observer to open a round.';
+    }
+    const cutoff = performance.now() - 10_000;
+    let changed = false;
+    for (const [id, heardAt] of peers) {
+      if (heardAt >= cutoff) continue;
+      changed = peers.delete(id) || changed;
+      markObserverAway(id);
+    }
+    if (changed) {
+      if (!peers.size) {
+        if (retryCrew) retryCrew.hidden = false;
+        if (classStatus) classStatus.textContent = 'Crew updates paused. Check that everyone opened the same invite.';
+      }
+      paintFeed();
+    }
+    room.sendEvent({ kind: 'presence', text: 'ready' });
+    if (observer !== 'local' || !round) return;
+    if (completed && lastReading && roomNow() - lastReading.at <= recentReadingMs) {
+      room.sendEvent({ kind: 'recent-reading', text: `${round}/${lastReading.value}/${lastReading.at}` });
+    }
+    else if (!completed) room?.sendEvent({ kind: 'round', text: round });
+  }
+  let heartbeat = window.setInterval(sendHeartbeat, 1500);
+  let pageParked = false;
   if (prediction) prediction.onsubmit = ev => {
     ev.preventDefault();
     if (!round || completed || estimate !== null) return;
@@ -373,23 +421,33 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     ev.preventDefault();
     if (completed || observer !== 'local' || !observed) return;
     const value = observed.valueAsNumber;
+    lastReading = { value, at: Math.round(roomNow()) };
     room?.sendEvent({ kind: 'reading', text: round + '/' + value });
     close(value);
   };
 
+  function markObserverAway(id: string) {
+    if (observer !== id || completed || observerAway) return;
+    observerAway = true;
+    if (openBtn) openBtn.disabled = false;
+    if (result) result.textContent = 'Observer updates stopped. Your guess is saved. Keep waiting or open a new round.';
+  }
   async function joinClass() {
     feed.length = 0; peers.clear(); paintFeed();
     if (classStatus) classStatus.textContent = 'Connecting to the MoQ relay…';
     const mod = await import('./hold-the-point/net').catch(() => null);
-    if (mode !== 'live') return;
+    if (mode !== 'live' || pageParked) return;
     if (!mod) { if (classStatus) classStatus.textContent = 'The class room could not load. You can still play on this computer.'; return; }
     room ??= new mod.ClassRoom({
       status: (s: ClassStatus, detail?: string) => {
+        clearTimeout(peerPrompt);
+        if (retryCrew) retryCrew.hidden = s !== 'offline';
         if (!classStatus) return;
+        if (s === 'live') waitForCrew();
         classStatus.textContent = ({
           off: 'Not connected.',
           connecting: 'Connecting to the MoQ relay…',
-          live: `Live over MoQ as ${room?.callsign}. Your results show up for the class.`,
+          live: `Relay connected as ${room?.callsign}. Waiting for crew updates.`,
           offline: `${detail ?? 'The class room is offline.'} You can still play on this computer.`,
         } as Record<ClassStatus, string>)[s];
         root.dataset.sky = s;
@@ -397,21 +455,59 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       },
       station: () => {},
       event: (id: string, note: { kind: string; text: string }) => {
-        peers.add(id);
+        const first = !peers.size;
+        peers.set(id, performance.now());
+        if (first) {
+          if (retryCrew) retryCrew.hidden = true;
+          clearTimeout(peerPrompt);
+          if (classStatus) classStatus.textContent = 'Receiving crew updates.';
+          paintFeed();
+        }
         if (note.kind === 'score') { hear(note.text); return; }
-        const [key, reading] = note.text.split('/');
+        const [key, reading, timestamp] = note.text.split('/');
         if (!/^[a-f0-9-]{36}$/.test(key)) return;
-        if (note.kind === 'round' && key !== round && (!round || completed || (observer === 'local' && id < (room?.player ?? '')))) { begin(key, id); hear('A field round is open.'); }
-        if (note.kind === 'reading' && observer === id && round === key && !completed && /^\d+$/.test(reading) && Number(reading) <= fr.max) close(Number(reading));
+        if (note.kind === 'round' && key === round && id === observer && observerAway) {
+          observerAway = false;
+          if (openBtn) openBtn.disabled = true;
+          if (result) result.textContent = estimate === null ? 'Round open. Lock in your prediction.' : `Locked at ${estimate} ${fr.unit}. Waiting for the observer.`;
+        }
+        if (note.kind === 'round' && key !== round && !finished.has(key) && (!round || completed || (observer === 'local' && id < (room?.player ?? '')))) {
+          begin(key, id);
+          hear('A field round is open.');
+        }
+        if ((note.kind !== 'reading' && note.kind !== 'recent-reading') ||
+            !/^\d+$/.test(reading) || Number(reading) > fr.max) return;
+        const value = Number(reading);
+        if (note.kind === 'recent-reading') {
+          const at = Number(timestamp);
+          const age = roomNow() - at;
+          if (!Number.isSafeInteger(at) || age < -2_000 || age > recentReadingMs) return;
+          if (!round && result && at > recentResultAt) {
+            recentResultAt = at;
+            result.textContent = `Last reading: ${value} ${fr.unit}. Waiting for a new round.`;
+          }
+        }
+        if (observer === id && round === key && !completed) close(value);
       },
       leave: (id: string) => {
         peers.delete(id); paintFeed();
-        if (observer === id && !completed) { completed = true; if (openBtn) openBtn.disabled = false; const pb = predictBtn(); if (pb) pb.disabled = true; if (result) result.textContent = 'The observer left. Open another round.'; }
+        if (!peers.size && room?.status === 'live' && classStatus) {
+          classStatus.textContent = 'Relay connected. Waiting for crew updates.';
+          waitForCrew();
+        }
+        markObserverAway(id);
       },
     }, '/api/games/moq-token', cfg.id) as unknown as Room;
     if (room.status === 'off' || room.status === 'offline') void room.start();
   }
+  if (retryCrew) retryCrew.onclick = () => {
+    retryCrew.hidden = true;
+    room?.stop();
+    void joinClass();
+  };
   function leaveClass() {
+    if (!round && recentResultAt && result) result.textContent = 'Waiting for an observer to open a round.';
+    recentResultAt = 0;
     room?.stop(); room = null; peers.clear(); feed.length = 0; paintFeed();
     if (classStatus) classStatus.textContent = 'Not connected.';
     root.dataset.sky = 'off';
@@ -425,7 +521,17 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     const panel = root.parentElement?.querySelector<HTMLElement>('[data-class-panel]'); if (panel) panel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
-  window.addEventListener('pagehide', () => { window.clearInterval(heartbeat); room?.stop(); });
+  window.addEventListener('pagehide', () => {
+    pageParked = true;
+    window.clearInterval(heartbeat);
+    room?.stop();
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    pageParked = false;
+    heartbeat = window.setInterval(sendHeartbeat, 1500);
+    if (mode === 'live') void joinClass();
+  });
 
   paintMute(); paintLevels(); showIdle(); resize();
   requestAnimationFrame(tick);
