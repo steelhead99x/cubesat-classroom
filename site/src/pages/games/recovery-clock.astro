@@ -16,7 +16,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Recovery Clock | CubeSat Classroom games" description="Fly a model rocket, open its parachute at the right moment and land it in the flags before the wind carries it into the trees. A free browser game with real motor data." canonical={siteOrigin + '/games/recovery-clock/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page game-recovery py-4 sm:py-6">
+  <div class="shell game-page game-recovery">
+    <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Recovery Clock</span><a class="all" href={base + '/games/'}>← All games</a></nav>
     <GameHeading name="Recovery Clock" art="recovery">Open the parachute in time to land gently inside the flags.</GameHeading>
 
@@ -92,6 +93,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <p class="small">Stations are anonymous call signs. There are no names and no chat. If the relay is offline, the levels still work on this computer.</p>
       </div>
     </section>
+
+    </div>
 
     <div class="class-board" data-class-panel hidden>
       <h3 class="t-label">Heard in the class</h3>

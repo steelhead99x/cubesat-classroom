@@ -15,7 +15,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Make the Link | CubeSat Classroom games" description="Close a UHF radio link during a CubeSat pass. Pick transmit power, bitrate and a ground antenna, and catch packets before it sets. A free browser game." canonical={siteOrigin + '/games/make-the-link/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page game-link py-8 sm:py-12">
+  <div class="shell game-page game-link">
+    <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Make the Link</span><a class="all" href={base + '/games/'}>← All games</a></nav>
     <GameHeading name="Make the Link" art="link">Aim your antenna and adjust the radio to receive data from a passing satellite.</GameHeading>
 
@@ -97,6 +98,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         </div>
       </div>
     </section>
+
+    </div>
 
     <div class="class-board" data-class-panel hidden>
       <h3 class="t-label">Stations playing now</h3>

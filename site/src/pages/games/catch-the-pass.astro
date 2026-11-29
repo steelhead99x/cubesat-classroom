@@ -17,7 +17,8 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
 ---
 <Base title="Catch the Pass | CubeSat Classroom games" description="Track a CubeSat across the sky with a ground-station antenna, choose a LoRa spreading factor and download its packets before it sets. A free browser game." canonical={siteOrigin + '/games/catch-the-pass/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page game-pass py-8 sm:py-12">
+  <div class="shell game-page game-pass">
+    <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Catch the Pass</span><a class="all" href={base + '/games/'}>← All games</a></nav>
     <GameHeading name="Catch the Pass" art="pass">Follow the satellite with your antenna. Catch as many packets as you can before it sets.</GameHeading>
 
@@ -76,12 +77,14 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
         </div>
       </div>
       <p class="now" data-now aria-live="off"></p>
+      <div class="play-layout">
       <div class="stage">
         <canvas tabindex="0" aria-label="Sky view" aria-describedby="ctp-keys"></canvas>
         <div class="overlay" data-overlay></div>
       </div>
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
 
+      <div class="play-controls">
       <div class="deck">
         <div class="sf" role="group" aria-label="Radio setting (spreading factor)">
           <span class="t-label"><Fragment set:html={icon('signal', 15)} /> Radio setting</span>
@@ -98,6 +101,8 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
           <button type="button" data-aim="ArrowRight" aria-label="Antenna right" class="right">▶</button>
           <button type="button" data-aim="ArrowDown" aria-label="Antenna down" class="down">▼</button>
         </div>
+      </div>
+      </div>
       </div>
 
       <section class="receiver" id="ctp-receiver" aria-labelledby="ctp-receiver-title">
@@ -138,6 +143,8 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
         </div>
       </div>
     </section>
+
+    </div>
 
     <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="ctp-keys" /></div>
 
