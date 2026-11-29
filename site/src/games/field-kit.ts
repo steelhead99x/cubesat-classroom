@@ -312,10 +312,23 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   let mode: 'missions' | 'live' = 'missions';
   let room: Room | null = null;
   const classStatus = $('[data-class-status]');
+  const retryCrew = $<HTMLButtonElement>('[data-retry-crew]');
   const feedEl = $('[data-class-feed]');
   const peersEl = $('[data-class-total]');
   const feed: string[] = [];
   const peers = new Map<string, number>();
+  const privateCrew = new URL(location.href).searchParams.has('crew');
+  let peerPrompt: ReturnType<typeof setTimeout> | undefined;
+  function waitForCrew() {
+    clearTimeout(peerPrompt);
+    peerPrompt = setTimeout(() => {
+      if (room?.status !== 'live' || peers.size || !classStatus) return;
+      if (retryCrew) retryCrew.hidden = false;
+      classStatus.textContent = privateCrew
+        ? 'No crew updates yet. Ask everyone to reload and open the same full invite.'
+        : 'No crew updates yet. Share this game page to invite someone.';
+    }, 10_000);
+  }
   const paintFeed = () => {
     if (feedEl) feedEl.replaceChildren(...feed.map(t => Object.assign(document.createElement('li'), { textContent: t })));
     if (peersEl) peersEl.textContent = room?.status === 'live'
@@ -382,7 +395,10 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       markObserverAway(id);
     }
     if (changed) {
-      if (!peers.size && classStatus) classStatus.textContent = 'Crew updates paused. Check that everyone opened the same invite.';
+      if (!peers.size) {
+        if (retryCrew) retryCrew.hidden = false;
+        if (classStatus) classStatus.textContent = 'Crew updates paused. Check that everyone opened the same invite.';
+      }
       paintFeed();
     }
     room.sendEvent({ kind: 'presence', text: 'ready' });
@@ -424,7 +440,10 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     if (!mod) { if (classStatus) classStatus.textContent = 'The class room could not load. You can still play on this computer.'; return; }
     room ??= new mod.ClassRoom({
       status: (s: ClassStatus, detail?: string) => {
+        clearTimeout(peerPrompt);
+        if (retryCrew) retryCrew.hidden = s !== 'offline';
         if (!classStatus) return;
+        if (s === 'live') waitForCrew();
         classStatus.textContent = ({
           off: 'Not connected.',
           connecting: 'Connecting to the MoQ relay…',
@@ -439,6 +458,8 @@ export function mountKit<L extends { id: string; name: string; summary: string }
         const first = !peers.size;
         peers.set(id, performance.now());
         if (first) {
+          if (retryCrew) retryCrew.hidden = true;
+          clearTimeout(peerPrompt);
           if (classStatus) classStatus.textContent = 'Receiving crew updates.';
           paintFeed();
         }
@@ -470,12 +491,20 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       },
       leave: (id: string) => {
         peers.delete(id); paintFeed();
-        if (!peers.size && room?.status === 'live' && classStatus) classStatus.textContent = 'Relay connected. Waiting for crew updates.';
+        if (!peers.size && room?.status === 'live' && classStatus) {
+          classStatus.textContent = 'Relay connected. Waiting for crew updates.';
+          waitForCrew();
+        }
         markObserverAway(id);
       },
     }, '/api/games/moq-token', cfg.id) as unknown as Room;
     if (room.status === 'off' || room.status === 'offline') void room.start();
   }
+  if (retryCrew) retryCrew.onclick = () => {
+    retryCrew.hidden = true;
+    room?.stop();
+    void joinClass();
+  };
   function leaveClass() {
     if (!round && recentResultAt && result) result.textContent = 'Waiting for an observer to open a round.';
     recentResultAt = 0;

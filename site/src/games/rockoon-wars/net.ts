@@ -235,7 +235,7 @@ export class RoomLink {
       for (const s of subs.splice(0)) s.close();
       if (!broadcast) return;
       const proof = this.#crypto.privateRoom
-        ? this.#crypto.followProof(key.replace(/\/$/, ''), broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
+        ? this.#crypto.followProof(key.replace(/\/$/, ''), () => broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
         : undefined;
       if (proof) subs.push(proof);
       const state = broadcast.track('state').subscribe({ priority: 1 }).ordered();
