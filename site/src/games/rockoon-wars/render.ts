@@ -2,6 +2,7 @@
 // the view scales it to fill the canvas at the screen's real pixel density, bottom-aligned,
 // with sky above and the hills carried on past the edges.
 import * as G from './logic.mjs';
+import { drawCloud, driftCloud } from '../clouds.mjs';
 
 type Unit = { x: number; y: number; angle: number; power: number; weapon: string };
 export type Scene = {
@@ -35,7 +36,6 @@ export class Renderer {
   #floats: Float[] = [];
   #booms: Boom[] = [];
   #shake = 0;
-  #flash = 0;
   #clouds = Array.from({ length: 6 }, (_, i) => ({ x: (i * 173) % 640, y: 250 + ((i * 53) % 120), s: 0.7 + ((i * 37) % 10) / 15 }));
   #time = 0;
   #attract: number[] | null = null;
@@ -83,7 +83,6 @@ export class Renderer {
     this.#booms.push({ x, y, r, dirt, t: 0 });
     if (this.reduced) return;
     this.#shake = Math.min(14, 3 + r / 5);
-    this.#flash = dirt || this.reduced ? 0 : Math.min(0.35, r / 160); // no flash with reduced motion
     const n = Math.round(18 + r * 0.8);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI, sp = 60 + Math.random() * (120 + r * 3);
@@ -169,12 +168,10 @@ export class Renderer {
     scene.units.forEach((u, i) => { this.#drawTag(u, scene.names[i], scene.colors[i], i === scene.active); });
     this.#drawFloats();
     this.#drawWind(scene.wind);
-    if (this.#flash > 0) { ctx.fillStyle = `rgba(255,240,200,${this.#flash})`; ctx.fillRect(0, 0, this.cw, this.ch); }
   }
 
   #tick(dt: number, scene: Scene | null) {
     this.#shake = this.#shake > 0.3 ? this.#shake * Math.pow(0.0015, dt) : 0;
-    this.#flash = Math.max(0, this.#flash - dt * 2.2);
     for (const b of this.#booms) b.t += dt;
     this.#booms = this.#booms.filter(b => b.t < 0.7);
     for (const f of this.#floats) f.t += dt;
@@ -271,17 +268,13 @@ export class Renderer {
 
   #drawClouds(wind: number, dt: number) {
     const { ctx } = this;
+    const left = -this.ox / this.scale;
+    const right = (this.cw - this.ox) / this.scale;
+    ctx.fillStyle = 'rgba(218,229,255,.22)';
     for (const c of this.#clouds) {
-      if (!this.reduced) c.x += wind * 3 * dt * c.s;
-      const span = G.W + 160;
-      c.x = ((c.x + 80) % span + span) % span - 80;
-      const x = this.screenX(c.x), y = this.screenY(c.y), s = 26 * c.s * Math.max(0.7, this.scale);
-      ctx.fillStyle = 'rgba(220,226,255,.13)';
-      ctx.beginPath();
-      ctx.ellipse(x, y, s * 1.6, s * 0.55, 0, 0, Math.PI * 2);
-      ctx.ellipse(x + s * 0.8, y - s * 0.3, s * 0.9, s * 0.5, 0, 0, Math.PI * 2);
-      ctx.ellipse(x - s * 0.7, y - s * 0.2, s * 0.8, s * 0.45, 0, 0, Math.PI * 2);
-      ctx.fill();
+      const size = 25 * c.s * Math.max(.7, this.scale);
+      if (!this.reduced) c.x = driftCloud(c.x, wind * 3 * c.s, dt, left, right, size * 1.6 / this.scale);
+      drawCloud(ctx, this.screenX(c.x), this.screenY(c.y), size);
     }
   }
 
