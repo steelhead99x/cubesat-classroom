@@ -15,6 +15,7 @@ Found on a Galaxy A16 and a Pixel 9 Pro in Chrome: the footer Privacy and Terms 
 5. Raise small labels to at least 12px: `.t-src`, figure captions, terminal copy buttons, the station demo readout labels and the receiver pedal labels.
 6. The receiver board hotspots keep their 1.6rem dot inside a 44px tap area. The lesson Back button points at "Step 1 of N" with `aria-describedby`. The rockoon workbook fields, check boxes and toggles are 44px.
 7. The phone fit check also measures a closed `<select>`, so a picker whose chosen option does not fit counts as cut-off text.
+8. Pick the Orbit: on phones under 30rem the mission picker gets its own full-width row, so "1. Over Svalbard" and "4. Power and coverage" show in full (the A16 showed "1. Over Svalbar").
 
 ### How to check
 
