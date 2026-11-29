@@ -48,7 +48,9 @@ test('the plugin folder at the pin must match the listing', () => {
 test('the catalog entry draft does not suggest pinning HEAD', () => {
   const entry = JSON.parse(fs.readFileSync(new URL('../grok/marketplace-entry.json', import.meta.url), 'utf8'));
   assert.doesNotMatch(entry.source.sha, /ls-remote|HEAD/);
-  assert.match(entry.source.sha, /check-pin/);
+  // The entry pins the exact #145 merge commit; the forms tell submitters to confirm it with check-pin.mjs.
+  assert.match(entry.source.sha, /^[0-9a-f]{40}$/);
+  assert.equal(entry.source.sha, '404a2073d0a4dd8914a04a5be29b53cee7e51dad');
   for (const f of ['../forms/grok-marketplace-pr.md', '../scripts/build-forms.mjs']) {
     const text = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /ls-remote/, f);
