@@ -7,7 +7,7 @@ minutes: 15
 skill: Telemetry decoding
 tool:
   name: Read the Beacon
-  href: /games/read-the-beacon/#step-keep
+  href: /games/read-the-beacon/
   note: "Desk simulation with a CRC error check."
 beginner:
   steps:

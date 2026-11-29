@@ -8,7 +8,7 @@ skill: Timing and descent
 tool:
   name: Recovery Clock
   href: /games/recovery-clock/
-  note: "Desk simulation. Use Levels for this lesson."
+  note: "Desk simulation. Use Levels. Earn a star on First flight to open Breezy field."
 beginner:
   steps:
     - "Open **First flight** and press **Launch**."
@@ -24,7 +24,7 @@ intermediate:
 professional:
   steps:
     - "Find `chuteCdA` and `terminal` in `recovery-clock/logic.mjs`."
-    - "Compare two chute sizes in one simulated level. Use the code to explain the speed difference."
+    - "Compare two chute sizes in **Breezy field**. Use the code to explain the speed difference."
   check: "Record the two sizes and landing speeds."
   discuss: "Why can landing speed differ from terminal speed?"
 ---

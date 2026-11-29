@@ -7,8 +7,8 @@ minutes: 15
 skill: Prediction and correction
 tool:
   name: Rockoon Battle
-  href: /games/rockoon-wars/#step-wind
-  note: "Desk simulation for two to four crews. Use one computer for this lesson."
+  href: /games/rockoon-wars/
+  note: "Desk simulation for two to four crews. Use one computer. If Help is open, press Got it!"
 beginner:
   steps:
     - "Press **Play on this computer**, choose **2**, then press **Done** for each crew."

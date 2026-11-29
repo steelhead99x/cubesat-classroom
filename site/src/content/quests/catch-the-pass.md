@@ -7,8 +7,8 @@ minutes: 15
 skill: Tracking and radio links
 tool:
   name: Catch the Pass
-  href: /games/catch-the-pass/#step-track
-  note: "Desk simulation. A star unlocks the next level."
+  href: /games/catch-the-pass/
+  note: "Desk simulation. Press Got it! if Help opens. A star unlocks the next level."
 beginner:
   steps:
     - "Choose **First light** and press **Start**."

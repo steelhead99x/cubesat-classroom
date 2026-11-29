@@ -174,8 +174,8 @@
     "skill": "Tracking and radio links",
     "tool": {
       "name": "Catch the Pass",
-      "href": "/games/catch-the-pass/#step-track",
-      "note": "Desk simulation. A star unlocks the next level."
+      "href": "/games/catch-the-pass/",
+      "note": "Desk simulation. Press Got it! if Help opens. A star unlocks the next level."
     },
     "beginner": {
       "steps": [
@@ -212,8 +212,8 @@
     "skill": "Prediction and correction",
     "tool": {
       "name": "Rockoon Battle",
-      "href": "/games/rockoon-wars/#step-wind",
-      "note": "Desk simulation for two to four crews. Use one computer for this lesson."
+      "href": "/games/rockoon-wars/",
+      "note": "Desk simulation for two to four crews. Use one computer. If Help is open, press Got it!"
     },
     "beginner": {
       "steps": [
@@ -516,7 +516,7 @@
     "skill": "Telemetry decoding",
     "tool": {
       "name": "Read the Beacon",
-      "href": "/games/read-the-beacon/#step-keep",
+      "href": "/games/read-the-beacon/",
       "note": "Desk simulation with a CRC error check."
     },
     "beginner": {
@@ -593,7 +593,7 @@
     "tool": {
       "name": "Recovery Clock",
       "href": "/games/recovery-clock/",
-      "note": "Desk simulation. Use Levels for this lesson."
+      "note": "Desk simulation. Use Levels. Earn a star on First flight to open Breezy field."
     },
     "beginner": {
       "steps": [
@@ -614,7 +614,7 @@
     "professional": {
       "steps": [
         "Find `chuteCdA` and `terminal` in `recovery-clock/logic.mjs`.",
-        "Compare two chute sizes in one simulated level. Use the code to explain the speed difference."
+        "Compare two chute sizes in **Breezy field**. Use the code to explain the speed difference."
       ],
       "check": "Record the two sizes and landing speeds.",
       "discuss": "Why can landing speed differ from terminal speed?"
