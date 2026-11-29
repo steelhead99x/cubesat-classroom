@@ -8,6 +8,10 @@ An agreed test article completes the assigned vibration verification with tracea
 
 Record fixture, article configuration, axes, levels and anomalies. Check the printed retainers and mounts after exposure.
 
+### Check your work
+
+You have the vibration report with the fixture, article configuration, axes, levels and any anomalies, plus inspection and function results before and after, including the retainers and mounts.
+
 ## Required
 
 - [ISS verification plan](/quest/m1/iss-verification-plan.md) - specifies tests and acceptance criteria.

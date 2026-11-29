@@ -25,7 +25,7 @@ Pins, I²C addresses and expander bits are in the [receiver README](/hardware/sd
 - [ ] `LO 437` and `LO 145.8` both report lock, and the V4 sees the LO at the monitor port (see [LO and 5 V check](/quest/m1/receiver-rev-a-lo-and-supply.md)).
 - [ ] With the [test signal](/quest/m0/receiver-test-signal.md) at break point 3, the streamed I/Q shows a tone at the expected offset. Q's sign accounts for the LO polarity swap in the README.
 - [ ] Nothing switches the bias tee on without a command.
-- [ ] The code is in a pull request with an `Assisted-by:` line if an AI helped, reviewed by someone other than the author.
+- [ ] The code is in a pull request with an `Assisted-by:` line if a real-time intelligence tool helped, reviewed by someone other than the author.
 
 ## Required
 

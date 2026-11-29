@@ -190,3 +190,56 @@ test('only the rockoon workbook may compile WebAssembly', async () => {
   assert.match(home.headers.get('content-security-policy'), /^script-src 'self'; /);
   assert.doesNotMatch(home.headers.get('content-security-policy'), /wasm-unsafe-eval|unsafe-inline/);
 });
+
+test('hub pages on the public site keep an org canonical; hub host homes keep their own', async () => {
+  const station = [
+    '<!doctype html><html><head>',
+    '<link rel="canonical" href="https://cubesatclass.org/hub/station/">',
+    '<meta property="og:url" content="https://cubesatclass.org/hub/station/">',
+    '<title>Ground station | CubeSat Classroom</title>',
+    '</head><body>station hub</body></html>',
+  ].join('');
+  const develop = station
+    .replaceAll('/hub/station/', '/hub/develop/')
+    .replace('Ground station', 'Develop')
+    .replace('station hub', 'develop hub');
+  const env = {
+    ASSETS: {
+      fetch: async (request) => {
+        const { pathname } = new URL(request.url);
+        if (pathname === '/hub/station/' || pathname === '/hub/station') {
+          return new Response(station, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+        }
+        if (pathname === '/hub/develop/' || pathname === '/hub/develop') {
+          return new Response(develop, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+        }
+        return new Response('nope', { status: 404, headers: { 'content-type': 'text/plain' } });
+      },
+    },
+  };
+  const org = await call('https://cubesatclass.org/hub/station/', {}, env);
+  assert.equal(org.status, 200);
+  const orgText = await org.text();
+  assert.match(orgText, /rel="canonical" href="https:\/\/cubesatclass\.org\/hub\/station\/"/);
+  assert.match(orgText, /property="og:url" content="https:\/\/cubesatclass\.org\/hub\/station\/"/);
+  assert.doesNotMatch(orgText, /https:\/\/cubesatclass\.io\//);
+
+  const io = await call('https://cubesatclass.io/', {}, env);
+  assert.equal(io.status, 200);
+  const ioText = await io.text();
+  assert.match(ioText, /rel="canonical" href="https:\/\/cubesatclass\.io\/"/);
+  assert.match(ioText, /property="og:url" content="https:\/\/cubesatclass\.io\/"/);
+  assert.doesNotMatch(ioText, /https:\/\/cubesatclass\.org\/hub\/station\//);
+
+  const dev = await call('https://cubesatclass.dev/', {}, env);
+  assert.equal(dev.status, 200);
+  const devText = await dev.text();
+  assert.match(devText, /rel="canonical" href="https:\/\/cubesatclass\.dev\/"/);
+  assert.doesNotMatch(devText, /https:\/\/cubesatclass\.org\/hub\/develop\//);
+});
+
+test('redirect domains use a 301, not a 308', async () => {
+  const res = await call('https://cubesatclass.com/games/?utm=seo-audit&ref=1');
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), 'https://cubesatclass.org/games/?utm=seo-audit&ref=1');
+});

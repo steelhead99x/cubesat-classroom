@@ -14,6 +14,20 @@ npm ci
 npm run dev
 ```
 
+## Phone checks
+
+The phone tests load the built site in Chrome at real phone sizes and fail on sideways
+scroll, anything covering a game, cut-off text, inner scrolling, small taps or text, and
+disabled controls with no reason. They skip when `dist/` or Chrome is missing.
+
+```sh
+npm run build
+node --test tests/mobile-pick-the-orbit.test.mjs
+```
+
+Chrome is found at the usual install paths. Set `CHROME=/path/to/chrome` if yours is
+somewhere else. It is a local test setting only, not a Worker variable.
+
 ## Publish
 
 For GitHub Pages, run `npm run build:github` from `site/` and commit the generated files in `docs/` along with the source changes. GitHub Pages serves `docs/` on `main` at `https://steelhead99x.github.io/cubesat-classroom/`, a mirror of the public site; the build uses that path for every link, and canonical URLs point to `cubesatclass.org`. If you give the mirror a domain of its own with `docs/CNAME`, the build switches to the domain root.

@@ -47,9 +47,9 @@
 
   html { scroll-behavior: smooth; }
   body { color: var(--ink); background: var(--paper); line-height: 1.62; font-size: 1.0625rem; -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
-  nav a { color: #cfdcef; text-decoration: none; }
-  nav a:hover { color: #fff; }
-  nav [aria-current="page"] { color: #fff; text-decoration: underline; text-decoration-color: var(--color-horizon); text-decoration-thickness: 2px; text-underline-offset: .45em; }
+  /* Header nav colours stay on the navy sky. Do not paint every <nav> this way:
+     game breadcrumbs sit on paper, and a global aria-current: #fff made the
+     current game name invisible. */
 
   :focus-visible { outline: 3px solid var(--color-orbit); outline-offset: 3px; }
   h1, h2, h3 { font-family: var(--font-display); font-weight: 750; line-height: 1.06; }
@@ -153,6 +153,36 @@
   .quest-steps li::marker { color: var(--color-horizon-deep); font-family: var(--font-display); font-weight: 800; }
   .quest-steps strong { color: var(--color-ink); }
   .quest-steps code { font-size: .88em; padding: .05rem .3rem; border-radius: .3rem; background: var(--color-ground); color: var(--color-ink); }
+
+  /* Two ways through a lesson: a switch, the click-through runner and the tutor prompt. */
+  .lesson-ways { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .25rem; border: 1px solid var(--color-line); border-radius: .22rem; background: #fff; }
+  .lesson-ways button { min-height: 2.75rem; padding: .5rem 1rem; border-radius: 2px; font-weight: 600; font-size: .95rem; color: var(--color-muted); }
+  .lesson-ways button:hover { color: var(--color-ink); }
+  .lesson-ways button[aria-pressed="true"] { background: var(--color-night); color: #fff; }
+  .run-bar { height: 6px; overflow: hidden; border-radius: 3px; background: var(--color-line); }
+  .run-bar span { display: block; height: 100%; background: var(--color-accent); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
+  @media (prefers-reduced-motion: reduce) { .run-bar span { transition: none; } }
+  .run-steps { display: grid; gap: .5rem; }
+  .run-steps li { border: 2px solid transparent; border-radius: .22rem; background: var(--color-ground); transition: border-color .15s, background-color .15s; }
+  .run-steps li[aria-current="step"] { border-color: var(--color-accent); background: #fff; }
+  .run-steps li[data-done] .run-text { color: var(--color-muted); }
+  .run-step { display: grid; grid-template-columns: 1.6rem 1.6rem minmax(0, 1fr); align-items: start; gap: .5rem; min-height: 2.75rem; padding: .6rem .75rem; cursor: pointer; }
+  .run-check .run-step { padding: .4rem 0; }
+  .run-step input { width: 1.35rem; height: 1.35rem; margin-top: .1rem; accent-color: var(--color-accent); cursor: pointer; }
+  .run-check .run-step { grid-template-columns: 1.6rem minmax(0, 1fr); }
+  .run-num { color: var(--color-horizon-deep); font-family: var(--font-display); font-weight: 800; line-height: 1.6; }
+  .run-text { color: var(--color-ink); line-height: 1.55; }
+  .run-text code { font-size: .88em; padding: .05rem .3rem; border-radius: .3rem; background: var(--color-mist); }
+  .run-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+  .run-nav button:disabled { opacity: .45; cursor: default; }
+  .si-prompt { white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; border-radius: .22rem; background: var(--color-deep); color: #eef0ff; font: .85rem/1.55 var(--font-mono); }
+  .lesson-state { display: block; min-height: 1.4rem; font-size: .85rem; font-weight: 700; color: var(--color-accent); }
+  .lesson-state[data-done] { color: #1f7a4d; }
+  .sample-session { display: grid; gap: .6rem; }
+  .sample-session p { max-width: 42rem; padding: .6rem .8rem; border-radius: .22rem; }
+  .sample-session .tutor { background: var(--color-ground); }
+  .sample-session .learner { justify-self: end; background: #e8ebff; }
+  .sample-session b { display: block; font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--color-muted); }
 
   /* Briefing type: mono, uppercase, widely tracked labels; small mono source lines. */
   .t-label { font: 500 .78rem/1.3 var(--font-mono); letter-spacing: .18em; text-transform: uppercase; }

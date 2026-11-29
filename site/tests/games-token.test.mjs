@@ -59,6 +59,71 @@ test('other sites, missing origins and cross-site fetches are refused', async ()
   assert.equal((await ask(configured, { method: 'GET' })).status, 405);
 });
 
+test('Keep the Lights On gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'keep-the-lights-on' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/keep-the-lights-on/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/keep-the-lights-on/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
+test('Make the Link gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'make-the-link' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/make-the-link/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/make-the-link/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
+test('Hold the Point gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'hold-the-point' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/hold-the-point/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/hold-the-point/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
+test('Read the Beacon gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'read-the-beacon' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/read-the-beacon/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/read-the-beacon/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
+test('Pick the Orbit gets a token for the shared class room', async () => {
+  const res = await ask(configured, { body: { game: 'pick-the-orbit' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const url = new URL(body.url);
+  assert.equal(url.origin, 'https://cdn.moq.pro');
+  assert.equal(url.pathname, '/proj/games/pick-the-orbit/live');
+  const claims = part(url.searchParams.get('jwt'), 1);
+  assert.equal(claims.root, 'proj/games/pick-the-orbit/live');
+  assert.deepEqual(claims.put, [body.player]);
+  assert.equal(body.ticket, undefined);
+});
+
 test('unknown games and the rate limit are refused', async () => {
   assert.equal((await ask(configured, { body: { game: 'other' } })).status, 400);
   assert.equal((await ask({ ...configured, GAME_TOKEN_LIMIT: deny })).status, 429);
@@ -124,6 +189,10 @@ test('the terrain rules use a separate room namespace from old clients', async (
   // v5 (stand-in marks) has its own rooms too, so v4 clients never share a match with it.
   const v5 = await (await ask(configured, { body: { game: 'rockoon-battle-v5', room } })).json();
   assert.equal(new URL(v5.url).pathname, `/proj/games/rockoon-battle-v5/${room}`);
+  // v6 (a broadcast per relay session) likewise.
+  const v6 = await (await ask(configured, { body: { game: 'rockoon-battle-v6', room } })).json();
+  assert.equal(new URL(v6.url).pathname, `/proj/games/rockoon-battle-v6/${room}`);
+  assert.deepEqual(part(new URL(v6.url).searchParams.get('jwt'), 1).put, [v6.player]);
 });
 
 test('a seat ticket keeps the same player id in the same room, and only there', async () => {
@@ -164,4 +233,51 @@ test('the token reply carries the server time for the shared clock', async () =>
   const before = Date.now();
   const body = await (await ask(configured)).json();
   assert.ok(body.now >= before && body.now <= Date.now());
+});
+
+test('field games isolate each crew in its own game namespace', async () => {
+  for (const game of ['recovery-clock', 'balloon-watch', 'swarm-count']) {
+    const body = await (await ask(configured, { body: { game, crew: 'K7QX2' } })).json();
+    assert.equal(new URL(body.url).pathname, '/proj/games/' + game + '/K7QX2');
+    assert.equal((await ask(configured, { body: { game, crew: 'bad' } })).status, 400);
+  }
+});
+
+// Regression for the #125 merge: main grew crew codes for the class games while #125 edited the
+// same GAMES line. Both kinds of routing must survive: game rooms joined by code, and crews.
+const CLASS_GAMES = ['catch-the-pass', 'keep-the-lights-on', 'make-the-link', 'hold-the-point', 'read-the-beacon', 'pick-the-orbit', 'recovery-clock', 'balloon-watch', 'swarm-count'];
+const SEAT_GAMES = ['recovery-clock', 'balloon-watch', 'swarm-count'];
+const ROOM_GAMES = ['rockoon-battle', 'rockoon-battle-v2', 'rockoon-battle-v3', 'rockoon-battle-v4', 'rockoon-battle-v5', 'rockoon-battle-v6', 'rockoon-battle-v7', 'rockoon-battle-v8', 'rockoon-wars'];
+
+test('game token routing: every Rockoon room name needs a room code and gets a seat in that room only', async () => {
+  for (const game of ROOM_GAMES) {
+    const body = await (await ask(configured, { body: { game, room: 'K7QX2', crew: 'ZZZZZ' } })).json();
+    assert.equal(new URL(body.url).pathname, `/proj/games/${game}/K7QX2`, `${game}: the room code wins, a crew code is ignored`);
+    assert.match(body.ticket, /^[A-Za-z0-9_-]{43}$/, game);
+    assert.equal((await ask(configured, { body: { game } })).status, 400, `${game} without a room code`);
+  }
+});
+
+test('crew token routing: every class game has its shared room, and a crew code gives a crew its own', async () => {
+  for (const game of CLASS_GAMES) {
+    const shared = await (await ask(configured, { body: { game } })).json();
+    assert.equal(new URL(shared.url).pathname, `/proj/games/${game}/live`, game);
+    // The three field games keep a seat across renewals; the other class games have none.
+    if (SEAT_GAMES.includes(game)) assert.match(shared.ticket, /^[A-Za-z0-9_-]{43}$/, game);
+    else assert.equal(shared.ticket, undefined, `${game} has no seats`);
+    const crew = await (await ask(configured, { body: { game, crew: 'K7QX2', room: 'ZZZZZ' } })).json();
+    assert.equal(new URL(crew.url).pathname, `/proj/games/${game}/K7QX2`, `${game}: the crew code is the room`);
+    for (const bad of ['bad', 'k7qx2', '../live', 5]) assert.equal((await ask(configured, { body: { game, crew: bad } })).status, 400, `${game} crew ${bad}`);
+  }
+});
+
+test('a field observer keeps their seat on renewal in the same crew', async () => {
+  const game = 'balloon-watch';
+  const crew = 'K7QX2';
+  const first = await (await ask(configured, { body: { game, crew } })).json();
+  const renewed = await (await ask(configured, { body: { game, crew, player: first.player, ticket: first.ticket } })).json();
+  const otherCrew = await (await ask(configured, { body: { game, crew: 'K7QX3', player: first.player, ticket: first.ticket } })).json();
+  assert.ok(first.ticket);
+  assert.equal(renewed.player, first.player);
+  assert.notEqual(otherCrew.player, first.player);
 });

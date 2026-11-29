@@ -31,7 +31,7 @@ function redirected(request) {
 }
 
 // Classroom guardrails for the live quest guide. Mirrors AGENTS.md.
-const SYSTEM = `You are the CubeSat Classroom quest guide, an AI helping students aged 13 and up, and the teachers, guardians and amateur radio mentors who guide them, with a practice satellite ground station.
+const SYSTEM = `You are the CubeSat Classroom quest guide, a real-time intelligence agent helping students aged 13 and up, and the teachers, guardians and amateur radio mentors who guide them, with a practice satellite ground station.
 Rules:
 - Only discuss CubeSats, orbits, amateur radio and AMSAT, sensors and units, measurement and data, the practice ground station and the current quest. If asked anything else, say in one sentence that you only help with the mission.
 - Teach, do not do the work: give hints and ask questions. Never write a student's crew log or answer their "talk it over" question for them.
@@ -390,8 +390,9 @@ async function route(request, env) {
     }
     const home = homeByHost.get(url.hostname);
     if (url.pathname === '/' && home) {
+      const hubHome = `${url.protocol}//${url.hostname}/`;
       url.pathname = home;
-      return pageOrMissing(new Request(url, request), env);
+      return withHomeCanonical(await pageOrMissing(new Request(url, request), env), hubHome);
     }
     if (url.pathname === '/start.sh') {
       // Show the installer as plain text. Browsers such as Firefox warn about, or download,
@@ -415,6 +416,22 @@ function wantsPage(request) {
   if (/\.(?:css|gif|ico|jpe?g|js|map|pdf|png|sh|svg|txt|webp|woff2?|xml)$/i.test(path)) return false;
   const accept = request.headers.get('accept') ?? '';
   return accept === '' || accept.includes('text/html') || accept.includes('*/*');
+}
+
+
+// Hub hosts (cubesatclass.io, cubesatclass.dev) serve the same HTML as
+// cubesatclass.org/hub/<slug>/. That file's canonical points at the org URL so
+// the public site and the GitHub Pages mirror agree. When the request is for a
+// hub host's home page, put the hub's own canonical back so those hubs stay as
+// they are.
+async function withHomeCanonical(response, home) {
+  const type = response.headers.get('content-type') ?? '';
+  if (!response.ok || !type.includes('text/html')) return response;
+  const text = await response.text();
+  const rewritten = text
+    .replace(/<link([^>]*\s)?rel="canonical"([^>]*)href="[^"]*"/, `<link$1rel="canonical"$2href="${home}"`)
+    .replace(/<meta([^>]*\s)?property="og:url"([^>]*)content="[^"]*"/, `<meta$1property="og:url"$2content="${home}"`);
+  return new Response(rewritten, { status: response.status, headers: response.headers });
 }
 
 async function pageOrMissing(request, env) {

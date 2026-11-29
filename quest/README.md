@@ -2,41 +2,42 @@
 
 ## Goal
 
-Pass working lessons and well-documented evidence from students, teachers and radio volunteers to the next crew. Use the [quick-start guide](../docs/quick-start.md) for the workflow. The Markdown format comes from [moq-dev/quest](https://github.com/moq-dev/quest).
+Hands-on activities for learners 13 and up, and the adults who guide them. Every quest has numbered steps and a check at the end, so you know when you are done. Every result is labelled: a simulation, a bench test or a real measurement.
 
 ## Plan
 
+### Start here
+
+1. **Students:** start in your browser with the [lessons](https://cubesatclass.org/quests/). Lesson 1 takes about 5 minutes. No account, nothing to install.
+2. **Teachers:** run [Teach the two-relay lesson](/quest/m0/repeat-the-station-lesson.md) on one computer, then pick a quest below for the equipment your class has.
+3. **Parents and volunteers:** read [Get ready to guide a demo](/quest/m0/mentor-get-ready.md) and follow its rules.
+
+### Two ways to do a quest
+
+- **Click through.** The browser lessons have tick boxes, **Back** and **Next**, and a check at the end. For a quest on this page, open it, do each numbered step, then do its **Check your work**.
+- **With a real-time intelligence tutor.** For the browser lessons, add the [CubeSat Class MCP](https://github.com/steelhead99x/cubesat-classroom/tree/main/mcp#install) to the tool you use and copy the prompt from the lesson page. For a quest on this page, open this repository in a real-time intelligence coding tool such as Claude Code, Codex, Cursor or Grok. It reads [AGENTS.md](/AGENTS.md), which tells it to coach you and not do the work for you. Try: `Read quest/m0/arduino-first-reading.md and walk me through it one step at a time. Give me a hint before an answer.`
+
 ### Try it in the browser first
 
-Every feature below runs in a web browser with nothing to install and no account. Each lesson has beginner, intermediate and professional steps, a "check your work" line and a question to talk over. Everything in them is a desk simulation, and each page says so.
+The [lessons page](https://cubesatclass.org/quests/) lists every browser lesson and the game or tool it uses. They need nothing installed and no account. Each has beginner, intermediate and professional steps, and each says it is a simulation.
 
-| Lesson | What you use |
-| --- | --- |
-| [Make first contact](https://cubesatclass.org/quests/first-contact/), [Bring back a picture](https://cubesatclass.org/quests/bring-back-a-picture/), [Lose the signal on purpose](https://cubesatclass.org/quests/lose-the-signal/), [Fresh or historical?](https://cubesatclass.org/quests/fresh-or-historical/), [Light and shadow](https://cubesatclass.org/quests/light-and-shadow/) | The practice ground station on each lesson page |
-| [Catch the Pass](https://cubesatclass.org/quests/catch-the-pass/) | The [Catch the Pass](https://cubesatclass.org/games/catch-the-pass/) game: point an antenna, pick a LoRa setting, look after the battery |
-| [Rockoon Battle](https://cubesatclass.org/quests/rockoon-battle/) | The [Rockoon Battle](https://cubesatclass.org/games/rockoon-wars/) game: read the wind, adjust your aim, 2 to 4 crews |
-| [Follow the Doppler shift](https://cubesatclass.org/quests/follow-the-doppler/) | The [pedal trainer](https://cubesatclass.org/#pedal-lab) for the CSC-R1P receiver, including its pass mode |
-| [Predict a space station pass](https://cubesatclass.org/quests/predict-a-pass/) | [Passes](https://cubesat.app/learn/passes) on cubesat.app |
-| [Who may transmit?](https://cubesatclass.org/quests/who-may-transmit/) | [Bands](https://cubesat.app/learn/spectrum) on cubesat.app, then its [seven radio lessons](https://cubesat.app/learn/lessons) |
-| [Predict a rocket flight](https://cubesatclass.org/quests/predict-a-rocket/) | The [rocket flight workbook](https://cubesatclass.org/rockoon/workbook/), with an adult |
-
-When you are ready for the real station on your own computer, `cargo run --locked -- classroom` runs the same ground station locally, and `cargo run --locked -- receiver-sim` prints a simulated pass as the CSC-R1P pedal would report it (add `--track-doppler` to retune as it goes). Then pick a hardware quest below.
+When you are ready to run the real ground station (the computer that talks to the satellite) on your own computer, `cargo run --locked -- classroom` starts it. `cargo run --locked -- receiver-sim` prints a practice satellite pass (the few minutes a satellite is above your horizon) the way the CSC-R1P receiver would report it. Then pick a hardware quest below.
 
 ### Start with what you have
 
-Write down the equipment you have, including the board or printer model, available sensors, and computer operating system. If you have several boards, pick one for the first run. No hardware is needed to get started.
+You don't need any hardware to begin. If you have several boards, pick one for the first run.
 
-| Your setup | First quest |
+| What you have | First quest |
 | --- | --- |
-| A 3D printer with a 256 mm bed, such as a Bambu Lab | [Print the AMSAT frame and Arduino payload](/hardware/amsat-cubesatsim/README.md), starting with the test coupons |
-| Computer only or unsure | [Teach the two-relay lesson](/quest/m0/repeat-the-station-lesson.md) |
-| Arduino, such as an Uno | [Read one Arduino sample](/quest/m0/arduino-first-reading.md) |
-| Seeed XIAO, such as ESP32-C3 or RP2040 | [Record a XIAO bench sample](/quest/m0/xiao-first-reading.md) |
+| A computer only, or not sure | [Teach the two-relay lesson](/quest/m0/repeat-the-station-lesson.md) |
+| Any computer, no extra hardware | [Predict a satellite pass](/quest/m0/predict-a-pass.md) |
+| Arduino Uno | [Read one sample with Arduino](/quest/m0/arduino-first-reading.md) |
+| Seeed XIAO (ESP32-C3, ESP32-S3, RP2040 or SAMD21) | [Record a bench sample with Seeed XIAO](/quest/m0/xiao-first-reading.md) |
 | Arduino Nano 33 BLE Sense Rev2 | [Fly the Arduino bench CubeSat](/quest/m0/arduino-bench-cubesat.md) |
 | Seeed XIAO with the XIAO Expansion Board and Grove sensors | [Fly the Seeed XIAO bench CubeSat](/quest/m0/xiao-bench-cubesat.md) |
 | Raspberry Pi with Raspberry Pi OS | [Log a Pi reading](/quest/m0/pi-first-reading.md) |
-| Any computer, no extra hardware | [Predict a satellite pass](/quest/m0/predict-a-pass.md) |
-| Raspberry Pi Pico or another microcontroller | Use a vendor sample for your exact board and follow the [microcontroller quest structure](/quest/m0/arduino-first-reading.md). |
+| A 3D printer with a 256 mm bed, such as a Bambu Lab | [Print the AMSAT frame and Arduino payload](/hardware/amsat-cubesatsim/README.md), starting with the test coupons |
+| Raspberry Pi Pico or another microcontroller | Follow [Read one sample with Arduino](/quest/m0/arduino-first-reading.md) with your board maker's example. |
 
 ### Mentor quests
 
@@ -50,13 +51,14 @@ Step-by-step, hands-on demos that a teacher, guardian or mentor guides for a sma
 
 ### Teacher pilot
 
-Start in M0. After a run, tell us which steps the class completed, which instruction they got stuck on, and one change you would make. Share a redacted note through the [contribution guide](../CONTRIBUTING.md). Teachers can pilot and review lessons before any flight work.
+After a class tries a quest, tell us which steps they finished, which instruction they got stuck on, and one change you would make. Leave out names and schools. Share the note through the [contribution guide](../CONTRIBUTING.md).
 
 ### Demo and bench experiments
 
 - [Rehearse the five-minute demo offline](/quest/m0/demo-offline-rehearsal.md) and record a restart procedure.
 - [Trace a sensor value from file to display](/quest/m0/trace-sensor-fixtures.md) and verify what happens when an input is missing.
 - [Fly the Arduino bench CubeSat](/quest/m0/arduino-bench-cubesat.md) or the [Seeed XIAO bench CubeSat](/quest/m0/xiao-bench-cubesat.md): deploy, lose the signal, recover stored readings, and bring back data. See the [bench CubeSat guide](/docs/bench-cubesats.md).
+- [Fly one pass as a Mission Control crew](/quest/m0/mission-control.md): four stations fly the bench CubeSat, or a simulated FlatSat, over MoQ. See [Mission Control](/docs/mission-control.md).
 
 ### Flight work
 
@@ -159,13 +161,26 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 
 - [Fail the Worker deploy when Cloudflare secrets are missing](/quest/m0/fail-deploy-without-secrets.md)
 - [Redirect www hosts to their apex on the public Worker](/quest/m0/redirect-www-hosts.md)
+- [Keep cubesatclass.org indexable with org canonicals and 301 redirects](/quest/m0/classroom-site-index.md)
 - [Make classroom quest check pass on the existing lesson files](/quest/m0/classroom-quest-check-headings.md)
 - [Move cubesat.app to the app Worker and align site branding](/quest/m0/cubesat-app-hostname-move.md)
 - [Patch the url advisory and add a dependency audit to the classroom Rust workspace](/quest/m0/classroom-rust-advisories.md)
 - [Align the public site copy with the volunteer review](/quest/m0/classroom-public-copy.md)
-- [Stop the phone header jumping, make taps 44px, and apply the SI house rule](/quest/m0/phone-header-taps-si.md)
+- [Stop the phone header jumping, make taps 44px, and apply the house wording rule](/quest/m0/phone-header-taps-si.md)
 - [Add Privacy and Terms pages and footer links](/quest/m0/privacy-and-terms.md)
+- [Keep game and crew token routing when #125 meets main](/quest/m0/games-token-routing-merge.md)
 - [Add the Rev C printed 1U frame and Nano 33 firmware, in Rust](/quest/m0/rev-c-printed-frame.md)
 - [Compile the firmware in every build](/quest/m0/compile-firmware-in-builds.md)
 - [Run cubesat-classroom CI on PrairieDog runners](/quest/m0/prairiedog-ci.md)
 - [Turn every site feature into a lesson](/quest/m0/explore-every-feature.md)
+- [Add the Keep the Lights On power-budget game](/quest/m0/keep-the-lights-on.md)
+- [Add the Make the Link radio link-budget game](/quest/m0/make-the-link.md)
+- [Add the Pick the Orbit mission game](/quest/m0/pick-the-orbit.md)
+- [Add the Read the Beacon telemetry game](/quest/m0/read-the-beacon.md)
+- [Add the Hold the Point attitude-control game](/quest/m0/hold-the-point.md)
+- [Prepare the CubeSat Classroom plugin store listing](/quest/m0/plugin-store-listing.md)
+- [Store: pin the Grok catalog to the exact #145 merge commit](/quest/m0/store-pin-merged-145.md)
+- [Describe the learning connector in Privacy and Terms, and add a support page](/quest/m0/connector-privacy-and-support.md)
+- [Privacy: say exactly what the connector logs (fixed labels only)](/quest/m0/connector-log-labels.md)
+- [Add a read-only learning MCP server, plugin and skill for cubesatclass.org](/quest/m0/learning-mcp.md)
+- [Rate-limit IPv6 callers of the learning MCP server by their /64](/quest/m0/mcp-ipv6-rate-limit.md)

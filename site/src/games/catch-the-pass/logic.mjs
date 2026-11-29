@@ -53,6 +53,8 @@ export const LEVELS = [
     goal: [5, 10, 16], tip: 'Low battery, and the satellite enters Earth\u2019s shadow. Hold the transmitter (Space) when you cannot hear it, and use fast SFs.' },
   { id: 5, name: 'Yagi sprint', duration: 34, maxEl: 70, antenna: 'yagi', link: -2, battery: 60, charge: 1.4, drain: 1.5, interference: 12, bursts: 3, eclipse: [0.65, 1],
     goal: [8, 16, 25], tip: 'Try the Yagi for a stronger signal. Its narrow beam takes precise aiming.' },
+  { id: 6, name: 'Twilight handoff', duration: 42, maxEl: 42, antenna: 'yagi', link: -2, battery: 44, charge: 1.4, drain: 1.6, interference: 10, bursts: 3, eclipse: [0.48, 1],
+    goal: [5, 10, 17], tip: 'Catch the weak signal early. Save battery through the noise so you can keep listening after sunset.' },
 ];
 
 /** The shared live pass: everyone in the live sky flies the same one at the same time. */

@@ -59,134 +59,230 @@ export const general = [
 export const byQuest = {
   'first-contact': {
     hint: {
-      beginner: 'Press "Ask for a reading" and watch the three boxes fill in. Copy each number and the letters right after it. Those letters are the unit.',
-      intermediate: 'Look at the log line that starts with "Reply in". It shows how long the round trip took. Take three readings and compare the times.',
-      professional: 'Open "Raw telemetry". Note `sequence` and `captured_unix_ms`, and compare the reply id with the id in the PUB line. Compute the mean and spread of three round-trip times.',
+      beginner: "Copy the unit beside each number.",
+      intermediate: "Find “Reply in” in the log.",
+      professional: "Open Raw telemetry before asking for the next sample.",
     },
     why: {
-      beginner: 'A number without a unit is a mystery. 20 could be 20 degrees, 20 volts or 20 of anything. Units let the next crew understand you.',
-      intermediate: 'Real missions log units, time and source with every value. Without them, data from two teams cannot be compared.',
-      professional: 'Units, capture time, source and sequence number let someone else check your value later. Without them nobody can tell a stale or duplicated sample from a good one. The station rejects samples with impossible timestamps for the same reason.',
+      beginner: "A number needs a unit.",
+      intermediate: "Response time can vary between requests.",
+      professional: "The capture clock and the request timer measure different things.",
     },
   },
   'bring-back-a-picture': {
     hint: {
-      beginner: 'Press "Take pictures" and count out loud as each picture appears. Watch where the white square goes.',
-      intermediate: 'Pictures arrive every half second. Time the whole burst and divide by the number of frames to check.',
-      professional: 'When the group completes, the log lists an estimated size for each JPEG frame. Add them up and divide by the burst time to get the bit rate.',
+      beginner: "Read the count under the picture.",
+      intermediate: "Count the gaps between frames.",
+      professional: "Use the byte total on the complete group line.",
     },
     why: {
-      beginner: 'Sending many small pictures means that if one gets lost, the others still make it down.',
-      intermediate: 'Radio links lose data. Small, separate frames limit how much one loss can spoil.',
-      professional: 'Each frame is independently decodable, so loss is bounded to that frame. With inter-frame video such as H.264, a lost reference frame stalls the group until the next keyframe, which is how moq-subghz handles it.',
+      beginner: "Several frames show motion.",
+      intermediate: "The gaps set the pace of the video.",
+      professional: "Each JPEG can be decoded on its own.",
     },
   },
   'lose-the-signal': {
     hint: {
-      beginner: 'Start the pictures, wait until a few arrive, then press "Pause contact". Then press "Restore contact" and ask again.',
-      intermediate: 'Pause during the burst, then read the log. It tells you how many frames arrived and how the burst was marked.',
-      professional: 'Pause mid-group and note the stall point. After restoring, check that the next reply carries a new request id.',
+      beginner: "Wait for the frame count to move before pausing.",
+      intermediate: "Compare the last line for each burst.",
+      professional: "Look for the ID on each reply.",
     },
     why: {
-      beginner: 'A real satellite flies out of sight after a few minutes. Ground crews practice what to do when the signal goes away.',
-      intermediate: 'Every pass ends with loss of signal. Planning what to ask for first, when the next pass starts, saves precious minutes.',
-      professional: 'Short commanding windows make idempotency and expiry essential. A command that arrives late must not run twice or run stale.',
+      beginner: "The station keeps what arrived before the gap.",
+      intermediate: "An incomplete clip may still contain a useful frame.",
+      professional: "A request ID ties a reply to the right command.",
     },
   },
   'fresh-or-historical': {
     hint: {
-      beginner: 'Ask for a reading, then just watch the line under the numbers. Count the seconds until it changes from Fresh to Historical.',
-      intermediate: 'Note the age when the label flips. Then pause contact and see whether a reading can still be fresh.',
-      professional: 'Compare `captured_unix_ms` with the moment the label flips, and find `MAX_AGE` in `src/main.rs`.',
+      beginner: "Read the label under the numbers.",
+      intermediate: "Keep contact on for your first reading.",
+      professional: "Compare the displayed age with MAX_AGE_MS in the demo.",
     },
     why: {
-      beginner: 'Old news can trick you. If you think a reading is new but it is old, you might make the wrong choice.',
-      intermediate: 'Decisions based on stale data can be worse than no data. A clear age limit stops the crew from being fooled.',
-      professional: 'A fixed age limit means the station never has to guess whether a value is current. An age worked out from two different clocks is only as good as their agreement, so a real system would also record how far apart the clocks might be.',
+      beginner: "The last reading may be out of date.",
+      intermediate: "The age limit depends on how the data is used.",
+      professional: "Clock disagreement can make a new sample look old.",
     },
   },
   'light-and-shadow': {
     hint: {
-      beginner: 'Make a two-column table: time and light. Ask for a reading every 10 seconds and write each one down.',
-      intermediate: 'Record a reading every 5 seconds for a minute, then look for how long the light stays on and off.',
-      professional: 'Sample once per second and record `sequence`. Test the rule "lit when sequence mod 30 is below 20" against your data.',
+      beginner: "Write down when the light reads 0 lx.",
+      intermediate: "Plot time along the bottom of your graph.",
+      professional: "Check the remainder after dividing the sequence number by 30.",
     },
     why: {
-      beginner: 'Satellites go around the Earth. Part of the time they are in the Earth\'s shadow, where it is dark.',
-      intermediate: 'Eclipse matters for power and temperature. Solar panels stop charging and parts cool down in the shadow.',
-      professional: 'Eclipse fraction drives the power budget, battery depth of discharge and thermal design. A real model computes it from the orbit and the sun vector.',
+      beginner: "A light sensor goes dark in shadow.",
+      intermediate: "Regular readings make a repeating pattern easier to see.",
+      professional: "An orbit, a Sun direction and a clock can replace the practice rule.",
     },
   },
   'catch-the-pass': {
     hint: {
-      beginner: 'Keep the circle right on top of the satellite. When it is low and far away, press Far. When it is high, press Fast.',
-      intermediate: 'Run the same level twice with only one change, such as the radio setting. Otherwise you cannot tell which change made the difference.',
-      professional: 'Margin is the difference in `minSnr` between two settings. Energy per packet is `drain × airtime`. Work both out before you play, then check them in the game.',
+      beginner: "Drag the aiming circle onto the satellite.",
+      intermediate: "Keep the same antenna for both Low pass runs.",
+      professional: "Read minSnr and airtime from the SF table.",
     },
     why: {
-      beginner: 'Real ground stations have to point their antenna at the satellite the whole time it goes over. Miss it and the data is gone.',
-      intermediate: 'Every satellite radio trades speed against range. Slow settings reach weak signals but use more battery for each packet.',
-      professional: 'Choosing a data rate per pass is a real operations decision: low passes need margin, high passes can move more data, and a battery in eclipse limits both.',
+      beginner: "The link drops if the antenna points away.",
+      intermediate: "Far can hear weaker signals, but it takes longer per packet.",
+      professional: "In eclipse, longer packets spend more of the battery.",
     },
   },
   'rockoon-battle': {
     hint: {
-      beginner: 'If the wind arrow points right, your rocket will drift right. Aim a little to the left of the ring.',
-      intermediate: 'Change one thing at a time: keep the power the same and change only the angle, then compare.',
-      professional: '`releasePoint` gives the balloon\'s drift before release. Add that to the rocket\'s own drift to predict the miss.',
+      beginner: "Launch balloon first. Release rocket when the marker reaches green.",
+      intermediate: "Compare two turns for the same crew and watch the moving ring.",
+      professional: "Open Barometer challenge during a turn to reveal release pressure after your forecast.",
     },
     why: {
-      beginner: 'Wind pushes on balloons and rockets. Real launch teams always check the wind first.',
-      intermediate: 'A rockoon is a rocket carried up by a balloon. It drifts with the wind on the way up, so the launch point is not where it started.',
-      professional: 'Launching from altitude avoids most of the dense air, but adds drift before release. Real rockoon flights need low winds and a recovery area that allows for both.',
+      beginner: "The balloon and rocket are two separate steps.",
+      intermediate: "A ground impact can move the pad for the next shot.",
+      professional: "Pressure and aim are model outputs, so record them separately.",
     },
   },
   'follow-the-doppler': {
     hint: {
-      beginner: 'When the readout says "outside the passband", turn TUNE. If you turned the wrong way, it gets worse, so turn the other way.',
-      intermediate: 'Tap the TUNE knob to change to 1 kHz steps. Near rise the signal is about 3 kHz high; near set it is about 3 kHz low.',
-      professional: 'Find where `heard` and `decoded` are set in `pass.mjs`. Decoding also needs enough SNR and no clipping, so gain matters as well as tuning.',
+      beginner: "Check ENGAGE before you start the pass.",
+      intermediate: "Tap TUNE step to switch to 1 kHz.",
+      professional: "Compare the two percentages in the pass result.",
     },
     why: {
-      beginner: 'A satellite is moving very fast, so its radio signal slides up and down in frequency. You have to follow it to keep hearing it.',
-      intermediate: 'Every satellite operator corrects for Doppler shift. On some bands the shift is bigger than the receiver\'s passband, so without tuning you lose the signal.',
-      professional: 'Doppler correction is computed from the predicted orbit, so a bad orbit prediction shows up as a tuning error. The same model feeds `receiver-sim`, so you can check it against the station.',
+      beginner: "A moving satellite can drift out of the tuned band.",
+      intermediate: "Smaller steps let you follow the changing signal more closely.",
+      professional: "Decoding needs enough signal above the noise.",
     },
   },
   'predict-a-pass': {
     hint: {
-      beginner: 'Use a town or landmark near you, not your home. Two decimal places is enough.',
-      intermediate: 'Passes with a high highest angle last longer. Look at the duration column for the pattern.',
-      professional: 'Orbit data gets less accurate as it ages. Note its age and refresh it before comparing with the station\'s `passes` command.',
+      beginner: "Use a public landmark. Look for the first rise time.",
+      intermediate: "Subtract the rise time from the set time.",
+      professional: "Compare the same pass before and after refreshing.",
     },
     why: {
-      beginner: 'You can only talk to a satellite when it is above your horizon. Knowing when it comes lets you be ready.',
-      intermediate: 'Ground stations plan around passes: what to ask for, in what order, before the satellite sets.',
-      professional: 'Every contact plan starts from a pass prediction. Its error budget (orbit data age, model, station position) sets how early you start listening.',
+      beginner: "A pass prediction tells you when and where to look.",
+      intermediate: "The duration tells you how much time you have.",
+      professional: "Orbit data can become less accurate as it ages.",
     },
   },
   'who-may-transmit': {
     hint: {
-      beginner: 'Read the reasons under each card. They tell you exactly what would need to change.',
-      intermediate: 'Try changing one switch at a time and watch which cards change from Fits to Does not fit.',
-      professional: 'Each card cites a rule section. Open it and check the finder\'s reasoning against the text yourself.',
+      beginner: "Read the reason under the card.",
+      intermediate: "Change only the message encryption switch.",
+      professional: "Start with the rule section printed on the card.",
     },
     why: {
-      beginner: 'Radio waves are shared. Rules stop one radio from drowning out another one, including radios used for emergencies.',
-      intermediate: 'Students can always listen. To transmit on amateur bands, a licensed operator must be in charge, and messages must be open.',
-      professional: 'A ground station that uses several bands has to fit a different rule on each. Mixing them up is how well-meaning projects end up transmitting where they should not.',
+      beginner: "Different uses share the same spectrum.",
+      intermediate: "The message setting can affect which rule fits.",
+      professional: "An unknown measurement can prevent a reliable result.",
     },
   },
   'predict-a-rocket': {
     hint: {
-      beginner: 'Look for the word "apogee". That is the highest point. Copy the number and the "m" after it.',
-      intermediate: 'Change one number at a time and write down the apogee each time, so you can see what each change does.',
-      professional: 'The workbook says what its model includes. Anything not on that list is something the real flight can do that the prediction cannot.',
+      beginner: "Look for apogee in the sample prediction.",
+      intermediate: "Keep every input except payload mass the same.",
+      professional: "Label both heights as predictions.",
     },
     why: {
-      beginner: 'Guessing first and then measuring shows how good your guess was. That is how engineers get better.',
-      intermediate: 'Clubs check stability and rail exit speed before they let a rocket fly. The workbook helps you bring those numbers to the safety officer.',
-      professional: 'Comparing prediction with measurement is how you find what the model gets wrong. A flight that matches a made-up motor curve has proved nothing.',
+      beginner: "Apogee means the highest point.",
+      intermediate: "Changing one input makes its effect easier to see.",
+      professional: "A simulation can only model the effects it includes.",
+    },
+  },
+  'keep-the-lights-on': {
+    hint: {
+      beginner: "Leave Radio and Camera off in Quiet orbit.",
+      intermediate: "Watch for the contact indicator before switching on Radio.",
+      professional: "In eclipse, set solar input to zero in your calculation.",
+    },
+    why: {
+      beginner: "The battery supplies power in shadow.",
+      intermediate: "A radio can drain the battery with no station in view.",
+      professional: "Net watts tell you whether the battery is gaining or losing energy.",
+    },
+  },
+  'make-the-link': {
+    hint: {
+      beginner: "Follow the satellite with the aiming marker.",
+      intermediate: "Keep the antenna and bitrate the same on both passes.",
+      professional: "Compare the beam widths before playing with each antenna.",
+    },
+    why: {
+      beginner: "Packets stop when the link drops.",
+      intermediate: "More transmit power uses more energy.",
+      professional: "A tighter beam needs more accurate aiming.",
+    },
+  },
+  'hold-the-point': {
+    hint: {
+      beginner: "Try short taps and press Coast near the line.",
+      intermediate: "Watch the wheel bar during the long hold.",
+      professional: "Divide the wheel momentum limit by the torque.",
+    },
+    why: {
+      beginner: "The satellite can keep turning after you stop the command.",
+      intermediate: "A full wheel cannot keep pushing in the same direction.",
+      professional: "A wheel that already has momentum reaches its limit sooner in that direction.",
+    },
+  },
+  'read-the-beacon': {
+    hint: {
+      beginner: "Check the CRC before pressing Keep.",
+      intermediate: "Use Repeat on a failed frame and check the replacement.",
+      professional: "Flip one data bit after encoding the frame.",
+    },
+    why: {
+      beginner: "A bad frame can contain the wrong reading.",
+      intermediate: "A repeat uses time you may need later in the pass.",
+      professional: "The CRC can signal an error without telling you which bit changed.",
+    },
+  },
+  'pick-the-orbit': {
+    hint: {
+      beginner: "Tilt the orbit until the ground track reaches the target.",
+      intermediate: "Compare the target pass count, not just the overall period.",
+      professional: "Convert the period from seconds to minutes to compare with the display.",
+    },
+    why: {
+      beginner: "The tilt affects which latitudes the orbit can reach.",
+      intermediate: "A different altitude changes the period and eclipse time.",
+      professional: "In this circular model, changing tilt at one altitude leaves the period alone.",
+    },
+  },
+  'recovery-clock': {
+    hint: {
+      beginner: "Wait for Chute out before pressing Open chute.",
+      intermediate: "Keep the same chute in both runs.",
+      professional: "Read how chute diameter changes chuteCdA.",
+    },
+    why: {
+      beginner: "An open chute slows the fall.",
+      intermediate: "A longer descent gives the wind more time to move the rocket.",
+      professional: "The rocket may touch down before it settles at terminal speed.",
+    },
+  },
+  'balloon-watch': {
+    hint: {
+      beginner: "Lock the prediction before sharing the sample reading.",
+      intermediate: "Start by comparing the last two readings in hPa.",
+      professional: "Divide Pa by 100, then compare with the rounded reading.",
+    },
+    why: {
+      beginner: "Compare the guess and reading in the same unit.",
+      intermediate: "A trend is a starting point for a prediction.",
+      professional: "Rounding hides part of the original reading.",
+    },
+  },
+  'swarm-count': {
+    hint: {
+      beginner: "Keep the counter total hidden until the guess is locked.",
+      intermediate: "Use the same ten-second clock for the prediction and count.",
+      professional: "Count separately before comparing totals.",
+    },
+    why: {
+      beginner: "A guess and a count answer different questions.",
+      intermediate: "Counting at different times can give different answers.",
+      professional: "A shared counting rule helps two observations agree.",
     },
   },
 };
