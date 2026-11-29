@@ -5,6 +5,9 @@
 // browser (localStorage), per lesson and level. No account, nothing leaves the page.
 import { inline } from '../levels';
 
+// Site paths in lesson links ([text](/path/)) need the base path on the GitHub Pages mirror.
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 interface Props {
   id: string;
   level: { id: string; name: string };
@@ -30,7 +33,7 @@ const key = `${id}.${level.id}`;
         <label class="run-step">
           <input type="checkbox" data-step-box={i} aria-describedby={`step-${key}-${i}`} />
           <span class="run-num" aria-hidden="true">{i + 1}</span>
-          <span id={`step-${key}-${i}`} class="run-text" set:html={inline(step)} />
+          <span id={`step-${key}-${i}`} class="run-text" set:html={inline(step, base)} />
         </label>
       </li>
     ))}

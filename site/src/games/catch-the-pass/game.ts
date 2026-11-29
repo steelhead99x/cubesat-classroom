@@ -8,6 +8,8 @@ type Game = ReturnType<typeof G.createGame>;
 type Level = (typeof G.LEVELS)[number] | typeof G.LIVE;
 type Antenna = keyof typeof G.ANTENNAS;
 
+/** The site's base path ("/cubesat-classroom" on GitHub Pages, "" on cubesatclass.org). */
+const siteBase = import.meta.env.BASE_URL.replace(/\/$/, '');
 const root = document.querySelector<HTMLElement>('[data-ctp]');
 if (root) init(root);
 
@@ -35,12 +37,14 @@ function init(root: HTMLElement) {
   })();
   const prefsKey = 'catch-the-pass:prefs';
   const prefs = (() => { try { const p = JSON.parse(localStorage.getItem(prefsKey) ?? '{}'); return p && typeof p === 'object' ? p : {}; } catch { return {}; } })();
-  const savePrefs = () => { try { localStorage.setItem(prefsKey, JSON.stringify({ easy: slow, level: levelIndex, antenna: antennaChoice })); } catch { /* private mode */ } };
+  const savePrefs = () => { try { localStorage.setItem(prefsKey, JSON.stringify({ easy: slow, level: savedLevel, antenna: antennaChoice })); } catch { /* private mode */ } };
   let antennaChoice = typeof prefs.antenna === 'string' && Object.hasOwn(G.ANTENNAS, prefs.antenna) ? prefs.antenna as Antenna : '';
   const receiver = { ...G.DEFAULT_RECEIVER };
 
   let mode: 'missions' | 'live' = 'missions';
-  let levelIndex = 0;
+  let levelIndex = 0, savedLevel = 0;
+  let holdStart = false;
+  let quietStart = false;
   let game: Game | null = null;
   let running = false, paused = false, countdown = 0;
   let helpOpen = false;
@@ -113,7 +117,7 @@ function init(root: HTMLElement) {
   // ---- Levels and modes ----
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   function unlocked(i: number) { return i === 0 || (best[G.LEVELS[i - 1].id] ?? 0) > 0; }
-  if (Number.isInteger(prefs.level) && prefs.level > 0 && prefs.level < G.LEVELS.length && unlocked(prefs.level)) levelIndex = prefs.level;
+  if (Number.isInteger(prefs.level) && prefs.level > 0 && prefs.level < G.LEVELS.length && unlocked(prefs.level)) savedLevel = levelIndex = prefs.level;
   function renderLevels() {
     levelButtons.forEach((b, i) => {
       const s = best[G.LEVELS[i].id] ?? 0;
@@ -127,7 +131,7 @@ function init(root: HTMLElement) {
     if (i === levelIndex) return;
     // A pass in flight is not thrown away by a stray tap: pause it first to switch levels.
     if (running && !paused && game && !game.done) { announce('Pause the pass first to pick another level.'); return; }
-    levelIndex = i;
+    savedLevel = levelIndex = i;
     savePrefs();
     ready();
   }));
@@ -177,7 +181,11 @@ function init(root: HTMLElement) {
     easyInput.disabled = false;
     hideOverlay();
     hud(); draw();
-    if (mode === 'missions') start();
+    // A link to a locked level waits on its explanation card instead of starting the run.
+    // Starting on its own must not move focus or scroll: the first Tab still reaches the skip
+    // link and header, and a phone stays where the reader is (WCAG 2.4.3).
+    if (mode === 'missions' && !holdStart) { quietStart = true; start(); quietStart = false; }
+    holdStart = false;
   }
 
   // ---- The first-visit "How to play" card ----
@@ -233,7 +241,7 @@ function init(root: HTMLElement) {
     canvas.inert = true;
     if (results) root.dataset.results = 'true'; else delete root.dataset.results;
     overlay.querySelector<HTMLButtonElement>('[data-go]')?.addEventListener('click', start);
-    overlay.querySelector<HTMLButtonElement>('[data-next]')?.addEventListener('click', () => { levelIndex++; savePrefs(); ready(); start(); });
+    overlay.querySelector<HTMLButtonElement>('[data-next]')?.addEventListener('click', () => { savedLevel = ++levelIndex; savePrefs(); ready(); start(); });
     overlay.querySelector<HTMLButtonElement>('[data-again]')?.addEventListener('click', () => { ready(); start(); });
   }
 
@@ -244,8 +252,10 @@ function init(root: HTMLElement) {
     running = true; paused = false; countdown = 1;
     easyInput.disabled = true;
     pauseBtn.textContent = 'Pause';
-    canvas.focus({ preventScroll: true });
-    bringIntoView();
+    if (!quietStart) {
+      canvas.focus({ preventScroll: true });
+      bringIntoView();
+    }
     announce('Pass starting. Satellite rises on the left.');
   }
 
@@ -609,7 +619,8 @@ function init(root: HTMLElement) {
       <p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>
       <p><strong>${game.rx}</strong> packets · <strong>${game.lost}</strong> lost · best streak <strong>${game.bestStreak}</strong> · <strong>${game.score}</strong> credits${game.battery >= 20 && game.seq > 0 ? ' (with +200 credits for a healthy battery)' : ''}</p>
       ${debriefChart(game)}
-      ${tip ? `<p class="tip"><strong>Next time:</strong> ${tip.text}</p>` : '<p class="tip"><strong>Clean pass!</strong> Every packet that was sent got through.</p>'}
+      ${tip ? `<p class="tip"><strong>Next time:</strong> ${tip.text}</p>
+      <p class="learn"><a href="#step-${tip.step}">How: ${tip.stepTitle}</a> · <a href="${siteBase}${tip.learn}" target="_blank" rel="noopener">${tip.learnTitle}<span class="sr-only"> (opens in a new tab)</span></a></p>` : '<p class="tip"><strong>Clean pass!</strong> Every packet that was sent got through.</p>'}
       <p>${lessons[levelIndex]}</p>
       <div class="row">${s && more ? '<button type="button" class="go" data-next>Next level</button>' : ''}<button type="button" class="${s && more ? '' : 'go'}" data-again>Try again</button></div>`);
     overlay.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
@@ -931,8 +942,46 @@ function init(root: HTMLElement) {
     setLabel(`Sky view. Satellite at elevation ${Math.round(sat.el)} degrees. Your antenna at elevation ${Math.round(game.ant.el)}. Signal ${game.locked ? 'locked' : 'not locked'}.`);
   }
 
+  // ---- Deep links ----
+  // A lesson or teacher can link straight to a level or the live sky:
+  //   #level=low-pass (or #level=2)   that level, if it is open in this browser
+  //   #mode=live                       the shared live pass
+  // Step links (#step-track) are ordinary anchors and are left alone.
+  const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  function applyHash() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const want = params.get('level'), wantMode = params.get('mode');
+    const i = want ? G.LEVELS.findIndex(l => String(l.id) === want || slug(l.name) === want) : -1;
+    if (i < 0 && wantMode !== 'live' && wantMode !== 'levels') return false;
+    if (wantMode === 'live') {
+      if (mode !== 'live') tabs.find(t => t.dataset.mode === 'live')?.click();
+      bringIntoView();
+      return true;
+    }
+
+    const locked = i >= 0 && !unlocked(i);
+    if (i >= 0) {
+      levelIndex = locked ? 0 : i;
+      while (locked && levelIndex < i && unlocked(levelIndex + 1)) levelIndex++;
+    }
+    holdStart = locked;
+    if (mode !== 'missions') tabs.find(t => t.dataset.mode === 'missions')?.click();
+    else ready();
+    holdStart = false;
+
+    if (locked) {
+      show(`<h3>Level ${i + 1}: ${G.LEVELS[i].name} is locked</h3>
+        <p>Earn at least one star on <strong>${G.LEVELS[i - 1].name}</strong> to open it. This browser remembers your stars.</p>
+        <button type="button" class="go" data-go>Play level ${levelIndex + 1}: ${G.LEVELS[levelIndex].name}</button>`);
+      announce(`${G.LEVELS[i].name} is locked. Play ${G.LEVELS[levelIndex].name} first.`);
+    }
+    bringIntoView();
+    return true;
+  }
+  addEventListener('hashchange', () => { applyHash(); });
+
   setTab();
-  ready();
+  if (!applyHash()) ready();
   resize();
   requestAnimationFrame(frame);
 }

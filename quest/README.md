@@ -118,6 +118,8 @@ Measure the [CSC-R1 receiver](/hardware/sdr-receiver/README.md) and its Rev B ra
 10. [Measure the CSC-R1 band filters](/quest/m1/receiver-rev-a-filters.md)
 11. [Measure HaLow desense on the CSC-R1](/quest/m1/receiver-rev-a-desense.md)
 12. [Compare the CSC-R1 with the RTL-SDR V4 on a real pass](/quest/m1/receiver-rev-a-vs-v4.md)
+13. [CSC-R1P pedal prototype quests](/quest/m1/receiver-pedal/README.md)
+14. [Complete the CSC-R1P prototype evidence record](/quest/m1/receiver-pedal-prototype.md)
 
 ### Solar power
 
@@ -166,6 +168,7 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Align the public site copy with the volunteer review](/quest/m0/classroom-public-copy.md)
 - [Stop the phone header jumping, make taps 44px, and apply the house wording rule](/quest/m0/phone-header-taps-si.md)
 - [Add Privacy and Terms pages and footer links](/quest/m0/privacy-and-terms.md)
+- [Keep game and crew token routing when #125 meets main](/quest/m0/games-token-routing-merge.md)
 - [Add the Rev C printed 1U frame and Nano 33 firmware, in Rust](/quest/m0/rev-c-printed-frame.md)
 - [Compile the firmware in every build](/quest/m0/compile-firmware-in-builds.md)
 - [Run cubesat-classroom CI on PrairieDog runners](/quest/m0/prairiedog-ci.md)
@@ -178,5 +181,9 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Prepare the CubeSat Classroom plugin store listing](/quest/m0/plugin-store-listing.md)
 - [Store: pin the Grok catalog to the exact #145 merge commit](/quest/m0/store-pin-merged-145.md)
 - [Describe the learning connector in Privacy and Terms, and add a support page](/quest/m0/connector-privacy-and-support.md)
+- [Privacy: say exactly what the connector logs (fixed labels only)](/quest/m0/connector-log-labels.md)
 - [Add a read-only learning MCP server, plugin and skill for cubesatclass.org](/quest/m0/learning-mcp.md)
 - [Rate-limit IPv6 callers of the learning MCP server by their /64](/quest/m0/mcp-ipv6-rate-limit.md)
+- [Count site rate limits per IPv6 /64, like the learning connector](/quest/m0/site-ipv6-rate-key.md)
+- [Cap full-screen game washes at three a second and honour reduced motion](/quest/m0/flash-rate-cap.md)
+- [Review fixes: Catch the Pass keeps focus on load, the audit follows today's games, and copy rules get a test](/quest/m0/review-copy-a11y.md)

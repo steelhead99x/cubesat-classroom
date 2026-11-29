@@ -2,7 +2,7 @@ import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // Rockoon Battle rooms over Media over QUIC (MoQ).
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to one room,
-// hikd/games/rockoon-battle-v7/<CODE>, that lets this player publish only under its own id. Each
+// hikd/games/rockoon-battle-v8/<CODE>, that lets this player publish only under its own id. Each
 // player publishes one broadcast per relay session, <id>/<session>, with one track, `state`: its
 // whole snapshot (see room.mjs),
 // rewritten every few seconds so players who join late or reconnect catch up. Everyone replays
