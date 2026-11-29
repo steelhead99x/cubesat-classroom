@@ -22,7 +22,7 @@ disabled controls with no reason. They skip when `dist/` or Chrome is missing.
 
 ```sh
 npm run build
-node --test tests/mobile-pick-the-orbit.test.mjs
+node --test tests/mobile-pick-the-orbit.test.mjs tests/mobile-site.test.mjs
 ```
 
 Chrome is found at the usual install paths. Set `CHROME=/path/to/chrome` if yours is

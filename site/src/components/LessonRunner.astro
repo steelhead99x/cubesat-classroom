@@ -36,8 +36,8 @@ const key = `${id}.${level.id}`;
     ))}
   </ol>
   <div class="run-nav">
-    <button type="button" class="button quiet" data-run-back>Back</button>
-    <p class="text-sm font-bold text-ink" data-run-pos>Step 1 of {steps.length}</p>
+    <button type="button" class="button quiet" data-run-back aria-describedby={`run-pos-${key}`}>Back</button>
+    <p class="text-sm font-bold text-ink" id={`run-pos-${key}`} data-run-pos>Step 1 of {steps.length}</p>
     <button type="button" class="button primary" data-run-next>Done, next step</button>
   </div>
   <section class="run-check border-l-2 border-accent bg-ground p-4" aria-labelledby={`check-${level.id}`} data-run-check-panel>

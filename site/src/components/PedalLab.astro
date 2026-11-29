@@ -247,15 +247,16 @@ const parts = [
   .controls { margin:1rem 0; align-items:start; }
   .controls label,.controls fieldset { min-width:7rem; flex:1; }
   .controls select,.controls input { display:block; width:100%; }
-  button,select { border:1px solid #638b70; color:#dcffe6; background:#152c20; border-radius:.25rem; min-height:44px; padding:.4rem .8rem; cursor:pointer; }
+  button,select { border:1px solid #638b70; color:#dcffe6; background:#152c20; border-radius:.25rem; min-height:44px; min-width:44px; padding:.4rem .8rem; cursor:pointer; }
   input { min-height:44px; accent-color:#93f5aa; }
   button[aria-pressed=true] { background:#bdf5ce; color:#081410; }
   [data-feedback]:not(:empty) { margin-top:1rem; }
   .inside summary { cursor:pointer; font-weight:700; min-height:44px; display:flex; align-items:center; }
   .board-img { position:relative; max-width:47.5rem; border-radius:.4rem; overflow:hidden; }
   .board-img :global(img) { display:block; width:100%; height:auto; }
-  .spot { position:absolute; transform:translate(-50%,-50%); width:1.6rem; height:1.6rem; border-radius:999px; background:#081410; color:#fff; border:2px solid #fff; font:700 .8rem/1.3rem var(--font-mono); text-align:center; text-decoration:none; box-shadow:0 1px 4px rgba(0,0,0,.5); }
-  .spot:hover,.spot:focus-visible { background:#fff; color:#081410; }
+  /* A 1.6rem dot inside a 44px tap area: the clear border is part of the target. */
+  .spot { position:absolute; transform:translate(-50%,-50%); width:2.75rem; height:2.75rem; border-radius:999px; background:#081410; background-clip:padding-box; color:#fff; border:calc((2.75rem - 1.6rem) / 2) solid transparent; box-shadow:inset 0 0 0 2px #fff; font:700 .8rem/1.6rem var(--font-mono); text-align:center; text-decoration:none; }
+  .spot:hover,.spot:focus-visible { background-color:#fff; color:#081410; }
   .parts { display:grid; gap:.75rem; }
   .parts li { display:flex; gap:.75rem; align-items:flex-start; scroll-margin-top:5rem; border-radius:.4rem; padding:.25rem; }
   .parts li:target { outline:2px solid currentColor; }
@@ -263,12 +264,12 @@ const parts = [
   /* Spectrum: what the tuner hears (shaded) and where the carrier is (gold) */
   .spectrum { margin-top:.6rem; border:1px solid #264239; border-radius:.25rem; padding:.4rem .5rem .5rem; }
   .spectrum svg { display:block; width:100%; height:4rem; }
-  .spec-axis { display:flex; justify-content:space-between; font-size:.68rem; color:#7fae90; }
+  .spec-axis { display:flex; justify-content:space-between; font-size:.75rem; color:#7fae90; }
   .spec-note { margin-top:.25rem; font-size:.8rem; color:#dcffe6; font-family:var(--font-sans, inherit); }
   /* Signal chain: one button per stage, coloured by what it is doing */
   .chain { margin-top:.75rem; }
   .chain :global(ol) { display:grid; grid-template-columns:repeat(auto-fit, minmax(6.4rem, 1fr)); gap:.35rem; list-style:none; padding:0; margin:0; }
-  .chain :global(button) { border:1px solid #638b70; color:#dcffe6; background:#152c20; border-radius:.25rem; cursor:pointer; width:100%; min-height:4.2rem; display:grid; align-content:start; gap:.15rem; padding:.4rem .45rem; text-align:left; font-size:.72rem; line-height:1.25; }
+  .chain :global(button) { border:1px solid #638b70; color:#dcffe6; background:#152c20; border-radius:.25rem; cursor:pointer; width:100%; min-height:4.2rem; display:grid; align-content:start; gap:.15rem; padding:.4rem .45rem; text-align:left; font-size:.8rem; line-height:1.25; }
   .chain :global(.nm) { font-weight:700; color:#fff; }
   .chain :global(.nw) { color:#9fcbb0; font-family:var(--font-sans, inherit); }
   .chain :global(.dot) { width:.55rem; height:.55rem; border-radius:50%; background:#3d5a49; }
