@@ -1,6 +1,6 @@
 # CubeSat Classroom: store listing package
 
-Everything needed to list the CubeSat Classroom connector, plugin and skill in plugin stores, with Grok first. Plain copy for ages 13 and up, SI wording. **Nothing here has been submitted or deployed.** The owner presses submit.
+Everything needed to list the CubeSat Classroom connector, plugin and skill in plugin stores, with Grok first. Plain copy for ages 13 and up. It says real-time intelligence, never AI or SI. **Nothing here has been submitted or deployed.** The owner presses submit.
 
 The connector, plugin and skill themselves are built in other PRs (`mcp/`, `mcp/plugin/cubesat-class/`). This folder only holds the listing.
 
