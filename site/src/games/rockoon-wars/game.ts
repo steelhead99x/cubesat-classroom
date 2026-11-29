@@ -1,3 +1,4 @@
+import { validInviteKey } from '../room-crypto';
 import { inviteKey, setupInvite } from '../room-invite';
 // Rockoon Battle: the page's game. Rules live in logic.mjs, online rooms in room.mjs and net.ts,
 // and the canvas drawing in render.ts. Hot-seat and online play share one path: every move is
@@ -632,7 +633,7 @@ function start(root: HTMLElement) {
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
-      return `<h3>Join a room</h3><p>Type the 5-letter code your friend sees.</p>
+      return `<h3>Join a room</h3><p>Open the invite link or scan the QR code your friend shares, then press Join.</p>
         <div class="row"><input data-code class="code-in" aria-label="Room code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABC12" value="${esc(joinCode)}" /></div>
         <div class="row"><button type="button" class="go big" data-act="join">Join</button></div>
         <p class="small" role="alert">${esc(menuNote)}</p>
@@ -821,12 +822,23 @@ function start(root: HTMLElement) {
     } else if (resume) return;
     snaps.clear(); seen.clear();
     host = null; match = null; banner = null; shopPick = {}; paused = false; lastTurnKey = '';
-    mode = 'online';
     const fragment = new URLSearchParams(location.hash.slice(1));
     const existingKey = fragment.get('room') === code ? fragment.get('key') : null;
-    const next = new URLSearchParams({ room: code });
-    if (code !== PUBLIC_ROOM && (creator || existingKey)) next.set('key', creator ? inviteKey() : existingKey!);
-    history.replaceState(null, '', '#' + next);
+    if (code !== PUBLIC_ROOM && !creator && !validInviteKey(existingKey)) {
+      releaseSeat?.(); releaseSeat = null;
+      menuStep = 'join';
+      menuNote = 'Open the full private invite link or scan its QR code.';
+      return renderOverlay();
+    }
+    mode = 'online';
+    const next = new URL(location.href);
+    const room = new URLSearchParams({ room: code });
+    if (code !== PUBLIC_ROOM) {
+      room.set('key', creator ? inviteKey() : existingKey!);
+      next.searchParams.set('private', '1');
+    } else next.searchParams.delete('private');
+    next.hash = room.toString();
+    history.replaceState(null, '', next);
     // Was this page already in this room before a reload? (Session storage survives a reload of
     // the same tab, nothing else.)
     firstLive = true; notLiveSince = null;
@@ -972,6 +984,13 @@ function start(root: HTMLElement) {
     // Kept in the back/forward cache: coming back reloads, which resumes the seat.
     parked = e.persisted;
   });
+  root.addEventListener('click', event => {
+    if (mode !== 'online') return;
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#step-"]');
+    if (!link) return;
+    event.preventDefault();
+    document.getElementById(link.hash.slice(1))?.scrollIntoView({ block: 'start' });
+  });
   addEventListener('pageshow', e => { if (e.persisted && parked) location.reload(); });
 
   // ---- controls ----
@@ -1086,13 +1105,21 @@ function start(root: HTMLElement) {
   }
 
   window.addEventListener('hashchange', () => {
-    if (mode !== 'menu' || link) return;
+    // The page opens straight into a hot-seat game, so an invite opened in this tab also
+    // leaves that local game for the join screen. An online room is never left this way.
+    if (link || (mode !== 'menu' && mode !== 'local')) return;
     const code = new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase() ?? '';
     if (!Room.ROOM_CODE.test(code)) return;
+    if (mode === 'local') {
+      mode = 'menu'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
+      snaps.clear(); seen.clear(); mine = []; lastTurnKey = '';
+      pauseBtn.setAttribute('aria-pressed', 'false');
+    }
     joinCode = code;
     menuStep = 'join';
     menuNote = '';
-    });
+    render();
+  });
 
   // Reloaded into a room this tab has a seat in: go straight back in, without pressing Join.
   {

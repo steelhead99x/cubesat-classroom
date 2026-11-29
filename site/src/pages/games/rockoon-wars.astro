@@ -13,9 +13,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Rockoon Battle | CubeSat Classroom games" description="Launch a balloon from the ground and send its rocket through a sky ring. Play on one computer or online with a room code." canonical={siteOrigin + '/games/rockoon-wars/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page game-rockoon py-4 sm:py-7">
+  <div class="shell game-page game-rockoon">
+    <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Rockoon Battle</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <GameHeading name="Rockoon Battle" art="rockoon">Aim from the hillside at the moving gold ring. Launch the balloon, then release the rocket.</GameHeading>
+    <GameHeading name="Rockoon Battle" art="rockoon">Lift your balloon, then aim and fire at the moving ring. Hit the center for 10 points.</GameHeading>
 
     <section class="rw mt-5" data-rw data-playing="false" aria-labelledby="rw-title">
       <h2 id="rw-title" class="sr-only">Game</h2>
@@ -31,6 +32,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         </div>
       </div>
       <p class="now" data-now aria-live="off"></p>
+      <div class="play-layout">
       <div class="stage">
         <canvas tabindex="0" aria-label="Launch field. On your turn, drag from your rockoon to aim." aria-describedby="rw-keys"></canvas>
         <div class="toast" data-toast aria-hidden="true"></div>
@@ -45,11 +47,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <button type="button" data-forecast="low">Below 900 hPa</button>
         <p data-forecast-result role="status"></p>
       </details>
+      <div class="controls play-controls" data-controls role="group" aria-label="Aim and launch">
       <div class="accuracy" data-accuracy hidden>
         <span>Release in the center</span>
         <div class="accuracy-track" aria-hidden="true"><i data-accuracy-marker></i></div>
       </div>
-      <div class="controls" data-controls role="group" aria-label="Aim and launch">
         <div class="grp">
           <button type="button" data-adj="angle:1" aria-label="Aim more to the left">◀</button>
           <div class="val"><small>Aim</small><b data-angle>—</b></div>
@@ -64,8 +66,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <button type="button" data-fire class="fire">Launch balloon</button>
         <p class="wait" data-wait aria-hidden="true"></p>
       </div>
+      </div>
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
     </section>
+
+    </div>
 
     <p class="sr-only" id="rw-keys">{KEYS}</p>
 
@@ -98,7 +103,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <style>
   .turn-clock { color:#fff1b8; font:700 1rem var(--font-mono); white-space:nowrap; }
-  .accuracy { padding:.35rem .75rem; font-weight:700; }
+  .accuracy { grid-column: 1 / -1; padding:.35rem .75rem; font-weight:700; }
   .accuracy-track { position:relative; margin-top:.2rem; height:.8rem; border-radius:.4rem; background:linear-gradient(90deg,#aa465c 0 42%,#76e7a2 42% 58%,#aa465c 58%); }
   .accuracy-track i { position:absolute; left:0; top:-.15rem; width:.24rem; height:1.1rem; background:white; box-shadow:0 0 0 1px #0b1240; transform:translateX(-50%); }
   .rw-h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); }
@@ -235,16 +240,5 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .crumbs [aria-current] { font-weight: 600; color: var(--color-ink, inherit); }
   .crumbs .all { margin-left: auto; padding: 0 .9rem; border-radius: 999px; background: var(--color-mist); border: 1px solid var(--color-line); text-decoration: none; }
 
-  canvas { aspect-ratio: 16 / 9; height: auto; }
-  @media (max-width: 840px) {
-    :global(.game-rockoon) { display: flex; flex-direction: column; }
-    :global(.game-rockoon .game-heading) { order: 3; padding-top: .35rem; }
-    :global(.game-rockoon .game-heading p) { display: none; }
-    .rw { display: flex; flex-direction: column; }
-    .stage { order: 0; }
-    .now { order: 1; }
-    .controls { order: 2; }
-    .bar { order: 3; }
-    .air, details[data-pressure] { order: 4; }
-  }
+
 </style>

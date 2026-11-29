@@ -4,35 +4,32 @@
     "title": "Make first contact",
     "patch": "First contact",
     "order": 1,
-    "summary": "Ask the practice CubeSat for a sensor reading and record it with its units.",
+    "summary": "Ask the practice CubeSat for three readings.",
     "minutes": 5,
     "skill": "Measurement and units",
     "beginner": {
       "steps": [
         "Press **Ask for a reading**.",
-        "Watch the mission log. Your question goes up to the satellite, and its answer comes back down.",
-        "Write down the three numbers you get. Copy the little letters after each number too, like °C or V."
+        "Write down temperature, battery voltage and light. Copy the units."
       ],
-      "check": "You have three numbers, and each one has its unit next to it.",
-      "discuss": "If a friend wrote \"temperature 20\" with no unit, what might you guess wrong?"
+      "check": "Three readings with units.",
+      "discuss": "What does °C tell you that the number alone cannot?"
     },
     "intermediate": {
       "steps": [
-        "Press **Get sensor reading** and note the time the command was sent.",
-        "Record temperature (°C), bus voltage (V) and light (lx), plus the reply time in milliseconds from the log.",
-        "Take two more readings. Is the reply time always the same?"
+        "Press **Get sensor reading** three times.",
+        "Copy the reply times in ms from the log."
       ],
-      "check": "Your table has three readings, each with units and a reply time in ms.",
-      "discuss": "What could make one reply slower than another on a real radio link?"
+      "check": "Circle the fastest reply.",
+      "discuss": "Why might replies take different amounts of time?"
     },
     "professional": {
       "steps": [
-        "Send a sensors request. The log shows the command published on the `classroom/commands` broadcast and the reply group on `exchange.v1`.",
-        "Open **Raw telemetry** and record the `sequence`, `captured_unix_ms` and `source` fields along with the three values.",
-        "Take three readings and compute the mean round-trip time and its spread."
+        "Get three readings. In **Raw telemetry (last reply)**, copy `sequence` and `captured_unix_ms` after each.",
+        "Find the mean and range of the reply times."
       ],
-      "check": "You logged three JSON samples with sequence numbers and a mean RTT with its range.",
-      "discuss": "The reply carries a capture timestamp from the payload clock. What has to be true about the two clocks before you trust an age calculation?"
+      "check": "Three samples, a mean and a range in ms.",
+      "discuss": "How is the capture time different from the round-trip time?"
     }
   },
   {
@@ -40,35 +37,32 @@
     "title": "Bring back a picture",
     "patch": "First picture",
     "order": 2,
-    "summary": "Start the test camera and count how many frames reach the ground.",
+    "summary": "Count the frames sent by the test camera.",
     "minutes": 5,
     "skill": "Data return",
     "beginner": {
       "steps": [
         "Press **Take pictures**.",
-        "Count the pictures as they arrive. Watch the white square move across the colours.",
-        "When it stops, write down how many pictures arrived out of 8."
+        "Watch the white square move. Copy the final frame count."
       ],
-      "check": "You wrote down a number out of 8 and where the white square stopped.",
-      "discuss": "Why is it useful that the camera sends lots of small pictures instead of one big one?"
+      "check": "You have a count out of eight.",
+      "discuss": "What changed from the first picture to the last?"
     },
     "intermediate": {
       "steps": [
-        "Press **Start video** and time the burst from the first frame to the last.",
-        "Record the frame count, the burst duration and the time between frames.",
-        "Sketch the position of the marker in the first and last frames."
+        "Press **Start video**.",
+        "Copy the frame count and interval from the log. Calculate the time between the first and last frames."
       ],
-      "check": "You recorded 8 frames, the total time and the interval between frames.",
-      "discuss": "If each frame were 20 KB, how many kilobytes per second does this burst need?"
+      "check": "Your calculation uses seven intervals for eight frames.",
+      "discuss": "Would a longer interval make motion look smoother or choppier?"
     },
     "professional": {
       "steps": [
-        "Start a video request. The reply is one MoQ group on `exchange.v1` with a JSON header frame, then 8 JPEG frames at 500 ms.",
-        "Note the estimated size of each frame and the total bytes listed in the log when the group completes.",
-        "Estimate the average bit rate of the burst in kbit/s."
+        "Press **Start video**. Copy the approximate byte total and group ID from the log.",
+        "Calculate the average kbit/s using the time for the complete burst."
       ],
-      "check": "You have per-frame sizes, the group total and a bit-rate estimate with your working.",
-      "discuss": "Each frame is independently decodable. Compare that with H.264 inter-frame video over a lossy link."
+      "check": "Compare your result with the log estimate.",
+      "discuss": "Why might eight JPEGs be useful when one frame is lost?"
     }
   },
   {
@@ -76,36 +70,32 @@
     "title": "Lose the signal on purpose",
     "patch": "Signal lost",
     "order": 3,
-    "summary": "Pause contact in the middle of a video burst and see what the ground keeps.",
+    "summary": "Pause a video burst and see what arrives.",
     "minutes": 10,
     "skill": "Communication loss",
     "beginner": {
       "steps": [
-        "Press **Take pictures**.",
-        "When a few pictures have arrived, press **Pause contact**. This is like the satellite flying out of sight.",
-        "Look at the mission log. How many pictures made it?",
-        "Press **Restore contact**, then ask for a new reading."
+        "Press **Take pictures**. After a few pictures, press **Pause contact**.",
+        "Write down the final count. Press **Restore contact** and ask for a reading."
       ],
-      "check": "You know how many pictures arrived before contact stopped, and what came back afterwards.",
-      "discuss": "A real satellite is only overhead for a few minutes. What would you do first when it comes back into view?"
+      "check": "You recorded a partial count and got a new reading.",
+      "discuss": "Which would you ask for first after a gap, a reading or a picture?"
     },
     "intermediate": {
       "steps": [
-        "Start a video burst and pause contact after two or three frames.",
-        "Record how many frames arrived and how the station marks the burst.",
-        "Restore contact and send a sensors request. Record how long it takes to recover."
+        "Press **Start video**. Pause after two or three frames.",
+        "Restore contact. Press **Start video** again and compare the final counts."
       ],
-      "check": "Your log shows a partial burst marked incomplete and a successful request after recovery.",
-      "discuss": "Should the ground station throw away an incomplete burst or keep it? Give one reason each way."
+      "check": "The log distinguishes the incomplete burst from the complete one.",
+      "discuss": "When would you keep an incomplete burst?"
     },
     "professional": {
       "steps": [
-        "Start a burst and pause contact mid-group. Note the last frame index received before the group stalls.",
-        "Restore contact and issue a new request. Confirm the reply line shows a new request id.",
-        "Explain why the station deduplicates request IDs and expires commands after 5 seconds."
+        "Start a burst and pause mid-group. Note the last frame and the group ID.",
+        "Restore contact and send a sensor request. Compare the two reply IDs."
       ],
-      "check": "You identified the stall point, the recovery request ID and the purpose of the 5 s expiry.",
-      "discuss": "The real station rejects commands older than 5 s. What could go wrong if a delayed command ran after contact returned?"
+      "check": "The new reply has its own ID.",
+      "discuss": "How does a request ID help after a dropped connection?"
     }
   },
   {
@@ -113,35 +103,32 @@
     "title": "Fresh or historical?",
     "patch": "Fresh data",
     "order": 4,
-    "summary": "Find out when a reading stops counting as current, and why the station cares.",
+    "summary": "Find when the station marks a reading old.",
     "minutes": 5,
     "skill": "Data quality",
     "beginner": {
       "steps": [
-        "Press **Ask for a reading** and look at the line under the numbers.",
-        "Wait and watch. When does **Fresh** change to **Historical**?",
-        "Pause contact. What does the line say now?"
+        "Press **Ask for a reading**. Watch **Fresh** change to **Historical**.",
+        "Ask again, then press **Pause contact**. Watch what happens to the label."
       ],
-      "check": "You found how many seconds a reading stays fresh.",
-      "discuss": "Why is old information sometimes worse than no information?"
+      "check": "You saw the label change both ways.",
+      "discuss": "Why label an old reading?"
     },
     "intermediate": {
       "steps": [
-        "Get a reading and record the age at which the label changes to **Historical**.",
-        "Repeat with contact paused and compare.",
-        "Write one rule the next crew can use to decide whether a reading is current."
+        "Use **Get sensor reading** and time when **Historical** appears.",
+        "Get a second reading and pause contact straight away. Compare the two times."
       ],
-      "check": "Your rule names the 5 second limit and what happens while contact is paused.",
-      "discuss": "Would a 5 second limit work for a weather balloon logging once a minute? What would you choose?"
+      "check": "Write when each sample stopped counting as fresh.",
+      "discuss": "Would the same time limit suit a sensor that reports once a minute?"
     },
     "professional": {
       "steps": [
-        "Get a reading and compare `captured_unix_ms` in **Raw telemetry** with the moment the label changes.",
-        "Confirm the threshold matches `MAX_AGE` in the station source (5000 ms).",
-        "Read `Sample::age_ms` in `src/main.rs` and describe what the station does with a sample whose capture time is ahead of the receiver clock."
+        "Copy `captured_unix_ms` from **Raw telemetry (last reply)**.",
+        "Compare the displayed age at the label change with `MAX_AGE_MS` in the demo."
       ],
-      "check": "You confirmed the threshold and explained the future-timestamp rejection.",
-      "discuss": "How would you add clock uncertainty to the sample format so the ground can reason about it?"
+      "check": "Record the threshold in ms.",
+      "discuss": "What if the sender and receiver clocks disagree?"
     }
   },
   {
@@ -149,35 +136,564 @@
     "title": "Light and shadow",
     "patch": "Eclipse",
     "order": 5,
-    "summary": "Take readings over a minute and explain why the light level sometimes drops to zero.",
+    "summary": "Chart the practice CubeSat’s light readings.",
     "minutes": 10,
     "skill": "Patterns in data",
     "beginner": {
       "steps": [
-        "Make a table with two columns, time and light.",
-        "Ask for a reading every 10 seconds for one minute.",
-        "Circle the rows where light is 0 lx."
+        "Press **Ask for a reading** every five seconds for 30 seconds.",
+        "Write down time and light in lx. Circle readings of 0 lx."
       ],
-      "check": "Your table has at least six rows, and you circled the zeros.",
-      "discuss": "Where could a satellite go that would make its light sensor read zero?"
+      "check": "Your notes include a bright reading and a dark one.",
+      "discuss": "What could make the light drop to zero?"
     },
     "intermediate": {
       "steps": [
-        "Record time, light (lx) and temperature (°C) every 5 seconds for one minute.",
-        "Find how long the light stays on and how long it stays off.",
-        "Plot light against time on paper or in a spreadsheet."
+        "Record time and light every five seconds for a minute.",
+        "Plot the readings. Estimate how long light stays on and off."
       ],
-      "check": "You measured the on and off durations and drew the pattern.",
-      "discuss": "The simulated cycle is 30 s. A real low-orbit pass around Earth takes about 90 minutes. What changes?"
+      "check": "Your graph shows a repeating pattern.",
+      "discuss": "What would change if you took readings less often?"
     },
     "professional": {
       "steps": [
-        "Sample once per second for 40 s and record `sequence`, light and temperature.",
-        "Derive the light rule from the sequence numbers and confirm it against `Sample::synthetic` in the station source. In this demo the sequence is the time in seconds, like the station's `simulate` command; the installed classroom station counts requests instead.",
-        "Describe how you would replace the synthetic eclipse with one computed from an orbit model."
+        "Use **Raw telemetry (last reply)** to log `sequence` and light around a change.",
+        "Compare your samples with the light rule in `StationDemo.astro`."
       ],
-      "check": "You stated the rule (lit when sequence mod 30 is below 20) and verified it against the data.",
-      "discuss": "What inputs would an eclipse model need, and where would you get them for a real satellite?"
+      "check": "Your notes include a sequence number on each side of a change.",
+      "discuss": "What would an orbit model need to predict an eclipse?"
+    }
+  },
+  {
+    "id": "catch-the-pass",
+    "title": "Catch the Pass",
+    "patch": "Packet catcher",
+    "order": 6,
+    "summary": "Track a CubeSat and compare two radio settings.",
+    "minutes": 15,
+    "skill": "Tracking and radio links",
+    "tool": {
+      "name": "Catch the Pass",
+      "href": "/games/catch-the-pass/",
+      "note": "Desk simulation. Press Got it! if Help opens. A star unlocks the next level."
+    },
+    "beginner": {
+      "steps": [
+        "Choose **First light** and press **Start**.",
+        "Drag the aiming circle onto the satellite. Keep it there while the signal bar is green."
+      ],
+      "check": "Record packets caught and stars.",
+      "discuss": "What happens when you aim away?"
+    },
+    "intermediate": {
+      "steps": [
+        "Play **Low pass** with **Fast**, then replay it with **Far**.",
+        "Keep the same antenna. Compare the packet counts."
+      ],
+      "check": "Two packet counts from the same level.",
+      "discuss": "When was Far easiest to use?"
+    },
+    "professional": {
+      "steps": [
+        "In `catch-the-pass/logic.mjs`, compare `minSnr` and `airtime` for SF7 and SF12.",
+        "Calculate the threshold difference in dB and the airtime ratio. Compare with **Low pass**."
+      ],
+      "check": "Two calculations and one game observation.",
+      "discuss": "What does longer airtime cost during eclipse?"
+    }
+  },
+  {
+    "id": "rockoon-battle",
+    "title": "Rockoon Battle",
+    "patch": "Wind reader",
+    "order": 7,
+    "summary": "Aim at the moving ring and time the balloon release.",
+    "minutes": 15,
+    "skill": "Prediction and correction",
+    "tool": {
+      "name": "Rockoon Battle",
+      "href": "/games/rockoon-wars/",
+      "note": "Desk simulation for two to four crews. Use one computer. If Help is open, press Got it!"
+    },
+    "beginner": {
+      "steps": [
+        "Press **Play on this computer**, choose **2**, then press **Done** for each crew.",
+        "Aim at the moving ring. Press **Launch balloon**, then **Release rocket** when the marker is in the green centre."
+      ],
+      "check": "Record your first score. Each turn lasts 15 seconds.",
+      "discuss": "What did you have to watch after launching the balloon?"
+    },
+    "intermediate": {
+      "steps": [
+        "For one crew, record the wind arrow and score on its first shot.",
+        "On the next turn for that crew, keep the rocket and power the same. Try a small aim change and time the release again."
+      ],
+      "check": "Record any change in the pad or ring position before comparing scores.",
+      "discuss": "Why might two shots with the same aim score differently?"
+    },
+    "professional": {
+      "steps": [
+        "Open **Barometer challenge** during a turn. Record the pad pressure, pick a forecast and read the release pressure.",
+        "For three shots, log the timing result and score. Note whether the rocket burst at the ring or hit the ground."
+      ],
+      "check": "You have two pressure readings and three shots to compare.",
+      "discuss": "Why would a ground impact affect the next shot?"
+    }
+  },
+  {
+    "id": "follow-the-doppler",
+    "title": "Follow the Doppler shift",
+    "patch": "On frequency",
+    "order": 8,
+    "summary": "Tune the receiver pedal as the simulated signal drifts.",
+    "minutes": 15,
+    "skill": "Tuning and Doppler shift",
+    "tool": {
+      "name": "Satellite pedal trainer",
+      "href": "/#pedal-lab",
+      "note": "Desk simulation. Use the pass controls below the pedal."
+    },
+    "beginner": {
+      "steps": [
+        "Tap **ENGAGE**. Set **TUNE** to 145.800 MHz.",
+        "Press **Start a pass**. Adjust TUNE when the pass readout says **not heard**."
+      ],
+      "check": "Write down the percentage heard.",
+      "discuss": "When did the frequency drift most from 145.800 MHz?"
+    },
+    "intermediate": {
+      "steps": [
+        "Run a pass with **TUNE step** set to 5 kHz. Keep **ENGAGE** on.",
+        "Repeat with 1 kHz steps. Compare the scores and the gold line against the green band."
+      ],
+      "check": "Two scores and one point where you lost the carrier.",
+      "discuss": "Why can a 5 kHz step jump past the signal?"
+    },
+    "professional": {
+      "steps": [
+        "In `pass.mjs`, find the conditions for `heard` and `decoded`.",
+        "Use 1 kHz steps for a pass. Compare the percentages heard and decoded."
+      ],
+      "check": "Explain one case when hearing the carrier does not mean decoding it.",
+      "discuss": "Why might a weak signal be heard but not decoded?"
+    }
+  },
+  {
+    "id": "predict-a-pass",
+    "title": "Predict a space station pass",
+    "patch": "Sky watcher",
+    "order": 9,
+    "summary": "Find the next predicted ISS pass.",
+    "minutes": 10,
+    "skill": "Orbits and timing",
+    "tool": {
+      "name": "Passes on cubesat.app",
+      "href": "https://cubesat.app/learn/passes",
+      "note": "Use a town centre or public landmark for the coordinates."
+    },
+    "beginner": {
+      "steps": [
+        "Enter the coordinates and press **Use this location**.",
+        "Download the ISS orbit data. Copy the next rise time, direction and highest angle."
+      ],
+      "check": "One pass with a time, direction and angle.",
+      "discuss": "Which way would you look first?"
+    },
+    "intermediate": {
+      "steps": [
+        "Pick two passes with different highest angles.",
+        "Compare their durations using rise and set times."
+      ],
+      "check": "Two durations in minutes and two angles in degrees.",
+      "discuss": "Which gives you more time to observe?"
+    },
+    "professional": {
+      "steps": [
+        "Record the age of the orbit data and the predicted rise time.",
+        "Press **Refresh orbit data**. Compare the same pass if the data changed."
+      ],
+      "check": "Record the age and the change in time, or note that the data stayed the same.",
+      "discuss": "When would you refresh before planning an observation?"
+    }
+  },
+  {
+    "id": "who-may-transmit",
+    "title": "Who may transmit?",
+    "patch": "Band rules",
+    "order": 10,
+    "summary": "See how changing one setting affects the rule finder.",
+    "minutes": 10,
+    "skill": "Radio rules",
+    "tool": {
+      "name": "Bands on cubesat.app",
+      "href": "https://cubesat.app/learn/spectrum",
+      "note": "Use the app as a reference. This exercise uses no transmitter."
+    },
+    "beginner": {
+      "steps": [
+        "Open **Which rule am I under?** and choose the first preset.",
+        "Read the cards. Record one result and the reason shown."
+      ],
+      "check": "You have a rule and the app’s reason.",
+      "discuss": "Why should two radios on the same frequency follow shared rules?"
+    },
+    "intermediate": {
+      "steps": [
+        "Pick **Licensed ham, 125 kHz, open messages**.",
+        "Toggle **Messages encrypted**. Compare the amateur radio card before and after."
+      ],
+      "check": "You recorded the result in both settings.",
+      "discuss": "Why does the card care about the message setting?"
+    },
+    "professional": {
+      "steps": [
+        "Pick a preset and read one card’s cited rule.",
+        "Find a measurement the card uses or asks for. Explain what changes when it is missing."
+      ],
+      "check": "Record the citation and measurement.",
+      "discuss": "When should the finder report **Unverified**?"
+    }
+  },
+  {
+    "id": "predict-a-rocket",
+    "title": "Predict a rocket flight",
+    "patch": "Apogee guess",
+    "order": 11,
+    "summary": "Read a sample flight prediction in the workbook.",
+    "minutes": 20,
+    "skill": "Modelling and measurement",
+    "tool": {
+      "name": "Rocket flight workbook",
+      "href": "/rockoon/workbook/",
+      "note": "Desk simulation. Use the sample inputs."
+    },
+    "beginner": {
+      "steps": [
+        "Leave the sample inputs as they are. Open the prediction card marked **MADE UP**.",
+        "Copy the predicted apogee, or highest point, in metres."
+      ],
+      "check": "Record one apogee with its unit.",
+      "discuss": "When would measured height differ from the prediction?"
+    },
+    "intermediate": {
+      "steps": [
+        "Record the sample apogee and the payload mass.",
+        "Change only the sample payload mass. Compare the new apogee with the first."
+      ],
+      "check": "Two masses and two predicted heights with units.",
+      "discuss": "Why change one input at a time?"
+    },
+    "professional": {
+      "steps": [
+        "Read the workbook’s model notes. List one effect it leaves out.",
+        "Calculate the percentage change between your two simulated heights."
+      ],
+      "check": "Label both heights as predictions.",
+      "discuss": "What measurement would help check the model?"
+    }
+  },
+  {
+    "id": "keep-the-lights-on",
+    "title": "Keep the Lights On",
+    "patch": "Power budget",
+    "order": 12,
+    "summary": "Keep the simulated battery charged through eclipse.",
+    "minutes": 15,
+    "skill": "Power budgets",
+    "tool": {
+      "name": "Keep the Lights On",
+      "href": "/games/keep-the-lights-on/",
+      "note": "Desk simulation. A star unlocks the next level."
+    },
+    "beginner": {
+      "steps": [
+        "Play **Quiet orbit**. Leave only **Beacon** on.",
+        "Watch the battery in sunlight and shadow. Write down its lowest percentage."
+      ],
+      "check": "Record the lowest charge.",
+      "discuss": "Why did the charge fall in shadow?"
+    },
+    "intermediate": {
+      "steps": [
+        "Play **One contact**. Turn **Radio** on when the station is in view and off when it sets.",
+        "Replay with Radio left on. Compare the lowest battery charge."
+      ],
+      "check": "Two battery readings from the same level.",
+      "discuss": "When did the radio draw power without sending useful data?"
+    },
+    "professional": {
+      "steps": [
+        "In `keep-the-lights-on/logic.mjs`, find solar power and the load watts.",
+        "Calculate net watts with just the beacon, then with the beacon and radio. Do both for sunlight and eclipse."
+      ],
+      "check": "Four values in watts.",
+      "discuss": "Which case drains the pack fastest?"
+    }
+  },
+  {
+    "id": "make-the-link",
+    "title": "Make the Link",
+    "patch": "Link budget",
+    "order": 13,
+    "summary": "Track a pass and compare radio settings.",
+    "minutes": 15,
+    "skill": "Radio link budgets",
+    "tool": {
+      "name": "Make the Link",
+      "href": "/games/make-the-link/",
+      "note": "Desk simulation. A star unlocks the next level."
+    },
+    "beginner": {
+      "steps": [
+        "Choose **Overhead pass** and press **Start**.",
+        "Drag the antenna aim with the satellite. Read your packet count after the pass."
+      ],
+      "check": "Record your packet count.",
+      "discuss": "When was the satellite easiest to follow?"
+    },
+    "intermediate": {
+      "steps": [
+        "Play **Low pass** twice with the same antenna and bitrate.",
+        "Change only transmit power. Compare packets caught."
+      ],
+      "check": "Two power settings and two packet counts.",
+      "discuss": "What does higher power cost the battery?"
+    },
+    "professional": {
+      "steps": [
+        "Find the beam widths in `make-the-link/logic.mjs`.",
+        "Run the same pass with **Dipole** and **Dish**. Keep power and bitrate fixed."
+      ],
+      "check": "Record both beam widths and both packet counts.",
+      "discuss": "Why might the higher-gain dish catch fewer packets?"
+    }
+  },
+  {
+    "id": "hold-the-point",
+    "title": "Hold the Point",
+    "patch": "Attitude",
+    "order": 14,
+    "summary": "Keep a CubeSat pointed during a contact.",
+    "minutes": 15,
+    "skill": "Attitude control",
+    "tool": {
+      "name": "Hold the Point",
+      "href": "/games/hold-the-point/",
+      "note": "Desk simulation of a CubeSat with one reaction wheel."
+    },
+    "beginner": {
+      "steps": [
+        "Play **Settle**. Tap **Left** or **Right** to move the nose toward the line.",
+        "Press **Coast** near the line. Record time within 8°."
+      ],
+      "check": "You have a hold time in seconds.",
+      "discuss": "What did the CubeSat do after you pressed Coast?"
+    },
+    "intermediate": {
+      "steps": [
+        "Play **A nudge** twice. Hold the button in one run and use short pulses in the other.",
+        "Compare hold time and watch whether the wheel bar fills."
+      ],
+      "check": "Two hold times and a note about the wheel.",
+      "discuss": "What can a full wheel no longer do?"
+    },
+    "professional": {
+      "steps": [
+        "Find `H_MAX` and `T_WHEEL` in `hold-the-point/logic.mjs`. Divide momentum capacity by torque.",
+        "On **Don’t fill the wheel**, watch how long a full command takes to fill the wheel."
+      ],
+      "check": "A calculated time and an observation in seconds.",
+      "discuss": "Why might the game time differ if the wheel was already spinning?"
+    }
+  },
+  {
+    "id": "read-the-beacon",
+    "title": "Read the Beacon",
+    "patch": "Telemetry",
+    "order": 15,
+    "summary": "Check incoming frames before keeping them.",
+    "minutes": 15,
+    "skill": "Telemetry decoding",
+    "tool": {
+      "name": "Read the Beacon",
+      "href": "/games/read-the-beacon/",
+      "note": "Desk simulation with a CRC error check."
+    },
+    "beginner": {
+      "steps": [
+        "Play **First lock**. Press **Keep** when the CRC passes and **Drop** when it fails.",
+        "At the end, record how many good frames you kept."
+      ],
+      "check": "You have one good-frame count.",
+      "discuss": "Why drop a frame with a failed CRC?"
+    },
+    "intermediate": {
+      "steps": [
+        "Play **Flipped bits**. Use **Repeat** on one failed frame.",
+        "Check the new copy before pressing **Keep**. Record your repeats left."
+      ],
+      "check": "You have a note on what happened to the replacement frame.",
+      "discuss": "When would you save a repeat for later?"
+    },
+    "professional": {
+      "steps": [
+        "Use `encodeFrame` and `decodeFrame` in `read-the-beacon/logic.mjs` to test a clean frame.",
+        "Use `flipBit` on a data byte and test it again."
+      ],
+      "check": "Record the CRC result before and after the flip.",
+      "discuss": "Does a failed CRC tell you which bit changed?"
+    }
+  },
+  {
+    "id": "pick-the-orbit",
+    "title": "Pick the Orbit",
+    "patch": "Pick orbit",
+    "order": 16,
+    "summary": "Place a simulated orbit over a mission target.",
+    "minutes": 15,
+    "skill": "Orbit design",
+    "tool": {
+      "name": "Pick the Orbit",
+      "href": "/games/pick-the-orbit/#step-place",
+      "note": "Desk simulation. A star unlocks the next mission."
+    },
+    "beginner": {
+      "steps": [
+        "Open **Over Svalbard** and press **Start**.",
+        "Tilt the orbit until the ground track crosses the target. Press **Launch**."
+      ],
+      "check": "Record the inclination and whether the target was reached.",
+      "discuss": "Why does a flatter orbit miss a far-north target?"
+    },
+    "intermediate": {
+      "steps": [
+        "Open **Frequent contact**. Record the target’s pass count at two altitudes.",
+        "Keep inclination and ground-track rotation fixed. Compare period and eclipse time."
+      ],
+      "check": "Two altitudes with period, eclipse time and target passes.",
+      "discuss": "Which altitude best fits this mission?"
+    },
+    "professional": {
+      "steps": [
+        "Use `periodS` in `pick-the-orbit/logic.mjs` to calculate the period at one altitude.",
+        "Compare with the readout. Then change inclination only and compare the target coverage."
+      ],
+      "check": "Two period values in the same units and a note on coverage.",
+      "discuss": "Why does tilt change coverage without changing period?"
+    }
+  },
+  {
+    "id": "recovery-clock",
+    "title": "Recovery Clock",
+    "patch": "Soft landing",
+    "order": 17,
+    "summary": "Time a simulated parachute opening and read the landing result.",
+    "minutes": 8,
+    "skill": "Timing and descent",
+    "tool": {
+      "name": "Recovery Clock",
+      "href": "/games/recovery-clock/",
+      "note": "Desk simulation. Use Levels. Earn a star on First flight to open Breezy field."
+    },
+    "beginner": {
+      "steps": [
+        "Open **First flight** and press **Launch**.",
+        "When you see **Chute out**, press **Open chute!**."
+      ],
+      "check": "Record landing speed and distance from the flags.",
+      "discuss": "What happened to the fall speed when the chute opened?"
+    },
+    "intermediate": {
+      "steps": [
+        "Run **Breezy field** twice with the same settings.",
+        "Open the chute at different heights. Compare the two landing results."
+      ],
+      "check": "Two opening heights and two distances from the flags.",
+      "discuss": "Why might earlier opening increase drift?"
+    },
+    "professional": {
+      "steps": [
+        "Find `chuteCdA` and `terminal` in `recovery-clock/logic.mjs`.",
+        "Compare two chute sizes in **Breezy field**. Use the code to explain the speed difference."
+      ],
+      "check": "Record the two sizes and landing speeds.",
+      "discuss": "Why can landing speed differ from terminal speed?"
+    }
+  },
+  {
+    "id": "balloon-watch",
+    "title": "Balloon Watch",
+    "patch": "Pressure log",
+    "order": 18,
+    "summary": "Predict a pressure reading and check your error.",
+    "minutes": 6,
+    "skill": "Pressure and prediction",
+    "tool": {
+      "name": "Balloon Watch",
+      "href": "/games/balloon-watch/",
+      "note": "Use sample readings at your desk. No balloon is needed."
+    },
+    "beginner": {
+      "steps": [
+        "Press **Open prediction round**. Enter 998 hPa and press **Lock prediction**.",
+        "Enter 995 hPa as the observed reading. Press **Share reading**."
+      ],
+      "check": "Subtract the two readings to find your error.",
+      "discuss": "What made this prediction close enough?"
+    },
+    "intermediate": {
+      "steps": [
+        "On paper, use 1,005 and 1,000 hPa as readings one minute apart. Predict the next minute.",
+        "Lock your prediction. Share 993 hPa as the sample reading and calculate your error."
+      ],
+      "check": "Check whether the error is at most 5 hPa.",
+      "discuss": "What did you assume about the pressure change?"
+    },
+    "professional": {
+      "steps": [
+        "Make a sample CSV with a `pressure_pa,status` header and a last row of `99450,ok`.",
+        "Open a round and load the CSV. Check how the game converts Pa to whole hPa."
+      ],
+      "check": "Your conversion agrees with the reading field.",
+      "discuss": "How much precision is lost when you round?"
+    }
+  },
+  {
+    "id": "swarm-count",
+    "title": "Swarm Count",
+    "patch": "Crew count",
+    "order": 19,
+    "summary": "Predict a count and check it with a desk exercise.",
+    "minutes": 6,
+    "skill": "Counting and agreement",
+    "tool": {
+      "name": "Swarm Count",
+      "href": "/games/swarm-count/",
+      "note": "Use paper counters or coins to stand in for drones."
+    },
+    "beginner": {
+      "steps": [
+        "Ask a partner to hide some counters. Press **Open prediction round** and lock your guess.",
+        "Count the counters. Enter the total as the observed reading and press **Share reading**."
+      ],
+      "check": "Record your guess and the actual count.",
+      "discuss": "Did you guess high, low or exactly right?"
+    },
+    "intermediate": {
+      "steps": [
+        "Have a partner adjust the number of counters during a ten-second round.",
+        "Lock a prediction at the start. Count only the counters on the table when time ends."
+      ],
+      "check": "Write the predicted count, final count and difference.",
+      "discuss": "Why does everyone need the same count time?"
+    },
+    "professional": {
+      "steps": [
+        "Ask two observers to count the same set independently.",
+        "If their counts differ, agree on what counts as on the table, then repeat."
+      ],
+      "check": "Record both counts before and after agreeing on a rule.",
+      "discuss": "What should you report when the count is uncertain?"
     }
   }
 ]
