@@ -64,6 +64,7 @@ cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo
 | --- | --- |
 | [Browser lessons](https://cubesatclass.org/quests/) | Short browser lessons at three levels, each with a click-through checklist and a tutor prompt. |
 | [Bench CubeSats](bench-cubesats.md) | Build a one-vendor classroom CubeSat from an Arduino Nano 33 BLE Sense Rev2, or from a Seeed XIAO with Grove sensors. Deploy it, lose and regain the signal, and bring back stored readings or a photo. |
+| [Mission Control](mission-control.md) | Four stations (flight director, comms, power, payload) fly the bench CubeSat, or a simulated FlatSat, through one pass over two local MoQ relays. Recover from low battery, tumbling, a lost link and a sensor dropout. `cargo run --locked -- mission` |
 | [Ground station build guide](ground-station.md) | Connect classroom sensors, predict a pass, or plan a receive-only station. |
 | [Print a 1U CubeSat](../hardware/amsat-cubesatsim/README.md) | AMSAT's CubeSatSim frame with a printed payload plate for an Arduino Uno R3 and Nano 33 BLE Sense. Three Bambu Studio projects, 100% printed, no screws. Nearly verified. |
 | [Hardware](../hardware/README.md) | The AMSAT-forked frame, the Teachers in Space frame it credits, and the CSC-R1 receiver board. |
