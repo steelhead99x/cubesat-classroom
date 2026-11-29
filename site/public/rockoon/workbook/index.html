@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ground-flight workbook · CubeSat Classroom Rockoon</title>
 <link rel="canonical" href="https://cubesatclass.org/rockoon/workbook/">
 <style>
@@ -57,6 +57,17 @@
   footer { padding: 0 32px 40px; color: var(--soft); font-size: 14px; max-width: 1100px; }
   code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: #EFEBE2; padding: 1px 4px; border-radius: 4px; }
   .sitenav { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 12px; }
+  /* Phones: 44px taps for every field, check box and toggle; keep clear of notches. */
+  .skip { min-height: 44px; display: inline-flex; align-items: center; }
+  input[type=number], select { min-height: 44px; min-width: 56px; }
+  .motors label { align-items: center; min-height: 44px; }
+  .motors input[type=checkbox] { width: 24px; height: 24px; margin: 10px; flex: none; }
+  summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  button.plain { min-height: 44px; }
+  @media (max-width: 960px) {
+    header, main, footer { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+    footer { padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+  }
   .sitenav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px; color: #cfe0ff; font-weight: 600; text-decoration: none; background: rgba(255,255,255,.08); }
   .sitenav a:hover, .sitenav a:focus-visible { color: #fff; background: rgba(255,255,255,.16); }
 </style>

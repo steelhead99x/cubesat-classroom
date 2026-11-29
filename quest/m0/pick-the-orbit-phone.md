@@ -17,9 +17,11 @@ Reported from a Galaxy A16 in Chrome: a large mission card with the patch art co
 
 ### How to check
 
-- [ ] `npm run build && node --test tests/mobile-pick-the-orbit.test.mjs` in `site/` passes. It loads the built page at 384×692 (Galaxy A16) and 426×804 (Pixel 9 Pro), the Chrome viewports measured on the phones,, 375×667, 412×915 and 768×1024 and checks: no sideways scroll, nothing over the globe, no ellipsis or line clamp, no inner scrolling, no tap target under 44px, no text under 12px, every disabled control has a reason, the game ends above the bottom of the screen, the globe is at least 110px tall, layout shift under 0.1, and Launch works from the first screen.
+- [ ] `npm run build && node --test tests/mobile-pick-the-orbit.test.mjs` in `site/` passes. It loads the built page at 384×692 (Galaxy A16) and 426×804 (Pixel 9 Pro), the Chrome viewports measured on the phones, 375×667, 412×915 and 768×1024 and checks: no sideways scroll, nothing over the globe, no ellipsis or line clamp, no inner scrolling, no tap target under 44px, no text under 12px, every disabled control has a reason, the game ends above the bottom of the screen, the globe is at least 110px tall, layout shift under 0.1, and Launch works from the first screen.
 - [ ] The same test fails on the code before this change.
 - [ ] On a real Android phone in Chrome (Galaxy A16 or Pixel 9 Pro over adb and Chrome remote debugging), the page loads with the globe uncovered and the whole game on one screen.
 - [ ] Desktop at 1280×800 still shows the globe beside the controls, with the mission chips.
 - [ ] Launching shows the result in the panel, not over the globe; Next mission and Same mission work.
 - [ ] `npm test` in `site/` passes.
+
+- [ ] At 320 CSS pixels, both adjustment rows fit without sideways scrolling.
