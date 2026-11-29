@@ -30,6 +30,7 @@ A **CubeSat** is a small satellite built from 10 cm cubes. Schools and clubs aro
 | [Games](https://cubesatclass.org/games/) | Aim an antenna at a passing satellite, keep its battery charged, or launch a rocket from a balloon. |
 | [Glossary](https://cubesatclass.org/wiki/) | Space and radio words, explained in plain English. |
 | [Hands-on quests](quest/README.md) | Read a real sensor, 3D-print a CubeSat frame, or test a radio receiver. |
+| [Mission Control](docs/mission-control.md) | Four people fly a bench CubeSat, or a practice FlatSat, through one pass. Run it with `cargo run --locked -- mission`. |
 
 Three words you will see a lot:
 
