@@ -9,6 +9,7 @@ import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // Every player subscribes to the other stations in the room, so all classrooms share one sky.
 // Without a token (offline, not configured, relay unreachable) the game keeps working alone.
 import * as Moq from '@moq/net';
+import { connectRelay } from '../relay-connect';
 import { ANTENNAS } from './logic.mjs';
 
 export interface StationState {
@@ -168,7 +169,7 @@ export class LiveSky {
     this.player = token.player;
     this.callsign = token.callsign;
     const origin = new Moq.Origin.Producer();
-    const connection = await Moq.Connection.connect({
+    const connection = await connectRelay({
       url: new URL(token.url), publish: origin.consume(), consume: origin, signal: AbortSignal.timeout(6_000),
     }).catch(error => { try { origin.close(); } catch { /* already closed */ } throw error; });
     if (!live()) {
