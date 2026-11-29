@@ -114,3 +114,42 @@ test('nameplate energy and solar input match the cited 1U hardware', () => {
   assert.equal(G.LOADS.radio.watts, 3);
   assert.equal(G.START_FRACTION, 0.4);
 });
+
+// ---- Survey relay team goal (review finding L1) ----
+const station = (over) => ({ cs: 'GS-AB1', level: 'x', battery: 0.8, sunlit: true, safe: false, beacon: true, radio: false, camera: false, contact: false, contacts: 0, photos: 0, orbit: 1, ...over });
+
+test('crew relay: radio on outside a contact window gets no credit', () => {
+  const shooter = station({ cs: 'GS-AA1', camera: true });
+  const radioOnly = station({ cs: 'GS-BB2', radio: true, contact: false });
+  const r = G.crewGoal([shooter, radioOnly]);
+  assert.equal(r.relaying.length, 0);
+  assert.equal(r.paired, false);
+  // An older peer that sends no contact field is not credited either.
+  const legacy = station({ cs: 'GS-CC3', radio: true });
+  delete legacy.contact;
+  assert.equal(G.crewGoal([shooter, legacy]).paired, false);
+});
+
+test('crew relay: radio on inside a contact window pairs with a shooter', () => {
+  const shooter = station({ cs: 'GS-AA1', camera: true });
+  const relay = station({ cs: 'GS-BB2', radio: true, contact: true });
+  assert.equal(G.crewGoal([shooter, relay]).paired, true);
+  // Safe mode still blocks it, and one station cannot be both halves.
+  assert.equal(G.crewGoal([shooter, { ...relay, safe: true }]).paired, false);
+  assert.equal(G.crewGoal([station({ camera: true, radio: true, contact: true })]).paired, false);
+});
+
+test('crew relay: the published station state carries the live contact window', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../src/games/keep-the-lights-on/game.ts', import.meta.url), 'utf8');
+  assert.match(src, /contact: !!\(g && g\.inContactWindow\)/);
+  assert.match(src, /G\.crewGoal\(crew\)/);
+  const net = await readFile(new URL('../src/games/keep-the-lights-on/net.ts', import.meta.url), 'utf8');
+  assert.match(net, /contact: flag\(r\.contact\)/);
+  // And the game really does flag a contact window during a level with one.
+  const level = G.LEVELS.find(l => (l.contactWindows ?? []).length);
+  const g = G.createGame(level);
+  let seen = false;
+  for (let i = 0; i < 4000 && !g.ended && !seen; i++) { G.step(g, {}, 0.05); seen = g.inContactWindow; }
+  assert.ok(seen, 'a contact window opens');
+});

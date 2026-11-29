@@ -253,3 +253,16 @@ export function step(game, _input, dt) {
 export function starsFor(game) {
   return game.ended && game.won ? game.stars : 0;
 }
+
+/**
+ * Survey relay team goal for the class room. One station shoots in sunlight;
+ * another relays over a ground station: radio on, out of safe mode, and inside
+ * a contact window. A radio left on outside contact relays nothing.
+ */
+export function crewGoal(crew) {
+  const shooting = crew.filter(s => s.camera && s.sunlit && !s.safe);
+  const relaying = crew.filter(s => s.radio && s.contact === true && !s.safe);
+  const paired = shooting.length > 0 && relaying.length > 0
+    && (shooting.length + relaying.length > 2 || shooting[0] !== relaying[0]);
+  return { shooting, relaying, paired };
+}
