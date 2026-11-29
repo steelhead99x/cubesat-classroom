@@ -2,12 +2,25 @@
 
 ## Goal
 
-Run a repeatable reading on a Raspberry Pi and keep enough context for another classroom to reproduce it.
+Log one minute of the Raspberry Pi's own CPU temperature to a CSV file, make it change on purpose, and label it as the CPU, not the room.
 
 ## Plan
 
-1. Record the model and operating system. A Raspberry Pi running Raspberry Pi OS can start this quest. If the board says **Pico**, choose the microcontroller path and use a Pico example.
-2. Use a teacher-approved sensor and its documented Raspberry Pi example. Check voltage and pin assignments with a mentor before connecting it. With a Pi and no external sensor, read the Pi’s own CPU temperature as the source.
-3. Take two timestamped readings. Include units and label the source as an external sensor or the Pi’s own CPU. Explain which readings compare fairly.
-4. Share a short CSV with the crew nickname, model, software version, and steps.
-5. Next step: record the CPU temperature once a second. In one terminal run `cargo run --locked -- sensor-bridge --out run/sensors --map temp_mc=/sys/class/thermal/thermal_zone0/temp`. In a second terminal run `cargo run --locked -- balloon-log --sensor-dir run/sensors --output pi-run.csv --samples 60`. See [the Raspberry Pi section of the ground-station guide](/docs/ground-station.md#raspberry-pi-without-an-arduino). Label it as the Pi's own CPU, not the room.
+**You need:** a Raspberry Pi 3, 4, 5 or Zero 2 W running Raspberry Pi OS, with this repository cloned and Rust installed (`bash docs/start.sh` does both). If the board says **Pico**, it is a microcontroller: use [Read one sample with Arduino](/quest/m0/arduino-first-reading.md) with a Pico example instead.
+
+1. Write down the Pi model (`cat /proc/device-tree/model`) and the OS version (`cat /etc/os-release`).
+2. Read the CPU temperature once: `cat /sys/class/thermal/thermal_zone0/temp`. The number is in thousandths of a degree, so 48312 means 48.3 °C.
+3. In one terminal, start the bridge: `cargo run --locked -- sensor-bridge --out run/sensors --map temp_mc=/sys/class/thermal/thermal_zone0/temp`.
+4. In a second terminal, log 60 samples, one a second: `cargo run --locked -- balloon-log --sensor-dir run/sensors --output pi-run.csv --samples 60`.
+5. Halfway through, make the CPU work harder, for example by opening a web browser. Note the time you did it.
+6. Open `pi-run.csv` and find the lowest and highest temperature.
+
+See [the Raspberry Pi section of the ground-station guide](/docs/ground-station.md#raspberry-pi-without-an-arduino) for more.
+
+### Check your work
+
+You have `pi-run.csv` with 60 readings, the Pi model, the lowest and highest CPU temperature in °C, and a note of when you loaded the CPU. The file is labelled "Pi CPU temperature, hardware bench", not room temperature.
+
+### Next step
+
+Share the CSV with your crew nickname, the Pi model and the OS version, so another class can repeat the run and compare.
