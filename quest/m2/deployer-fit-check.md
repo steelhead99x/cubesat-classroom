@@ -8,6 +8,10 @@ Record the provider’s fit-check disposition on the agreed assembly after its r
 
 Submit dimensional inspection, rail contact evidence and measured mass properties. Record rework and retest requirements before delivery.
 
+### Check your work
+
+You have the provider's written fit-check result for the agreed assembly after its environmental tests, with the dimensional inspection, rail contact evidence, measured mass properties and any rework or retest it requires.
+
 ## Required
 
 - [Integrated vibration](/quest/m2/integrated-vibration.md) - provides vibration exposure evidence.
