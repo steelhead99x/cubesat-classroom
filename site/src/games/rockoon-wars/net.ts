@@ -56,7 +56,7 @@ export class RoomLink {
 
   /** `seat` is a seat this tab held in this room before a reload (see seat.mjs). The Worker keeps
    * it only if the ticket is valid for this room; otherwise this player gets a new id. */
-  constructor(room: string, events: LinkEvents, endpoint = '/api/games/moq-token', seat?: { player: string; ticket: string }) {
+  constructor(room: string, events: LinkEvents, endpoint = '/api/games/moq-token', seat?: { player: string; ticket: string }, private namespace = ROOM_NAMESPACE) {
     this.room = room;
     this.#events = events;
     this.#endpoint = endpoint;
@@ -145,7 +145,7 @@ export class RoomLink {
     const res = await fetch(this.#endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ game: ROOM_NAMESPACE, room: this.room, ...seat }),
+      body: JSON.stringify({ game: this.namespace, room: this.room, ...seat }),
       credentials: 'same-origin',
       cache: 'no-store',
       signal: this.#abort?.signal,

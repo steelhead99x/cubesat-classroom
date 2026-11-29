@@ -91,6 +91,8 @@ export function cleanSnapshot(raw) {
   }
   const clockTurn = int(raw.clock?.turn, 0, 9999), until = int(raw.clock?.until, 0, 1e14);
   if (clockTurn !== null && until !== null) out.clock = { turn: clockTurn, until };
+  const notice = int(raw.notice, 1, Number.MAX_SAFE_INTEGER);
+  if (notice !== null) out.notice = notice;
   const rising = int(raw.rising, 0, 9999);
   if (rising !== null) out.rising = rising;
   // This player is catching up after joining an ongoing match. Other screens count it as
