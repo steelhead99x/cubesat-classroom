@@ -1,8 +1,8 @@
 # CubeSat Classroom hardware design guide
 
-How we design printed parts. **This guide applies to every CubeSat Classroom 3D design:** frames, plates, board and battery mounts, enclosures, ground-station and outdoor cases, fit tools and test coupons, and balloon, glider and rocket hardware. It applies in this repository, in every other CubeSat Classroom repository, and in forks, whoever designs the part, by hand or with an AI assistant. The rules come from what printed well (and badly) in class.
+How we design printed parts. **This guide applies to every CubeSat Classroom 3D design:** frames, plates, board and battery mounts, enclosures, ground-station and outdoor cases, fit tools and test coupons, and balloon, glider and rocket hardware. It applies in this repository, in every other CubeSat Classroom repository, and in forks, whoever designs the part, by hand or with a real-time intelligence assistant. The rules come from what printed well (and badly) in class.
 
-Every rule that can be checked is a check in [crates/amsat-kit](../crates/amsat-kit), and every check is proven able to fail by a broken design in the self-test. Other designs should do the same in their own CAD code. The same rules are packaged as an AI skill, [cubesat-printed-design](../.claude/skills/cubesat-printed-design/SKILL.md), with the other [public skills](../docs/skills.md).
+Every rule that can be checked is a check in [crates/amsat-kit](../crates/amsat-kit), and every check is proven able to fail by a broken design in the self-test. Other designs should do the same in their own CAD code. The same rules are packaged as an assistant skill, [cubesat-printed-design](../.claude/skills/cubesat-printed-design/SKILL.md), with the other [public skills](../docs/skills.md).
 
 ## The three rules
 

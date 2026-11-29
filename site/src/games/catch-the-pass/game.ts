@@ -44,6 +44,7 @@ function init(root: HTMLElement) {
   let mode: 'missions' | 'live' = 'missions';
   let levelIndex = 0, savedLevel = 0;
   let holdStart = false;
+  let quietStart = false;
   let game: Game | null = null;
   let running = false, paused = false, countdown = 0;
   let helpOpen = false;
@@ -181,7 +182,9 @@ function init(root: HTMLElement) {
     hideOverlay();
     hud(); draw();
     // A link to a locked level waits on its explanation card instead of starting the run.
-    if (mode === 'missions' && !holdStart) start();
+    // Starting on its own must not move focus or scroll: the first Tab still reaches the skip
+    // link and header, and a phone stays where the reader is (WCAG 2.4.3).
+    if (mode === 'missions' && !holdStart) { quietStart = true; start(); quietStart = false; }
     holdStart = false;
   }
 
@@ -249,8 +252,10 @@ function init(root: HTMLElement) {
     running = true; paused = false; countdown = 1;
     easyInput.disabled = true;
     pauseBtn.textContent = 'Pause';
-    canvas.focus({ preventScroll: true });
-    bringIntoView();
+    if (!quietStart) {
+      canvas.focus({ preventScroll: true });
+      bringIntoView();
+    }
     announce('Pass starting. Satellite rises on the left.');
   }
 

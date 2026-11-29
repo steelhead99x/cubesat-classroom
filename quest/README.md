@@ -186,3 +186,4 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Rate-limit IPv6 callers of the learning MCP server by their /64](/quest/m0/mcp-ipv6-rate-limit.md)
 - [Count site rate limits per IPv6 /64, like the learning connector](/quest/m0/site-ipv6-rate-key.md)
 - [Cap full-screen game washes at three a second and honour reduced motion](/quest/m0/flash-rate-cap.md)
+- [Review fixes: Catch the Pass keeps focus on load, the audit follows today's games, and copy rules get a test](/quest/m0/review-copy-a11y.md)
