@@ -5,7 +5,6 @@ import { inviteKey, setupInvite } from '../room-invite';
 // written into a player's snapshot and room.mjs decides what happens next, so both modes run
 // the very same rules.
 import * as G from './logic.mjs';
-import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
 import * as Room from './room.mjs';
@@ -64,7 +63,7 @@ function start(root: HTMLElement) {
   let link: RoomLink | null = null;
   let me = '';
   let paused = false;
-  let howto = !seenHowto();
+  let howto = false;
   /** This screen's balloon on the way up, then waiting at the release point (`held` seconds). */
   let ascent: { turn: number; elapsed: number; meterMs: number } | null = null;
   /** Another crew's balloon seen rising (from their `rising` flag): which turn, and since when. */
@@ -564,17 +563,13 @@ function start(root: HTMLElement) {
     hud.controls.dataset.wait = wait ? 'true' : 'false';
     hud.wait.textContent = wait;
     // The "what to do now" line: one instruction, and a link to that step on the page.
-    const step = (id: string, text: string) => {
-      const i = STEPS.findIndex(s => s.id === id);
-      return `<span class="now-n">Step ${i + 1} of ${STEPS.length}</span> ${esc(text)} <a href="#step-${id}">How?</a>`;
-    };
     const now = playing && act && p ? (rising ? 'Balloon rising…' : ascent
-      ? step('launch', 'Balloon ready. Release when the marker crosses the center.')
-      : step('aim', `${p.name}: aim at the gold ring, then press Launch balloon.`))
-      : playing && wait ? esc(wait)
-      : match?.phase === 'shop' && !banner && !howto ? step('shop', 'Each crew chooses rockets, then presses Done.')
+      ? 'Balloon ready. Release when the marker crosses the center.'
+      : `${p.name}: aim at the gold ring, then press Launch balloon.`)
+      : playing && wait ? wait
+      : match?.phase === 'shop' && !banner && !howto ? 'Each crew chooses rockets, then presses Done.'
       : '';
-    if (hud.now.dataset.html !== now) { hud.now.innerHTML = now; hud.now.dataset.html = now; }
+    if (hud.now.dataset.html !== now) { hud.now.textContent = now; hud.now.dataset.html = now; }
   }
 
   /** A big, short "whose turn" card when the turn changes. */
@@ -624,14 +619,9 @@ function start(root: HTMLElement) {
   }
 
   function howtoHtml() {
-    // The key steps from the page's step-by-step instructions (steps.mjs), with their numbers.
-    const pick = ['wind', 'aim', 'launch'].map(id => [STEPS.findIndex(s => s.id === id), STEPS.find(s => s.id === id)!] as const);
     return `<h3>How to play</h3>
-      <ol class="steps">
-        ${pick.map(([i, s]) => `<li><span class="pic">${icon(s.pic, 34)}</span><b>Step ${i + 1}: ${esc(s.title)}</b><span>${esc(s.text)}</span></li>`).join('')}
-      </ol>
-      <p class="small"><a href="#steps">See all ${STEPS.length} steps</a>, each with its own link to share.</p>
-      <div class="row"><button type="button" class="go big" data-act="howto">Got it!</button></div>`;
+      <p>Wind carries the balloon, then bends the rocket and drifts the gold ring. Aim at the ring, set power, launch the balloon, and release the rocket at the top. Outside in, the rings score 2, 4, 6 and 10.</p>
+      <div class="row"><button type="button" class="go big" data-act="howto">Back to the hill</button></div>`;
   }
 
   function menuHtml() {
@@ -769,13 +759,13 @@ function start(root: HTMLElement) {
     snaps.clear(); seen.clear();
     const order = Array.from({ length: Math.max(2, Math.min(4, n || 2)) }, (_, i) => String(i + 1).padStart(12, '0'));
     const names: Record<string, string> = {};
-    order.forEach((id, i) => { names[id] = `Player ${i + 1}`; snaps.set(id, { cs: names[id], joined: i, turns: {}, shops: {} }); });
+    order.forEach((id, i) => { names[id] = `Player ${i + 1}`; snaps.set(id, { cs: names[id], joined: i, turns: {}, shops: { 1: [] } }); });
     host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], rounds: roundsFor(order.length), order, names };
     mine = order;
     mode = 'local';
     match = Room.matchFor(host);
     banner = null; shopPick = {}; paused = false; lastTurnKey = '';
-    say('New game. Each player shops first, then round 1 starts.');
+    say('Round 1. Aim at the gold ring, then launch the balloon.');
     bringIntoView();
     step();
   }
@@ -1115,16 +1105,22 @@ function start(root: HTMLElement) {
   }
 
   window.addEventListener('hashchange', () => {
-    if (mode !== 'menu' || link) return;
+    // The page opens straight into a hot-seat game, so an invite opened in this tab also
+    // leaves that local game for the join screen. An online room is never left this way.
+    if (link || (mode !== 'menu' && mode !== 'local')) return;
     const code = new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase() ?? '';
     if (!Room.ROOM_CODE.test(code)) return;
+    if (mode === 'local') {
+      mode = 'menu'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
+      snaps.clear(); seen.clear(); mine = []; lastTurnKey = '';
+      pauseBtn.setAttribute('aria-pressed', 'false');
+    }
     joinCode = code;
     menuStep = 'join';
     menuNote = '';
     render();
   });
 
-  render();
   // Reloaded into a room this tab has a seat in: go straight back in, without pressing Join.
   {
     const code = joinCode.toUpperCase();
@@ -1132,5 +1128,7 @@ function start(root: HTMLElement) {
     try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
     if (saved) void startOnline(code, false, true);
     else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
+    else if (!joinCode) startLocal(2);
+    else render();
   }
 }
