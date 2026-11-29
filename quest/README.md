@@ -166,6 +166,7 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Align the public site copy with the volunteer review](/quest/m0/classroom-public-copy.md)
 - [Stop the phone header jumping, make taps 44px, and apply the house wording rule](/quest/m0/phone-header-taps-si.md)
 - [Add Privacy and Terms pages and footer links](/quest/m0/privacy-and-terms.md)
+- [Keep game and crew token routing when #125 meets main](/quest/m0/games-token-routing-merge.md)
 - [Add the Rev C printed 1U frame and Nano 33 firmware, in Rust](/quest/m0/rev-c-printed-frame.md)
 - [Compile the firmware in every build](/quest/m0/compile-firmware-in-builds.md)
 - [Run cubesat-classroom CI on PrairieDog runners](/quest/m0/prairiedog-ci.md)
