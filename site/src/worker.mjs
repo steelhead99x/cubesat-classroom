@@ -1,6 +1,7 @@
 import { classroomHost, hubs, redirects } from './hubs.mjs';
 import { answerFor, byQuest, questionText } from './guide/answers.mjs';
 import { gameToken } from './games-token.mjs';
+import { rateKey } from './ratekey.mjs';
 
 // Hubs with their own `path` live on another host (GitHub Pages or the classroom home), not here.
 const homeByHost = new Map(hubs.filter(hub => !hub.path).map(({ host, slug }) => [host, '/hub/' + slug + '/']));
@@ -102,7 +103,8 @@ async function guide(request, env) {
     // KV has no atomic increment and a Durable Object would be new infrastructure, so the
     // default caps are kept low to bound what a burst of parallel requests can overshoot by.
     const client = (request.headers.get('x-guide-client') ?? '').slice(0, 64) || 'anonymous';
-    const address = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    // IPv6 visitors count per /64, which one home or school is handed whole (see ratekey.mjs).
+    const address = rateKey(request.headers.get('cf-connecting-ip'));
     const device = await sha256(`${env.GUIDE_SALT}:${day}:${client}`);
     const network = await sha256(`${env.GUIDE_SALT}:${day}:net:${address}`);
     const perDevice = Number(env.GUIDE_DAILY_LIMIT ?? 10);
@@ -244,11 +246,11 @@ function landing(wrong = false, unconfigured = false, limited = false) {
 }
 
 // Wrong passwords, from the form and from Basic auth alike, are counted under one key per
-// network address and day, when the KV store is bound.
+// network address (an IPv6 /64 counts as one) and day, when the KV store is bound.
 async function unlockKey(request, env) {
   if (!env.GUIDE_LIMITS || !env.GUIDE_SALT) return null;
   const day = new Date().toISOString().slice(0, 10);
-  return 'unlock:' + (await sha256(`${env.GUIDE_SALT}:${day}:${request.headers.get('cf-connecting-ip') ?? 'unknown'}`));
+  return 'unlock:' + (await sha256(`${env.GUIDE_SALT}:${day}:${rateKey(request.headers.get('cf-connecting-ip'))}`));
 }
 
 async function tooManyGuesses(request, env) {
@@ -259,7 +261,7 @@ async function tooManyGuesses(request, env) {
   // requests skip this check. Without the cookie, a browser resends Basic credentials with
   // every file of every page and would soon lock itself out.
   if (env.UNLOCK_LIMIT && env.PREVIEW_COOKIE_SECRET) {
-    const { success } = await env.UNLOCK_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+    const { success } = await env.UNLOCK_LIMIT.limit({ key: rateKey(request.headers.get('cf-connecting-ip')) });
     if (!success) return true;
   }
   const key = await unlockKey(request, env);
