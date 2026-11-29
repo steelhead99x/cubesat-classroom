@@ -358,6 +358,7 @@ function init(root: HTMLElement) {
       beacon: !!(g && g.loads.beacon),
       radio: !!(g && g.loads.radio),
       camera: !!(g && g.loads.camera),
+      contact: !!(g && g.inContactWindow),
       contacts: g ? g.contacts : 0,
       photos: g ? g.photos : 0,
       orbit: g ? g.orbit : 1,
@@ -385,12 +386,10 @@ function init(root: HTMLElement) {
       : 'Press “Play with others” to join the class room.';
     const local = snapshot();
     const crew = [local, ...peers.values()].filter(s => s.level === local.level);
-    const first = crew.filter(s => s.camera && s.sunlit && !s.safe);
-    const second = crew.filter(s => s.radio && !s.safe);
-    const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
+    const { shooting: first, relaying: second, paired } = G.crewGoal(crew);
     const result = root.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
-      ? (paired ? 'One station is shooting, another is on the radio.' : `Same mission: ${crew.length} station${crew.length === 1 ? '' : 's'}. Camera in sunlight: ${first.length}. Radio on: ${second.length}.`)
+      ? (paired ? 'One station is shooting, another is relaying over a ground station.' : `Same mission: ${crew.length} station${crew.length === 1 ? '' : 's'}. Camera in sunlight: ${first.length}. Radio on in a contact window: ${second.length}.`)
       : 'Join the live class to try the team goal.';
     if (board) {
       board.replaceChildren(...[...peers.values()].slice(0, 12).map(s => {

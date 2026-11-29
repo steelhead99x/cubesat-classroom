@@ -9,11 +9,12 @@ import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // Every player subscribes to the other stations in the room, so a class can watch together.
 // Without a token (offline, not configured, relay unreachable) the game keeps working alone.
 import * as Moq from '@moq/net';
+import { connectRelay } from '../relay-connect';
 
 export const GAME = 'keep-the-lights-on';
 
 export interface StationState {
-  cs: string; level: string; battery: number; sunlit: boolean; safe: boolean; beacon: boolean; radio: boolean; camera: boolean; contacts: number; photos: number; orbit: number
+  cs: string; level: string; battery: number; sunlit: boolean; safe: boolean; beacon: boolean; radio: boolean; camera: boolean; contact: boolean; contacts: number; photos: number; orbit: number
 }
 export interface ClassEvent { kind: string; text: string }
 export type ClassStatus = 'off' | 'connecting' | 'live' | 'offline';
@@ -45,7 +46,7 @@ export function cleanStation(raw: unknown): StationState | null {
   const photos = num(r.photos, 0, 99);
   const orbit = num(r.orbit, 1, 20);
   if (!level || battery === null || contacts === null || photos === null || orbit === null) return null;
-  return { cs, level, battery, sunlit: flag(r.sunlit), safe: flag(r.safe), beacon: flag(r.beacon), radio: flag(r.radio), camera: flag(r.camera), contacts, photos, orbit };
+  return { cs, level, battery, sunlit: flag(r.sunlit), safe: flag(r.safe), beacon: flag(r.beacon), radio: flag(r.radio), camera: flag(r.camera), contact: flag(r.contact), contacts, photos, orbit };
 }
 
 export function cleanEvent(raw: unknown): ClassEvent | null {
@@ -169,7 +170,7 @@ export class ClassRoom {
     this.player = token.player;
     this.callsign = token.callsign;
     const origin = new Moq.Origin.Producer();
-    const connection = await Moq.Connection.connect({
+    const connection = await connectRelay({
       url: new URL(token.url), publish: origin.consume(), consume: origin, signal: AbortSignal.timeout(6_000),
     }).catch(error => { try { origin.close(); } catch { /* already closed */ } throw error; });
     if (!live()) {

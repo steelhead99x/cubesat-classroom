@@ -8,6 +8,7 @@ import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // rewritten every few seconds so players who join late or reconnect catch up. Everyone replays
 // the same snapshots, so nothing but angles, powers, weapons and shop lists crosses the relay.
 import * as Moq from '@moq/net';
+import { connectRelay } from '../relay-connect';
 import { cleanSnapshot, ROOM_NAMESPACE } from './room.mjs';
 
 export type LinkStatus = 'off' | 'connecting' | 'live' | 'offline';
@@ -162,7 +163,7 @@ export class RoomLink {
     this.callsign = token.callsign;
     this.#ticket = token.ticket ?? '';
     const origin = new Moq.Origin.Producer();
-    const connection = await Moq.Connection.connect({
+    const connection = await connectRelay({
       url: new URL(token.url), publish: origin.consume(), consume: origin, signal: AbortSignal.timeout(6_000),
     }).catch(error => { try { origin.close(); } catch { /* already closed */ } throw error; });
     if (!live()) {
