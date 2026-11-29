@@ -195,3 +195,34 @@ test('a gameplay frame above the authenticated floor survives an in-flight proof
     delete globalThis.location;
   }
 });
+
+test('a silent authentication track closes and reopens after the verification deadline', async () => {
+  globalThis.location = new URL('https://example.test/games/hold-the-point/?crew=TIME2#key=' + inviteKey());
+  const setTimer = globalThis.setTimeout;
+  const deadlines = [];
+  globalThis.setTimeout = (callback, ms, ...args) => {
+    if (ms === 45_000) deadlines.push(callback);
+    return setTimer(callback, ms === 1_000 ? 5 : ms, ...args);
+  };
+  let opened = 0;
+  let proof;
+  try {
+    const room = roomCrypto();
+    room.startProof('bob', { writeJson() {} });
+    proof = room.followProof('alice', () => {
+      opened++;
+      let end;
+      const pending = new Promise(resolve => { end = resolve; });
+      return { readJson: () => pending, close: () => end(undefined) };
+    });
+    assert.equal(opened, 1);
+    deadlines[0]();
+    for (let i = 0; i < 20 && opened < 2; i++) await new Promise(resolve => setTimer(resolve, 5));
+    assert.equal(opened, 2);
+    assert.equal(proof.floor(), undefined);
+  } finally {
+    proof?.close();
+    globalThis.setTimeout = setTimer;
+    delete globalThis.location;
+  }
+});

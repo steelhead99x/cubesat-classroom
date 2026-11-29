@@ -395,7 +395,10 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       markObserverAway(id);
     }
     if (changed) {
-      if (!peers.size && classStatus) classStatus.textContent = 'Crew updates paused. Check that everyone opened the same invite.';
+      if (!peers.size) {
+        if (retryCrew) retryCrew.hidden = false;
+        if (classStatus) classStatus.textContent = 'Crew updates paused. Check that everyone opened the same invite.';
+      }
       paintFeed();
     }
     room.sendEvent({ kind: 'presence', text: 'ready' });

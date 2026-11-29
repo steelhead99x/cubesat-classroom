@@ -3,6 +3,7 @@ const keys = new Map<string, Promise<CryptoKey>>();
 const queues = new WeakMap<object, Promise<unknown>>();
 const encoder = new TextEncoder();
 const FRESHNESS_MS = 45_000;
+const CONTROL_PAYLOAD_MAX = 1_024;
 const STORAGE_PREFIX = 'csc-encrypted-sequences:';
 const pendingCheckpoints = new Map<string, () => string>();
 let checkpointTimer: ReturnType<typeof setTimeout> | undefined;
@@ -114,6 +115,7 @@ export function roomCrypto() {
       let track: ReturnType<typeof subscribe> | undefined;
       let retry: ReturnType<typeof setTimeout> | undefined;
       let reopen: ReturnType<typeof setTimeout> | undefined;
+      let verificationDeadline: ReturnType<typeof setTimeout> | undefined;
       let reopenDelay = 1_000;
       let settle = () => {};
       let ready = new Promise<void>(resolve => { settle = resolve; });
@@ -130,11 +132,13 @@ export function roomCrypto() {
         };
         try {
           track = subscribe();
+          const subscribedTrack = track;
+          verificationDeadline = setTimeout(() => subscribedTrack.close(), FRESHNESS_MS);
           challenge();
           while (!closed) {
             const raw = await track.readJson();
             if (closed || raw === undefined) break;
-            const message = hex === null ? null : await decryptFrame(raw, hex, context(peer, 'freshness'));
+            const message = hex === null ? null : await decryptFrame(raw, hex, context(peer, 'freshness'), CONTROL_PAYLOAD_MAX);
             if (closed || !message || typeof message !== 'object') continue;
             const { kind, to, nonce: receivedNonce, floor: providedFloor } = message as Record<string, unknown>;
             if (to !== publisher || typeof receivedNonce !== 'string' || !/^[a-f0-9-]{36}$/.test(receivedNonce)) continue;
@@ -145,11 +149,13 @@ export function roomCrypto() {
             if (kind === 'proof' && receivedNonce === nonce && floor === undefined &&
                 typeof providedFloor === 'number' && Number.isSafeInteger(providedFloor) && providedFloor >= 0) {
               floor = providedFloor;
+              clearTimeout(verificationDeadline);
               clearTimeout(retry);
               settle();
             }
           }
         } catch { /* Retry while this peer's broadcast is still present. */ }
+        clearTimeout(verificationDeadline);
         clearTimeout(retry);
         if (closed) return;
         track?.close();
@@ -169,6 +175,7 @@ export function roomCrypto() {
           floor = undefined;
           clearTimeout(retry);
           clearTimeout(reopen);
+          clearTimeout(verificationDeadline);
           controlQueue.delete(`challenge/${peer}`);
           controlQueue.delete(`proof/${peer}`);
           settle();
@@ -217,10 +224,10 @@ async function readRoomJson(track: { readJson(): Promise<unknown> }, hex: string
     return parsed;
   } catch { return null; }
 }
-async function decryptFrame(msg: unknown, hex: string, context: string): Promise<unknown> {
+async function decryptFrame(msg: unknown, hex: string, context: string, maxPayload = 2_000_000): Promise<unknown> {
   try {
     const { iv, payload, sequence, sentAt } = msg as { iv: string; payload: string; sequence: number; sentAt: number };
-    if (typeof iv !== 'string' || typeof payload !== 'string' || iv.length !== 16 || payload.length > 2_000_000 ||
+    if (typeof iv !== 'string' || typeof payload !== 'string' || iv.length !== 16 || payload.length > maxPayload ||
         !Number.isSafeInteger(sequence) || sequence <= 0 || !Number.isSafeInteger(sentAt)) return null;
     const bytes = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
     const additionalData = encoder.encode(JSON.stringify([context, sequence, sentAt]));
