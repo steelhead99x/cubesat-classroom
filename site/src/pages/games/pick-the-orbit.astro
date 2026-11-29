@@ -206,6 +206,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     .tools { flex-wrap: wrap; justify-content: flex-end; }
     .level-pick { flex: 1 1 100%; }
   }
+  @media (max-width: 350px) {
+    .adjust { grid-template-columns: minmax(0, 1fr); }
+  }
   @media (max-width: 400px) {
     .numbers dd { font-size: .85rem; }
     .numbers dt { font-size: .75rem; }

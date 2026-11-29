@@ -23,3 +23,5 @@ Reported from a Galaxy A16 in Chrome: a large mission card with the patch art co
 - [ ] Desktop at 1280×800 still shows the globe beside the controls, with the mission chips.
 - [ ] Launching shows the result in the panel, not over the globe; Next mission and Same mission work.
 - [ ] `npm test` in `site/` passes.
+
+- [ ] At 320 CSS pixels, both adjustment rows fit without sideways scrolling.
