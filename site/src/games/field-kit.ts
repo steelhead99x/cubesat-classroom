@@ -11,6 +11,7 @@
 //     The event shapes are unchanged: { kind: 'round', text: <uuid> } and
 //     { kind: 'reading', text: '<uuid>/<value>' }. Solo results go out as { kind: 'score' }.
 // Without the relay everything still works on this computer.
+import { flashGuard } from './flash-guard.mjs';
 
 export const W = 640;
 export const H = 400;
@@ -149,6 +150,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   let levelIndex = 0, game: G | null = null, running = false, paused = false, helpOpen = false;
   let afterHelp: string | null = null, last = performance.now();
   let flashColor = '', flashAt = 0, shakePx = 0, shakeAt = 0;
+  const mayFlash = flashGuard();
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
 
   // ---- Stage sizing: the canvas fills its box; the scene keeps a 16:10 shape inside it. ----
@@ -268,7 +270,8 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     get running() { return running && !paused; },
     feel, canvas,
     announce,
-    flash(color) { flashColor = color; flashAt = performance.now(); },
+    // At most three washes a second and none with reduced motion (WCAG 2.3.1), see flash-guard.mjs.
+    flash(color) { const now = performance.now(); if (mayFlash(now, reduced.matches)) { flashColor = color; flashAt = now; } },
     shake(px) { shakePx = px; shakeAt = performance.now(); },
     toStage,
     start,
