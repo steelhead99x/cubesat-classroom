@@ -50,9 +50,9 @@ Repo: https://github.com/xai-org/plugin-marketplace. Process: its [CONTRIBUTING.
 ${warn}
 
 1. Fork the repo. Branch from \`main\`.
-2. Pin the plugin commit: \`git ls-remote ${L.repo}.git HEAD\`. It must be a full 40-character lowercase SHA that is public.
+2. Pin the plugin commit: the exact merge commit of #145, which added \`${L.pluginPathInRepo}\`. Get it with \`node plugin/store/scripts/check-pin.mjs\`, then check it with \`node plugin/store/scripts/check-pin.mjs <sha>\`. Do not use HEAD: only that commit has been checked. Submit only if the check passes.
 3. Append \`grok/marketplace-entry.json\` to \`plugins\` in \`.grok-plugin/marketplace.json\`, with that SHA in \`source.sha\`.
-4. \`python3 scripts/generate-plugin-index.py\`, then \`python3 scripts/validate-catalog.py\`, then \`python3 scripts/generate-plugin-index.py --check\`. \`grok/dry-run.sh\` runs all three against a throwaway clone.
+4. \`python3 scripts/generate-plugin-index.py\`, then \`python3 scripts/validate-catalog.py\`, then \`python3 scripts/generate-plugin-index.py --check\`. \`bash grok/dry-run.sh <sha>\` runs check-pin.mjs first, then all three against a throwaway clone, using the pinned commit.
 5. Open the PR with the template. Suggested answers:
 
 - Plugin name: ${L.id}
