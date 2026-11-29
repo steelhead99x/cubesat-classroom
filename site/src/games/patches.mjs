@@ -1,6 +1,12 @@
 // Game emblems share a frame and a small palette. Each symbol stays legible in the page header.
 const GLYPHS = {
-  pass: ['#80e8ed', '<path d="M23 60l32-27a22 22 0 0 1-32 27Z"/><path d="m42 49 12-17m-16 34-8 11h22l-7-11"/><path d="M59 32a11 11 0 0 1 13 9m-10-20a22 22 0 0 1 21 18"/>'],
+  pass: ['#80e8ed', `<path d="M17 68a28 28 0 0 0 39-39Z" fill="#80e8ed" stroke="#d7fbff"/>
+    <path d="m35 50 17-17m-17 41-5 9h20l-5-9" stroke="#d7fbff"/>
+    <path d="M52 27q10 0 12 11m-6-21q14 1 17 15" stroke="#ffbd80" stroke-width="2.6"/>
+    <g transform="translate(73 22) rotate(-35)" stroke-width="1.8">
+      <rect x="-5" y="-6" width="10" height="12" rx="1" fill="#ffbd80" stroke="#ffe0bc"/>
+      <path d="M-6-3h-7v6h7M6-3h7v6H6" fill="#294d86" stroke="#b7e1ff"/>
+    </g>`],
   rockoon: ['#f8ac76', '<circle cx="64" cy="34" r="15"/><path d="M36 39c-10 0-14 11-9 19l9 10 9-10c5-8 1-19-9-19Zm0 29v8m9-18 22-22"/><path d="m63 34 11-3-3 11m-22 7 3 4"/>'],
   recovery: ['#f8ac76', '<path d="M20 46a28 23 0 0 1 56 0q-7-7-14 0-7-7-14 0-7-7-14 0-7-7-14 0Zm0 0 28 19 28-19M34 46l14 19 14-19"/><path d="M48 65v6m-6 0h12v9H42z"/>'],
   power: ['#f9da89', '<path d="M20 35h49v29H20zm49 9h8v11h-8"/><path d="m46 39-10 13h10l-3 9 11-14H44z" fill="currentColor" stroke="none"/><path d="M26 23v5m9-10v5m9 0v5"/>'],
