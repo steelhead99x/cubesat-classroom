@@ -5,11 +5,13 @@
 #
 #   bash plugin/store/grok/dry-run.sh            # local-source test of the plugin folder (mcp/plugin/cubesat-class if present, else the drafts here)
 #   PLUGIN_DIR=/path/to/plugin bash plugin/store/grok/dry-run.sh   # test a specific plugin folder
-#   bash plugin/store/grok/dry-run.sh <sha>      # remote-source test; <sha> must already be pushed to GitHub
+#   bash plugin/store/grok/dry-run.sh <sha>      # remote-source test; <sha> must be the #145 merge commit (check-pin.mjs runs first)
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
 SHA="${1:-}"
+# A remote-source test only counts for the commit we will submit: the exact #145 merge commit.
+if [ -n "$SHA" ]; then node "$HERE/../scripts/check-pin.mjs" "$SHA"; fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 git clone -q --depth 1 https://github.com/xai-org/plugin-marketplace.git "$WORK/pm"

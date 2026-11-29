@@ -3,6 +3,7 @@ import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
 import { patch } from '../patches.mjs';
 import { createFeel } from './feel';
+import { bindStageHold } from './input.mjs';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-htp]');
@@ -219,10 +220,11 @@ function init(root: HTMLElement) {
   if (muteBtn) muteBtn.addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); });
   root.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach(btn => btn.addEventListener('click', () => cmd(Number(btn.getAttribute('data-cmd')))));
   svg.style.touchAction = 'none';
-  svg.addEventListener('pointerdown', ev => { ev.preventDefault(); pointerHold = true; (ev.target as Element).setPointerCapture?.(ev.pointerId); stickFromEvent(ev); });
-  svg.addEventListener('pointermove', ev => { if (pointerHold || ev.buttons) stickFromEvent(ev); });
-  svg.addEventListener('pointerup', () => { pointerHold = false; cmd(0); });
-  svg.addEventListener('pointercancel', () => { pointerHold = false; cmd(0); });
+  bindStageHold(svg, window, {
+    doc: document,
+    onHold: (ev: PointerEvent) => { pointerHold = true; stickFromEvent(ev); },
+    onRelease: () => { pointerHold = false; keys.clear(); cmd(0); },
+  });
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
     const act = btn.getAttribute('data-act');

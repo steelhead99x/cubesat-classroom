@@ -242,3 +242,15 @@ test('field games isolate each crew in its own game namespace', async () => {
     assert.equal((await ask(configured, { body: { game, crew: 'bad' } })).status, 400);
   }
 });
+
+
+test('a field observer keeps their seat on renewal in the same crew', async () => {
+  const game = 'balloon-watch';
+  const crew = 'K7QX2';
+  const first = await (await ask(configured, { body: { game, crew } })).json();
+  const renewed = await (await ask(configured, { body: { game, crew, player: first.player, ticket: first.ticket } })).json();
+  const otherCrew = await (await ask(configured, { body: { game, crew: 'K7QX3', player: first.player, ticket: first.ticket } })).json();
+  assert.ok(first.ticket);
+  assert.equal(renewed.player, first.player);
+  assert.notEqual(otherCrew.player, first.player);
+});

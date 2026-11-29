@@ -8,6 +8,10 @@ A radio mentor documents a reproducible SubGHz conducted bench using identified 
 
 Keep receiver identity, waveform, timing and loss evidence with the result. Keep real RF, the software relay bench and flight qualification in separate evidence records.
 
+### Check your work
+
+You have a written conducted-bench procedure that names the modems and relay, the link-margin assumptions, and recorded results for fresh telemetry, contact loss, camera goodput and recovery. Real RF results, relay-bench results and flight claims are in separate records, and the remaining S-band or X-band work is listed.
+
 ## Required
 
 - [Two-relay lesson](/quest/m0/repeat-the-station-lesson.md) - establishes a known classroom baseline and review procedure.

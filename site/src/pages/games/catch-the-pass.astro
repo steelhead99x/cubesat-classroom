@@ -8,18 +8,18 @@ import SiteFooter from '../../components/SiteFooter.astro';
 import { ANTENNAS, DEFAULT_RECEIVER, LEVELS, receiverFrequency } from '../../games/catch-the-pass/logic.mjs';
 import { GAIN_MAX_DB } from '../../lib/pedal.mjs';
 import { siteOrigin } from '../../origin';
-import GameSteps from '../../components/GameSteps.astro';
 import { icon } from '../../games/icons.mjs';
-import { STEPS, KEYS } from '../../games/catch-the-pass/steps.mjs';
+import { KEYS } from '../../games/catch-the-pass/steps.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${text}</a>`;
 ---
 <Base title="Catch the Pass | CubeSat Classroom games" description="Track a CubeSat across the sky with a ground-station antenna, choose a LoRa spreading factor and download its packets before it sets. A free browser game." canonical={siteOrigin + '/games/catch-the-pass/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page game-pass py-8 sm:py-12">
+  <div class="shell game-page game-pass">
+    <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Catch the Pass</span><a class="all" href={base + '/games/'}>← All games</a></nav>
-    <GameHeading name="Catch the Pass" art="pass">Keep your antenna on the CubeSat as it crosses the sky, and catch its packets before it sets.</GameHeading>
+    <GameHeading name="Catch the Pass" art="pass">Keep the circle on the CubeSat and catch its packets before it sets.</GameHeading>
 
     <section class="ctp mt-5" data-ctp aria-labelledby="ctp-title">
       <h2 id="ctp-title" class="sr-only">Game</h2>
@@ -46,7 +46,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
       <div data-live class="live-note" hidden>
         <CrewRoom />
         <p data-sky-status aria-live="polite">Not connected.</p>
-        <p class="small">Everyone in the live sky tracks the same satellite at the same time. A new pass starts every minute. Stations are anonymous call signs. There are no names and no chat.</p>
+        <p class="small">Track the same satellite as other players. A new pass starts every minute. The game uses call signs and has no chat.</p>
       </div>
 
       <div class="antenna-row">
@@ -76,12 +76,14 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
         </div>
       </div>
       <p class="now" data-now aria-live="off"></p>
+      <div class="play-layout">
       <div class="stage">
         <canvas tabindex="0" aria-label="Sky view" aria-describedby="ctp-keys"></canvas>
         <div class="overlay" data-overlay></div>
       </div>
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
 
+      <div class="play-controls">
       <div class="deck">
         <div class="sf" role="group" aria-label="Radio setting (spreading factor)">
           <span class="t-label"><Fragment set:html={icon('signal', 15)} /> Radio setting</span>
@@ -98,6 +100,8 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
           <button type="button" data-aim="ArrowRight" aria-label="Antenna right" class="right">▶</button>
           <button type="button" data-aim="ArrowDown" aria-label="Antenna down" class="down">▼</button>
         </div>
+      </div>
+      </div>
       </div>
 
       <section class="receiver" id="ctp-receiver" aria-labelledby="ctp-receiver-title">
@@ -139,7 +143,9 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
       </div>
     </section>
 
-    <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="ctp-keys" /></div>
+    </div>
+
+    <p class="sr-only" id="ctp-keys">{KEYS}</p>
 
     <div class="mt-8 max-w-3xl">
       <section aria-labelledby="real-title">
@@ -307,4 +313,6 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   .crumbs a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
   .crumbs [aria-current] { font-weight: 600; color: var(--color-ink, inherit); }
   .crumbs .all { margin-left: auto; padding: 0 .9rem; border-radius: 999px; background: var(--color-mist); border: 1px solid var(--color-line); text-decoration: none; }
+
+
 </style>

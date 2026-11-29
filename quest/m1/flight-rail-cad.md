@@ -8,6 +8,10 @@ Deliver a manufacturable P1S chassis drawing matched to the provider’s control
 
 Use the verified deployer drawing and keep the rails and load-bearing chassis printable. Show datums, tolerances, contact surfaces, clearances and vent paths. Record deviations in the matrix.
 
+### Check your work
+
+You have a dimensioned drawing with datums, tolerances, rail contact faces, clearances and vent paths, a P1S slicer preview showing it prints, and a row in the compliance matrix for every place it departs from the deployer drawing.
+
 ## Required
 
 - [Printed material and process](/quest/m1/printed-structure-qualification.md) - provides the design and manufacturing constraints.

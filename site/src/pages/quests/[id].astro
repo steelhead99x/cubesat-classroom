@@ -10,7 +10,9 @@ import QuestGuide from '../../components/QuestGuide.astro';
 import Patch from '../../components/Patch.astro';
 import { repo } from '../../hubs.mjs';
 import { siteOrigin } from '../../origin';
-import { levels, inline } from '../../levels';
+import { levels } from '../../levels';
+import LessonRunner from '../../components/LessonRunner.astro';
+import LessonSi from '../../components/LessonSi.astro';
 
 export async function getStaticPaths() {
   const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.data.order);
@@ -26,7 +28,7 @@ const tool = quest.data.tool;
 const toolHref = tool && (tool.href.startsWith('/') ? base + tool.href : tool.href);
 const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title=${encodeURIComponent('Quest feedback: ' + quest.data.title)}`;
 ---
-<Base title={quest.data.title + ' | Example quest | CubeSat Classroom'} description={quest.data.summary} canonical={`${siteOrigin}/quests/${quest.id}/`}>
+<Base title={quest.data.title + ' | Lesson | CubeSat Classroom'} description={quest.data.summary} canonical={`${siteOrigin}/quests/${quest.id}/`}>
   <SiteHeader slot="header" home={base + '/'} current="lessons" />
   <div class="section-band">
     <div class="shell grid items-end gap-5 py-8 sm:py-11 lg:grid-cols-[1fr_auto]">
@@ -42,34 +44,25 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
   <div class="shell space-y-10 py-10">
     <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
       <article class="space-y-6">
-        <p class="sr-only" role="status" data-share-status></p>
-        <p>On paper, write the lesson title and your level. Number your notes to match the steps. Tick each one when you finish it.</p>
-        {levels.map(level => {
-          const data = quest.data[level.id];
-          return (
-            <div data-show={level.id} class="space-y-6">
-              <section aria-labelledby={`steps-${level.id}`}>
-                <h2 id={`steps-${level.id}`} class="text-2xl">Steps for {level.name.toLowerCase()} crews</h2>
-                <div class="quest-steps mt-4 text-muted"><ol>{data.steps.map((step, n) => (
-                  <li id={`${level.id}-step-${n + 1}`} class="quest-step">
-                    <span set:html={inline(step, base)} />
-                    <a class="step-share" href={`#${level.id}-step-${n + 1}`} data-share={`${level.name} step ${n + 1}`} aria-label={`Copy link to ${level.name.toLowerCase()} step ${n + 1}`}>Copy link<span data-copied hidden> · copied</span></a>
-                  </li>
-                ))}</ol></div>
-              </section>
-              <section id={`${level.id}-check`} class="border-l-2 border-accent bg-ground p-4" aria-labelledby={`check-${level.id}`}>
-                <h3 id={`check-${level.id}`} class="text-base text-ink">Check your work</h3>
-                <p class="mt-1 text-ink">{data.check}</p>
-                <a class="step-share" href={`#${level.id}-check`} data-share={`${level.name}: Check your work`} aria-label={`Copy link to check your work for ${level.name.toLowerCase()} crews`}>Copy link<span data-copied hidden> · copied</span></a>
-              </section>
-              <section id={`${level.id}-discuss`} class="border-l-2 border-line bg-ground p-4" aria-labelledby={`discuss-${level.id}`}>
-                <h3 id={`discuss-${level.id}`} class="text-base text-ink">Talk it over</h3>
-                <p class="mt-1 text-ink">{data.discuss}</p>
-                <a class="step-share" href={`#${level.id}-discuss`} data-share={`${level.name}: Talk it over`} aria-label={`Copy link to talk it over for ${level.name.toLowerCase()} crews`}>Copy link<span data-copied hidden> · copied</span></a>
-              </section>
-            </div>
-          );
-        })}
+        <div class="lesson-ways" role="group" aria-label="How to do this lesson">
+          <button type="button" data-way="click" aria-pressed="true">Click through</button>
+          <button type="button" data-way="si" aria-pressed="false">With a real-time intelligence tutor</button>
+        </div>
+        <div data-way-panel="click" class="space-y-6">
+          <p class="text-sm text-muted">Tick each step when you finish it, or press <strong class="text-ink">Done, next step</strong>. Your ticks are saved in this browser only. Keep your notes on paper or in a file, with your team nickname, not your name.</p>
+          {levels.map(level => {
+            const data = quest.data[level.id];
+            return (
+              <div data-show={level.id}>
+                <LessonRunner id={quest.id} level={level} steps={data.steps} check={data.check} discuss={data.discuss} />
+              </div>
+            );
+          })}
+        </div>
+        <div data-way-panel="si" hidden>
+          <LessonSi id={quest.id} title={quest.data.title} url={`${siteOrigin}/quests/${quest.id}/`} />
+        </div>
+
         <div class="quest-patch flex items-center gap-4 border-2 border-line bg-ground p-4">
           <span class="shrink-0"><Patch id={quest.id} name={quest.data.title} label={quest.data.patch} size={96} /></span>
           <div>
@@ -87,10 +80,9 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
       </article>
       {tool ? (
         <aside class="lesson-tool order-first self-start border-2 lg:order-none border-line bg-ground p-6" aria-labelledby="tool-title">
-          <h2 id="tool-title" class="text-2xl">You need: {tool.name}</h2>
+          <h2 id="tool-title" class="text-2xl">{tool.name}</h2>
           <p class="mt-3 text-muted">{tool.note}</p>
           <p class="mt-5"><a class="button primary" href={toolHref} target="_blank" rel="noopener">Open {tool.name} <span class="sr-only">(opens in a new tab)</span></a></p>
-          <p class="mt-4 text-sm text-faint">It opens in a new tab, so these steps stay here. Keep your notes on paper, with your team nickname, not your name.</p>
         </aside>
       ) : <StationDemo heading={false} />}
     </div>
@@ -105,6 +97,7 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
 
 <script>
   import { earn, earned, paint } from '../../patches';
+  import { parseProgress, serializeProgress, progressKey, firstOpen } from '../../lib/lesson-ways.mjs';
 
   const button = document.querySelector<HTMLButtonElement>('[data-complete]');
   function sync() {
@@ -120,32 +113,100 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
   document.addEventListener('patchearned', event => paint((event as CustomEvent<string>).detail));
   sync();
   paint();
-</script>
 
-<script>
-  // Copy a step's link (with the level in it, so it opens at that level for whoever follows it).
-  // Without clipboard access it stays an ordinary link to the step.
-  const status = document.querySelector<HTMLElement>('[data-share-status]');
-  const timers = new WeakMap<HTMLAnchorElement, ReturnType<typeof setTimeout>>();
-  for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-share]')) {
-    link.addEventListener('click', async e => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !navigator.clipboard) return;
-      e.preventDefault();
-      const url = new URL(link.href);
-      url.searchParams.delete('level');
-      try { await navigator.clipboard.writeText(url.href); } catch { location.hash = url.hash; return; }
-      const note = link.querySelector<HTMLElement>('[data-copied]')!;
-      note.hidden = false;
-      status?.replaceChildren(document.createTextNode(`Link copied for ${link.dataset.share}.`));
-      clearTimeout(timers.get(link));
-      timers.set(link, setTimeout(() => { note.hidden = true; }, 2000));
+  // Two ways through the lesson. The click-through way shows first on every visit, so the
+  // page never changes shape while it loads.
+  const ways = document.querySelectorAll<HTMLButtonElement>('[data-way]');
+  for (const way of ways) {
+    way.addEventListener('click', () => {
+      for (const other of ways) other.setAttribute('aria-pressed', String(other === way));
+      for (const panel of document.querySelectorAll<HTMLElement>('[data-way-panel]')) panel.hidden = panel.dataset.wayPanel !== way.dataset.way;
     });
   }
-</script>
 
-<style>
-  .quest-step { scroll-margin-top: 1.5rem; }
-  .quest-step:target, section:target { outline: 3px solid var(--color-flag); outline-offset: 4px; border-radius: 2px; }
-  .step-share { display: inline-flex; align-items: center; min-height: 2.75rem; margin-left: .4rem; font-size: .8rem; font-weight: 600; color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
-  .quest-step :global(a:not(.step-share)) { color: var(--color-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-</style>
+  for (const copy of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    copy.addEventListener('click', async () => {
+      const text = document.getElementById(copy.dataset.copy!)?.textContent ?? '';
+      const status = copy.parentElement?.querySelector('[data-copy-status]');
+      try {
+        await navigator.clipboard.writeText(text);
+        if (status) status.textContent = 'Copied. Paste it into your tutor.';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById(copy.dataset.copy!)!);
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(range);
+        if (status) status.textContent = 'Selected. Press Ctrl+C or Cmd+C to copy.';
+      }
+    });
+  }
+
+  // Click-through progress, one record per lesson and level, in localStorage only.
+  for (const run of document.querySelectorAll<HTMLElement>('[data-run]')) {
+    const [id, level] = run.dataset.run!.split('.');
+    const count = Number(run.dataset.count);
+    const key = progressKey(id, level);
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(key); } catch {}
+    const state = parseProgress(raw, count);
+    const items = [...run.querySelectorAll<HTMLLIElement>('[data-step]')];
+    const boxes = [...run.querySelectorAll<HTMLInputElement>('[data-step-box]')];
+    const check = run.querySelector<HTMLInputElement>('[data-run-check]')!;
+    const back = run.querySelector<HTMLButtonElement>('[data-run-back]')!;
+    const next = run.querySelector<HTMLButtonElement>('[data-run-next]')!;
+    const status = run.querySelector<HTMLElement>('[data-run-status]')!;
+    const pos = run.querySelector<HTMLElement>('[data-run-pos]')!;
+    const bar = run.querySelector<HTMLElement>('[data-run-bar]')!;
+
+    function save() {
+      try { localStorage.setItem(key, serializeProgress(state)); } catch {}
+    }
+    function render() {
+      const done = state.done.length;
+      items.forEach((item, i) => {
+        if (i === state.current) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
+        item.toggleAttribute('data-done', state.done.includes(i));
+        boxes[i].checked = state.done.includes(i);
+      });
+      check.checked = state.checked;
+      const all = done === count;
+      status.textContent = all && state.checked
+        ? 'All steps done and checked. Mark the lesson done below.'
+        : `${done} of ${count} steps done`;
+      bar.style.transform = `scaleX(${done / count})`;
+      pos.textContent = all ? 'All steps done' : `Step ${state.current + 1} of ${count}`;
+      back.disabled = state.current === 0;
+      next.textContent = all ? 'Go to the check' : 'Done, next step';
+    }
+    function setDone(i: number, value: boolean) {
+      const set = new Set(state.done);
+      if (value) set.add(i); else set.delete(i);
+      state.done = [...set].sort((a, b) => a - b);
+    }
+
+    boxes.forEach((box, i) => box.addEventListener('change', () => {
+      setDone(i, box.checked);
+      state.current = box.checked ? firstOpen(state.done, count) : i;
+      save(); render();
+    }));
+    back.addEventListener('click', () => {
+      state.current = Math.max(0, state.current - 1);
+      save(); render();
+      items[state.current].scrollIntoView({ block: 'nearest' });
+    });
+    next.addEventListener('click', () => {
+      if (state.done.length === count) {
+        check.focus();
+        check.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      setDone(state.current, true);
+      state.current = state.done.length === count ? count - 1 : firstOpen(state.done, count);
+      save(); render();
+      if (state.done.length === count) run.querySelector('[data-run-check-panel]')?.scrollIntoView({ block: 'nearest' });
+      else items[state.current].scrollIntoView({ block: 'nearest' });
+    });
+    check.addEventListener('change', () => { state.checked = check.checked; save(); render(); });
+    render();
+  }
+</script>

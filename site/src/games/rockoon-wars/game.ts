@@ -1,10 +1,10 @@
+import { validInviteKey } from '../room-crypto';
 import { inviteKey, setupInvite } from '../room-invite';
 // Rockoon Battle: the page's game. Rules live in logic.mjs, online rooms in room.mjs and net.ts,
 // and the canvas drawing in render.ts. Hot-seat and online play share one path: every move is
 // written into a player's snapshot and room.mjs decides what happens next, so both modes run
 // the very same rules.
 import * as G from './logic.mjs';
-import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
 import * as Room from './room.mjs';
@@ -12,7 +12,7 @@ import { claimSeat, loadSeat, saveSeat } from './seat.mjs';
 import { Renderer, rocketSvg, type Scene } from './render';
 import type { RoomLink, LinkStatus, Snapshot } from './net';
 
-type Snap = { clock?: { turn: number; until: number }; forecast?: { turn: number; high: boolean }; p?: number; catchUp?: boolean; cs: string; joined: number; creator?: boolean; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]>; host?: Host; rising?: number; log?: Record<number, { angle: number; power: number; weapon: string } | 'skip'>; shopLog?: Record<number, string[][]>; standin?: Record<string, string> };
+type Snap = { clock?: { turn: number; until: number }; forecast?: { turn: number; high: boolean }; p?: number; catchUp?: boolean; cs: string; joined: number; creator?: boolean; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]>; host?: Host; rising?: number; log?: Record<number, { angle: number; power: number; weapon: string } | 'skip'>; shopLog?: Record<number, string[][]>; standin?: Record<string, string>; claim?: number; follows?: { id: string; epoch: number } };
 type Host = { seed: number; rounds: number; order: string[]; names: Record<string, string> };
 type Match = ReturnType<typeof G.createMatch>;
 type Field = NonNullable<Match['field']>;
@@ -63,7 +63,7 @@ function start(root: HTMLElement) {
   let link: RoomLink | null = null;
   let me = '';
   let paused = false;
-  let howto = !seenHowto();
+  let howto = false;
   /** This screen's balloon on the way up, then waiting at the release point (`held` seconds). */
   let ascent: { turn: number; elapsed: number; meterMs: number } | null = null;
   /** Another crew's balloon seen rising (from their `rising` flag): which turn, and since when. */
@@ -84,11 +84,11 @@ function start(root: HTMLElement) {
   if (joinCode) menuStep = 'join';
   let lastTurnKey = '';
   let liveSince = 0; // when this screen's room connection last went live
-  let adoptedAt = 0; // when this screen picked up the match settings
   let catchUpUntil = 0; // until then this screen is catching up (see roomView)
   let notLiveSince: number | null = null, firstLive = true, rejoiningRoom = false;
-  let rejoinedSession = false; // this connection began after a reload or time offline
-  const metSinceLive = new Set<string>(); // players heard from since this screen went live
+  const handoff = { epoch: 0, committing: false };
+  let epochKey = '';
+  let replayedClaim: number | undefined;
   let shotNote = ''; // what the last shot did, shown with the next turn
 
   function seenHowto() { try { return localStorage.getItem(HOWTO_KEY) === '1'; } catch { return false; } }
@@ -194,17 +194,15 @@ function start(root: HTMLElement) {
   };
   const shooter = () => match!.field!.units[match!.turn];
 
-  /** Runs every action that is ready. Shots animate one at a time. */
-  /** Whether this screen is catching up: just (re)joined, just picked up a running match, or just
-   * met a player with history it missed. Its snapshot says so, for the other screens. */
+  /** Whether this screen just rejoined or picked up a match that was already running. */
   const catchingUp = () => mode === 'online' && Date.now() < catchUpUntil;
 
-  /** Keeps this screen's catchUp flag in step with catchingUp(), publishing only on a change. */
+  /** Keeps this screen's catchUp flag in step with catchingUp(). */
   function syncCatchUpFlag() {
-    if (mode === 'online' && snaps.has(me) && !!snapOf(me).catchUp !== catchingUp()) {
-      if (catchingUp()) snapOf(me).catchUp = true; else delete snapOf(me).catchUp;
-      publish();
-    }
+    const up = catchingUp();
+    if (mode !== 'online' || !snaps.has(me) || !!snapOf(me).catchUp === up) return false;
+    if (up) snapOf(me).catchUp = true; else delete snapOf(me).catchUp;
+    return true;
   }
 
   /** Records the next turn if this screen is the committer, and keeps a copy of the history. */
@@ -213,28 +211,51 @@ function start(root: HTMLElement) {
   const meter = $('[data-accuracy]');
   const marker = $('[data-accuracy-marker]');
   const meterPosition = () => 1 - 4 * Math.abs(((ascent?.meterMs ?? 0) % METER_CYCLE_MS) / METER_CYCLE_MS - 0.5);
+  const clockOwner = () => mode === 'online' ? snaps.get(me)?.follows?.id ?? host!.order[0] : host!.order[0];
+  let remembered: { match: Match; clock: NonNullable<Snap["clock"]> } | undefined;
   function turnClock() {
     if (!match || !host || match.phase !== 'play') return;
-    const clock = snaps.get(Room.committerFor(host, goneIds()))?.clock;
-    return clock?.turn === match.log.length ? clock : undefined;
+    const clock = snaps.get(clockOwner())?.clock;
+    if (clock?.turn === match.log.length) remembered = { match, clock };
+    if (remembered?.match === match && remembered.clock.turn === match.log.length) return remembered.clock;
   }
   function record() {
     if (!match || !host) return;
-    syncCatchUpFlag();
-    const gone = goneIds();
-    const committer = Room.committerFor(host, gone);
-    let changed = mine.includes(committer) && Room.commit(match, host, snaps, gone, committer, (turnClock()?.until ?? Infinity) <= turnNow());
-    if (mode === 'online' && host.order.includes(me) && Room.mirror(match, host, snaps, me)) changed = true;
-    if (changed) publish();
+    const expired = (turnClock()?.until ?? Infinity) <= turnNow();
+    if (mode === 'local') { Room.commit(match, host, snaps, [], host.order[0], expired); return; }
+    const view = roomView();
+    const changed = Room.commit(match, host, snaps, view, me, expired);
+    const mirrored = Room.mirror(match, host, snaps, me);
+    if (changed || mirrored) publish();
   }
 
+  /** Send a claim or acknowledgement even while a shot is animating or the game is paused. */
+  function syncHandoff() {
+    if (!host || link?.status !== 'live' || link.player !== me) return false;
+    const before = handoff.epoch;
+    const changed = Room.syncCommitter(host, snaps, goneIds(), me, handoff);
+    if (handoff.epoch !== before && epochKey) {
+      try { sessionStorage.setItem(epochKey, String(handoff.epoch)); } catch { /* storage blocked */ }
+    }
+    return changed;
+  }
+
+  /** Runs every action that is ready. Shots animate one at a time. */
   function step() {
     if (!match || !host) return render();
-    // Two copies of the history disagreed and the earlier player's won: start again from it.
-    if (mode === 'online' && Room.diverged(match, host, snaps, roomView())) {
+    const catchUpChanged = syncCatchUpFlag();
+    if (syncHandoff() || catchUpChanged) publish();
+    const room = roomView();
+    const conflict = mode === 'online' && Room.diverged(match, host, snaps, room);
+    // Replay the history in the acknowledgements before the first write on a new claim.
+    const claim = Room.canCommit(host, snaps, room) ? snapOf(me).claim : undefined;
+    const takingOver = claim !== undefined && claim !== replayedClaim;
+    const caughtUp = conflict || takingOver ? Room.replay(host, snaps, room).match : null;
+    if (takingOver) replayedClaim = claim;
+    if (caughtUp && (conflict || Object.keys(caughtUp.played ?? {}).length > Object.keys(match.played ?? {}).length)) {
       anim = null; banner = null; ghosts = { round: -1, paths: {} };
       clearAscent();
-      match = Room.replay(host, snaps, roomView()).match;
+      match = caughtUp;
       // A request made for a turn in the old timeline must not fire in the new one.
       for (const id of mine) {
         const turns = snapOf(id).turns;
@@ -243,7 +264,6 @@ function start(root: HTMLElement) {
       publish();
       say('Caught up with the room.');
     }
-    syncCatchUpFlag(); // also while paused or animating, so the flag never sticks on
     if (anim || paused) return render();
     // A round's result stays up until it's dismissed, but the committer keeps recording turns
     // for everyone else while it's showing.
@@ -293,7 +313,8 @@ function start(root: HTMLElement) {
    * just (re)joined, or just picked up a match already under way: then it accepts the turns its
    * stand-in recorded without it. */
   function roomView() {
-    return { gone: goneIds(), me, rejoined: catchingUp() };
+    return { gone: goneIds(), me, rejoined: catchingUp(),
+      committing: handoff.committing && link?.status === 'live' && link.player === me };
   }
 
   function goneIds() {
@@ -358,9 +379,9 @@ function start(root: HTMLElement) {
     meter.hidden = !ascent || ascent.elapsed < LIFT_TIME || !canAct();
     if (!meter.hidden) marker.style.left = `${50 + 50 * meterPosition()}%`;
     if (host && match?.phase === 'play' && !anim) {
-      const committer = Room.committerFor(host, goneIds());
-      if (!turnClock() && !banner && !howto && mine.includes(committer)) {
-        snapOf(committer).clock = { turn: match.log.length, until: turnNow() + TURN_MS };
+      const committer = clockOwner();
+      if (snaps.get(committer)?.clock?.turn !== match.log.length && !banner && !howto && mine.includes(committer) && (mode === 'local' || roomView().committing)) {
+        snapOf(committer).clock = { turn: match.log.length, until: turnClock()?.until ?? turnNow() + TURN_MS };
         publish();
       }
       const clock = turnClock();
@@ -563,17 +584,13 @@ function start(root: HTMLElement) {
     hud.controls.dataset.wait = wait ? 'true' : 'false';
     hud.wait.textContent = wait;
     // The "what to do now" line: one instruction, and a link to that step on the page.
-    const step = (id: string, text: string) => {
-      const i = STEPS.findIndex(s => s.id === id);
-      return `<span class="now-n">Step ${i + 1} of ${STEPS.length}</span> ${esc(text)} <a href="#step-${id}">How?</a>`;
-    };
     const now = playing && act && p ? (rising ? 'Balloon rising…' : ascent
-      ? step('launch', 'Balloon ready. Release when the marker crosses the center.')
-      : step('aim', `${p.name}: aim at the gold ring, then press Launch balloon.`))
-      : playing && wait ? esc(wait)
-      : match?.phase === 'shop' && !banner && !howto ? step('shop', 'Each crew chooses rockets, then presses Done.')
+      ? 'Balloon ready. Release when the marker crosses the center.'
+      : `${p.name}: aim at the gold ring, then press Launch balloon.`)
+      : playing && wait ? wait
+      : match?.phase === 'shop' && !banner && !howto ? 'Each crew chooses rockets, then presses Done.'
       : '';
-    if (hud.now.dataset.html !== now) { hud.now.innerHTML = now; hud.now.dataset.html = now; }
+    if (hud.now.dataset.html !== now) { hud.now.textContent = now; hud.now.dataset.html = now; }
   }
 
   /** A big, short "whose turn" card when the turn changes. */
@@ -623,14 +640,9 @@ function start(root: HTMLElement) {
   }
 
   function howtoHtml() {
-    // The key steps from the page's step-by-step instructions (steps.mjs), with their numbers.
-    const pick = ['wind', 'aim', 'launch'].map(id => [STEPS.findIndex(s => s.id === id), STEPS.find(s => s.id === id)!] as const);
     return `<h3>How to play</h3>
-      <ol class="steps">
-        ${pick.map(([i, s]) => `<li><span class="pic">${icon(s.pic, 34)}</span><b>Step ${i + 1}: ${esc(s.title)}</b><span>${esc(s.text)}</span></li>`).join('')}
-      </ol>
-      <p class="small"><a href="#steps">See all ${STEPS.length} steps</a>, each with its own link to share.</p>
-      <div class="row"><button type="button" class="go big" data-act="howto">Got it!</button></div>`;
+      <p>Wind carries the balloon, then bends the rocket and drifts the gold ring. Aim at the ring, set power, launch the balloon, and release the rocket at the top. Outside in, the rings score 2, 4, 6 and 10.</p>
+      <div class="row"><button type="button" class="go big" data-act="howto">Back to the hill</button></div>`;
   }
 
   function menuHtml() {
@@ -642,7 +654,7 @@ function start(root: HTMLElement) {
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
-      return `<h3>Join a room</h3><p>Type the 5-letter code your friend sees.</p>
+      return `<h3>Join a room</h3><p>Open the invite link or scan the QR code your friend shares, then press Join.</p>
         <div class="row"><input data-code class="code-in" aria-label="Room code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABC12" value="${esc(joinCode)}" /></div>
         <div class="row"><button type="button" class="go big" data-act="join">Join</button></div>
         <p class="small" role="alert">${esc(menuNote)}</p>
@@ -768,13 +780,13 @@ function start(root: HTMLElement) {
     snaps.clear(); seen.clear();
     const order = Array.from({ length: Math.max(2, Math.min(4, n || 2)) }, (_, i) => String(i + 1).padStart(12, '0'));
     const names: Record<string, string> = {};
-    order.forEach((id, i) => { names[id] = `Player ${i + 1}`; snaps.set(id, { cs: names[id], joined: i, turns: {}, shops: {} }); });
+    order.forEach((id, i) => { names[id] = `Player ${i + 1}`; snaps.set(id, { cs: names[id], joined: i, turns: {}, shops: { 1: [] } }); });
     host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], rounds: roundsFor(order.length), order, names };
     mine = order;
     mode = 'local';
     match = Room.matchFor(host);
     banner = null; shopPick = {}; paused = false; lastTurnKey = '';
-    say('New game. Each player shops first, then round 1 starts.');
+    say('Round 1. Aim at the gold ring, then launch the balloon.');
     bringIntoView();
     step();
   }
@@ -831,12 +843,24 @@ function start(root: HTMLElement) {
     } else if (resume) return;
     snaps.clear(); seen.clear();
     host = null; match = null; banner = null; shopPick = {}; paused = false; lastTurnKey = '';
-    mode = 'online';
+    handoff.epoch = 0; handoff.committing = false; replayedClaim = undefined; epochKey = ''; catchUpUntil = 0;
     const fragment = new URLSearchParams(location.hash.slice(1));
     const existingKey = fragment.get('room') === code ? fragment.get('key') : null;
-    const next = new URLSearchParams({ room: code });
-    if (code !== PUBLIC_ROOM && (creator || existingKey)) next.set('key', creator ? inviteKey() : existingKey!);
-    history.replaceState(null, '', '#' + next);
+    if (code !== PUBLIC_ROOM && !creator && !validInviteKey(existingKey)) {
+      releaseSeat?.(); releaseSeat = null;
+      menuStep = 'join';
+      menuNote = 'Open the full private invite link or scan its QR code.';
+      return renderOverlay();
+    }
+    mode = 'online';
+    const next = new URL(location.href);
+    const room = new URLSearchParams({ room: code });
+    if (code !== PUBLIC_ROOM) {
+      room.set('key', creator ? inviteKey() : existingKey!);
+      next.searchParams.set('private', '1');
+    } else next.searchParams.delete('private');
+    next.hash = room.toString();
+    history.replaceState(null, '', next);
     // Was this page already in this room before a reload? (Session storage survives a reload of
     // the same tab, nothing else.)
     firstLive = true; notLiveSince = null;
@@ -853,33 +877,22 @@ function start(root: HTMLElement) {
           // few seconds offline, or this page reloaded into a room it was already in. A token
           // renewal or the first connection to a new room isn't that.
           const wasAway = notLiveSince !== null && liveSince - notLiveSince > 5_000;
-          rejoinedSession = wasAway || (firstLive && rejoiningRoom);
-          if (rejoinedSession) catchUpUntil = liveSince + 30_000;
-          if (wasAway || firstLive) metSinceLive.clear();
+          if (wasAway || (firstLive && rejoiningRoom)) catchUpUntil = liveSince + 30_000;
           firstLive = false; notLiveSince = null;
-        } else notLiveSince ??= Date.now();
+        } else {
+          notLiveSince ??= Date.now();
+          handoff.committing = false;
+        }
         netDetail = detail ?? '';
         net.textContent = s === 'live' ? `Room ${code}, you are ${thisLink.callsign}` : s === 'connecting' ? (detail || 'Connecting…') : s === 'offline' ? 'Offline' : '';
-        render();
+        if (s === 'live' && me) step(); else render();
       },
       peer(id: string, snap: Snapshot) {
-        snaps.set(id, snap as Snap);
+        const s = snap as Snap;
+        if (host && s.host && !Room.sameHost(host, s.host)) return;
+        snaps.set(id, s);
         if (match) renderHud();
         seen.set(id, Date.now());
-        // The first word from a player since this screen went live, carrying history this screen
-        // hasn't played: catch up from it for a while (see roomView).
-        // Only after this screen itself came back (it may have missed turns), and only for a
-        // player in this match carrying the same match settings. A screen that has been here all
-        // along has missed nothing, so history it hasn't seen is not a reason to catch up.
-        const s = snap as Snap;
-        if (rejoinedSession && host && match && host.order.includes(id) && !metSinceLive.has(id) && (!s.host || JSON.stringify(s.host) === JSON.stringify(host))) {
-          metSinceLive.add(id);
-          // Shots this screen hasn't played, or a shop it hasn't (a stand-in may have closed one
-          // without this screen's picks): either way it must catch up before sending its own.
-          const unplayedShot = Object.keys(s.log ?? {}).some(k => Number(k) >= match!.log.length);
-          const unplayedShop = Object.keys(s.shopLog ?? {}).some(r => Number(r) > match!.round && !match!.played?.[`S${Number(r)}`]);
-          if (unplayedShot || unplayedShop) catchUpUntil = Math.max(catchUpUntil, Date.now() + 30_000);
-        }
         adoptHost();
         step();
       },
@@ -916,13 +929,14 @@ function start(root: HTMLElement) {
     };
     keepSeat();
     publish();
-    render();
+    adoptHost();
+    step();
   }
 
   /** Follows the room's match once it starts: from the creator, or, if the creator has left,
    * from any player in the match who carries a copy. */
   function adoptHost() {
-    if (host) return;
+    if (host || !me) return;
     const carriers = [...snaps].filter(([id, s]) => s.host && s.host.order.includes(id) && s.host.names[id] === s.cs);
     // The creator's settings first; without the creator, the settings most players carry. (A
     // made-up copy can only mislead a screen that has no other copy to compare with, and it
@@ -934,10 +948,19 @@ function start(root: HTMLElement) {
     const pick = byCreator ?? best?.[0];
     if (!pick) return;
     host = pick[1].host!;
-    adoptedAt = Date.now();
+    for (const [id, s] of carriers) if (!Room.sameHost(host, s.host)) seen.delete(id);
+    if (host.order.includes(me)) {
+      // A reload may see an old heartbeat first. Remember the high-water mark for this match
+      // so it can't reuse an epoch it bid or followed before the reload.
+      epochKey = `rockoon-epoch:${Room.ROOM_PROTOCOL}:${link?.room}:${me}:${host.seed}:${host.rounds}:${host.order.join(',')}`;
+      try {
+        const stored = Number(sessionStorage.getItem(epochKey));
+        if (Number.isSafeInteger(stored) && stored >= 0) handoff.epoch = stored;
+      } catch { /* storage blocked */ }
+    }
     // Picking up a match already under way is catching up; a match that has only just started
     // (nothing recorded yet, as when this screen starts it) is not.
-    if ([...snaps.values()].some(s => Object.keys(s.log ?? {}).length || Object.keys(s.shopLog ?? {}).length)) catchUpUntil = adoptedAt + 30_000;
+    if (carriers.some(([, s]) => Room.sameHost(host, s.host) && (Object.keys(s.log ?? {}).length || Object.keys(s.shopLog ?? {}).length))) catchUpUntil = Date.now() + 30_000;
     // Catch up without animating everything that already happened.
     match = Room.replay(host, snaps, roomView()).match;
     say(host.order.includes(me) ? 'The game has started.' : 'The game has started. You are watching.');
@@ -951,7 +974,6 @@ function start(root: HTMLElement) {
     snapOf(me).host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], rounds: roundsFor(order.length), order, names };
     snapOf(me).log = {};
     snapOf(me).shopLog = {};
-    publish();
     adoptHost();
     step();
   }
@@ -970,7 +992,7 @@ function start(root: HTMLElement) {
   }
 
   // Re-check the room now and then: players who have gone, and the host's committed turns.
-  setInterval(() => { if (mode === 'online') { if (!anim) step(); else renderOverlay(); } }, 5_000);
+  setInterval(() => { if (mode === 'online') step(); }, 5_000);
 
   // Leaving or reloading the page: close the relay session now. Left to time out, the relay keeps
   // it for several seconds, and a reloaded page coming back under the same player id collides
@@ -981,6 +1003,13 @@ function start(root: HTMLElement) {
     link.stop(); link = null;
     // Kept in the back/forward cache: coming back reloads, which resumes the seat.
     parked = e.persisted;
+  });
+  root.addEventListener('click', event => {
+    if (mode !== 'online') return;
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#step-"]');
+    if (!link) return;
+    event.preventDefault();
+    document.getElementById(link.hash.slice(1))?.scrollIntoView({ block: 'start' });
   });
   addEventListener('pageshow', e => { if (e.persisted && parked) location.reload(); });
 
@@ -1096,16 +1125,22 @@ function start(root: HTMLElement) {
   }
 
   window.addEventListener('hashchange', () => {
-    if (mode !== 'menu' || link) return;
+    // The page opens straight into a hot-seat game, so an invite opened in this tab also
+    // leaves that local game for the join screen. An online room is never left this way.
+    if (link || (mode !== 'menu' && mode !== 'local')) return;
     const code = new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase() ?? '';
     if (!Room.ROOM_CODE.test(code)) return;
+    if (mode === 'local') {
+      mode = 'menu'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
+      snaps.clear(); seen.clear(); mine = []; lastTurnKey = '';
+      pauseBtn.setAttribute('aria-pressed', 'false');
+    }
     joinCode = code;
     menuStep = 'join';
     menuNote = '';
     render();
   });
 
-  render();
   // Reloaded into a room this tab has a seat in: go straight back in, without pressing Join.
   {
     const code = joinCode.toUpperCase();
@@ -1113,5 +1148,7 @@ function start(root: HTMLElement) {
     try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
     if (saved) void startOnline(code, false, true);
     else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
+    else if (!joinCode) startLocal(2);
+    else render();
   }
 }

@@ -1,9 +1,7 @@
 // Catch the Pass: drawing, input, sound and the live sky. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { inputPercent } from '../../lib/pedal.mjs';
-import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
-import { patch } from '../patches.mjs';
 import type { LiveSky, StationState, PacketNote, SkyStatus } from './net';
 
 type Game = ReturnType<typeof G.createGame>;
@@ -17,7 +15,7 @@ if (root) init(root);
 
 function init(root: HTMLElement) {
   const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
-  const canvas = $<HTMLCanvasElement>('canvas');
+  const canvas = $<HTMLCanvasElement>('.stage canvas');
   const ctx = canvas.getContext('2d')!;
   const statusLine = $('[data-status]');
   const overlay = $('[data-overlay]');
@@ -45,7 +43,7 @@ function init(root: HTMLElement) {
 
   let mode: 'missions' | 'live' = 'missions';
   let levelIndex = 0, savedLevel = 0;
-  let linkedEntry = false;
+  let holdStart = false;
   let game: Game | null = null;
   let running = false, paused = false, countdown = 0;
   let helpOpen = false;
@@ -58,7 +56,9 @@ function init(root: HTMLElement) {
   const keys = new Set<string>();
   let pointer: { az: number; el: number } | null = null;
   let pointerId: number | null = null;
-  const pops: { x: number; y: number; text: string; age: number }[] = [];
+  const pops: { x: number; y: number; text: string; age: number; kind: 'ok' | 'miss' }[] = [];
+  let flash: { kind: 'ok' | 'miss'; age: number } | null = null;
+  let shake = 0;
   const stations = new Map<string, { state: StationState; seen: number; demo?: boolean }>();
   const feed: string[] = [];
 
@@ -97,8 +97,13 @@ function init(root: HTMLElement) {
     // Leave room for the numbers above and the controls below, so a whole pass can be played
     // without scrolling: the signal bar, the sky and the buttons all stay on screen.
     const chrome = dashEl.offsetHeight + ($<HTMLElement>('[data-now]').offsetHeight) + deckEl.offsetHeight + 36;
-    const w = canvas.clientWidth, h = Math.round(Math.min(w * (w < 560 ? 0.85 : 0.56), Math.max(220, innerHeight - chrome)));
-    canvas.style.height = h + 'px';
+    // Inside the shared one-screen layout the stage box sets the size (game-layout.css), so
+    // fill it; otherwise size the sky from the width and the room left on screen.
+    const fitsStage = getComputedStyle(canvas).position === 'absolute';
+    const w = canvas.clientWidth;
+    const h = fitsStage ? canvas.clientHeight : Math.round(Math.min(w * (w < 560 ? 0.85 : 0.56), Math.max(220, innerHeight - chrome)));
+    if (!fitsStage) canvas.style.height = h + 'px';
+    if (!w || !h) return;
     canvas.width = Math.round(w * devicePixelRatio); canvas.height = Math.round(h * devicePixelRatio);
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     draw();
@@ -173,14 +178,11 @@ function init(root: HTMLElement) {
     clearAim();
     pauseBtn.textContent = 'Start';
     easyInput.disabled = false;
-    show(`<h3>${mode === 'live' ? 'Live sky' : `Level ${levelIndex + 1}: ${G.LEVELS[levelIndex].name}`}</h3>
-      <p>${currentLevel().tip}</p>
-      <p class="goal">Goal: ${currentLevel().goal.map((g, i) => `${'★'.repeat(i + 1)} ${g} packets`).join(' · ')}</p>
-      <button type="button" class="go" data-go>${icon('start')} Start</button>`);
+    hideOverlay();
     hud(); draw();
-    // Shown on a first visit without moving focus: the page has only just loaded, so keyboard
-    // and screen-reader users start at the top (skip link, header) like on every other page.
-    if (!linkedEntry && !seenHowto() && !helpOpen) showHowto(false);
+    // A link to a locked level waits on its explanation card instead of starting the run.
+    if (mode === 'missions' && !holdStart) start();
+    holdStart = false;
   }
 
   // ---- The first-visit "How to play" card ----
@@ -198,13 +200,9 @@ function init(root: HTMLElement) {
     afterHelp = mode === 'missions' && !running && game?.done && !overlay.hidden ? overlay.innerHTML : null;
     setHelp(true);
     // The key steps from the page's step-by-step instructions (steps.mjs), with their numbers.
-    const pick = ['start', 'track', 'radio'].map(id => [STEPS.findIndex(s => s.id === id), STEPS.find(s => s.id === id)!] as const);
-    show(`<div class="logo">${patch('pass', 'Catch the Pass')}</div><h3>How to play</h3>
-      <ol class="steps">
-        ${pick.map(([i, s]) => `<li><span class="pic">${icon(s.pic, 34)}</span><b>Step ${i + 1}: ${s.title}</b><span>${s.text}</span></li>`).join('')}
-      </ol>
-      <p class="small"><a href="#steps">See all ${STEPS.length} steps</a>, each with its own link to share.</p>
-      <button type="button" class="go" data-howto>Got it!</button>`);
+    show(`<h3>How to play</h3>
+      <p>Keep the circle on the satellite as it crosses the sky. When the signal bar turns green, you are catching packets. Fast works when it is high; Far still works when it is low. In shadow, every packet spends battery.</p>
+      <button type="button" class="go" data-howto>Back to the pass</button>`);
     const got = overlay.querySelector<HTMLButtonElement>('[data-howto]')!;
     got.addEventListener('click', closeHowto);
     if (takeFocus) got.focus({ preventScroll: true });
@@ -217,8 +215,7 @@ function init(root: HTMLElement) {
       afterHelp = null;
       overlay.querySelector<HTMLButtonElement>('.go')?.focus({ preventScroll: true });
     } else if (mode === 'missions' && !running) {
-      ready();
-      overlay.querySelector<HTMLButtonElement>('[data-go]')?.focus({ preventScroll: true });
+      start();
     } else if (paused) setPaused(true);
     else {
       hideOverlay();
@@ -249,7 +246,7 @@ function init(root: HTMLElement) {
     if (mode === 'live' || helpOpen) return;
     if (!game || game.done) ready();
     hideOverlay();
-    running = true; paused = false; countdown = 3;
+    running = true; paused = false; countdown = 1;
     easyInput.disabled = true;
     pauseBtn.textContent = 'Pause';
     canvas.focus({ preventScroll: true });
@@ -545,6 +542,8 @@ function init(root: HTMLElement) {
     for (const [id, v] of stations) if (!v.demo && now - v.seen > 6000) stations.delete(id);
     for (const p of pops) p.age += dt;
     while (pops.length && pops[0].age > 1.2) pops.shift();
+    if (flash) { flash.age += dt; if (flash.age > 0.35) flash = null; }
+    if (shake > 0) shake = Math.max(0, shake - dt * 40);
     // Drawing the sky is the costly part: skip it while the game is scrolled out of view.
     if (skyVisible) draw();
     requestAnimationFrame(frame);
@@ -558,12 +557,19 @@ function init(root: HTMLElement) {
     G.step(game, input(), dt);
     for (const e of game.events) {
       if (e.type === 'rx') {
-        beep(1250, 70, 'square', 0.03);
+        beep(1250, 90, 'square', 0.05);
         const sat = G.satPosition(game.level, game.t / game.level.duration);
-        if (!reduced.matches) pops.push({ x: toX(sat.az), y: toY(sat.el) - 18, text: `+${e.points}`, age: 0 });
+        if (!reduced.matches) pops.push({ x: toX(sat.az), y: toY(sat.el) - 18, text: `+${e.points}`, age: 0, kind: 'ok' });
+        flash = { kind: 'ok', age: 0 };
+        try { navigator.vibrate?.(15); } catch { /* no haptic */ }
         if (mode === 'live' && e.reading) sky?.sendPacket({ ...e.reading, slot: liveSlot } as PacketNote);
       } else if (e.type === 'lost') {
-        beep(180, 120, 'sawtooth', 0.03);
+        beep(160, 180, 'sawtooth', 0.06);
+        const sat = G.satPosition(game.level, game.t / game.level.duration);
+        if (!reduced.matches) pops.push({ x: toX(sat.az), y: toY(sat.el) - 8, text: 'LOST', age: 0, kind: 'miss' });
+        flash = { kind: 'miss', age: 0 };
+        shake = 9;
+        try { navigator.vibrate?.([25, 40, 25]); } catch { /* no haptic */ }
         announce(`Packet ${e.seq} lost. Signal too weak for SF${game.sf}.`, false);
       } else if (e.type === 'safe') {
         beep(120, 400, 'triangle'); announce('Battery low. The satellite is in safe mode and stopped sending data.');
@@ -653,10 +659,8 @@ function init(root: HTMLElement) {
   // ---- HUD (HTML, so it is readable and zoomable) ----
   const nowEl = $<HTMLParagraphElement>('[data-now]');
   /** The "what to do now" line: one instruction, and a link to that step on the page. */
-  function sayNow(stepId: string, text: string) {
-    const i = STEPS.findIndex(s => s.id === stepId);
-    const html = `<span class="now-n">Step ${i + 1} of ${STEPS.length}</span> ${text} <a href="#step-${stepId}">How?</a>`;
-    if (nowEl.dataset.html !== html) { nowEl.innerHTML = html; nowEl.dataset.html = html; }
+  function sayNow(_stepId: string, text: string) {
+    if (nowEl.dataset.html !== text) { nowEl.textContent = text; nowEl.dataset.html = text; }
   }
   const hudEl = {
     snr: $('[data-snr]'), bar: $<HTMLElement>('[data-snr-bar]'), floor: $<HTMLElement>('[data-snr-floor]'),
@@ -699,7 +703,7 @@ function init(root: HTMLElement) {
     put(receiverHud.gain, receiver.gainDb + ' dB');
     put(receiverHud.level, receiver.level + '%');
     sfButtons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.sf) === game!.sf)));
-    if (!running) sayNow('start', 'Press Start when you are ready.');
+    if (!running) sayNow('start', game.done ? 'Pass over. Try again, or pick another level.' : 'The satellite is about to rise.');
     else if (countdown > 0) sayNow('track', 'Get ready: the satellite rises on the left.');
     else if (paused) sayNow('start', 'Paused. Press Resume to keep going.');
     else if (game.safe) sayNow('battery', 'The battery is low. Press Sending to let the satellite rest.');
@@ -742,6 +746,10 @@ function init(root: HTMLElement) {
     const w = W(), h = H();
     if (!w || !h) return;
     const t = performance.now() / 1000;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (shake > 0 && !reduced.matches) {
+      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
     const gy = h - pad.b;
     const g = ctx.createLinearGradient(0, 0, 0, gy);
     g.addColorStop(0, '#070b2e'); g.addColorStop(0.55, '#1a2470'); g.addColorStop(0.85, '#4b3a8f'); g.addColorStop(1, '#c46a7a');
@@ -778,7 +786,7 @@ function init(root: HTMLElement) {
       const aim = game ? Math.atan2(toY(game.ant.el) - dy, toX(game.ant.az) - dx) : -Math.PI / 2;
       ctx.fillStyle = '#5f6aa8'; ctx.fillRect(dx - 2, dy, 4, 16); ctx.fillRect(dx - 9, dy + 14, 18, 4);
       ctx.save(); ctx.translate(dx, dy); ctx.rotate(aim + Math.PI / 2);
-      ctx.fillStyle = '#d9def5'; ctx.beginPath(); ctx.ellipse(0, 0, 13, 6, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#d9def5'; ctx.beginPath(); ctx.ellipse(0, 0, 13, 6, 0, 0, Math.PI); ctx.fill();
       ctx.strokeStyle = '#d9def5'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, -11); ctx.stroke();
       ctx.fillStyle = game && game.locked ? '#7ff0a8' : '#ffd23f'; ctx.beginPath(); ctx.arc(0, -12, 2.2, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
@@ -819,29 +827,36 @@ function init(root: HTMLElement) {
     // Satellite
     if (!game.done && p > 0) {
       const x = toX(sat.az), y = toY(sat.el);
+      const downlink = Math.atan2(gy + 6 - y, w / 2 - x);
       if (game.transmit && !game.safe) {
         const halo = ctx.createRadialGradient(x, y, 0, x, y, 26);
         halo.addColorStop(0, shade ? 'rgba(160,170,210,.35)' : 'rgba(255,220,120,.45)'); halo.addColorStop(1, 'rgba(255,220,120,0)');
         ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, 26, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.5;
         const rr = reduced.matches ? [14] : [0, 1].map(i => 10 + ((t * 18 + i * 9) % 18));
-        for (const r of rr) { ctx.globalAlpha = 1 - (r - 10) / 18; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); }
+        for (const r of rr) { ctx.globalAlpha = 1 - (r - 10) / 18; ctx.beginPath(); ctx.arc(x, y, r, downlink - .52, downlink + .52); ctx.stroke(); }
         ctx.globalAlpha = 1;
       }
+      // The sprite's antenna points along local -Y. Turn that side toward the ground station.
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(downlink + Math.PI / 2);
+      const sx = 0, sy = 0;
       // Solar panels with cells, a gold body and a little antenna
       for (const side of [-1, 1]) {
-        const px = side < 0 ? x - 22 : x + 8;
-        ctx.fillStyle = shade ? '#3f4668' : '#2f63c9'; ctx.fillRect(px, y - 5, 14, 10);
+        const px = side < 0 ? sx - 22 : sx + 8;
+        ctx.fillStyle = shade ? '#3f4668' : '#2f63c9'; ctx.fillRect(px, sy - 5, 14, 10);
         ctx.strokeStyle = shade ? '#59607e' : '#a4c9ff'; ctx.lineWidth = 1;
-        ctx.strokeRect(px + .5, y - 4.5, 13, 9);
-        ctx.beginPath(); ctx.moveTo(px + 7, y - 5); ctx.lineTo(px + 7, y + 5); ctx.moveTo(px, y); ctx.lineTo(px + 14, y); ctx.stroke();
-        ctx.fillStyle = '#9aa3c8'; ctx.fillRect(side < 0 ? x - 8 : x + 6, y - 1, 2, 2);
+        ctx.strokeRect(px + .5, sy - 4.5, 13, 9);
+        ctx.beginPath(); ctx.moveTo(px + 7, sy - 5); ctx.lineTo(px + 7, sy + 5); ctx.moveTo(px, sy); ctx.lineTo(px + 14, sy); ctx.stroke();
+        ctx.fillStyle = '#9aa3c8'; ctx.fillRect(side < 0 ? sx - 8 : sx + 6, sy - 1, 2, 2);
       }
-      const body = ctx.createLinearGradient(x - 6, y - 6, x + 6, y + 6);
+      const body = ctx.createLinearGradient(sx - 6, sy - 6, sx + 6, sy + 6);
       body.addColorStop(0, shade ? '#a0a6c0' : '#fff2b0'); body.addColorStop(1, shade ? '#6a7092' : '#e0a91c');
-      ctx.fillStyle = body; ctx.fillRect(x - 6, y - 6, 12, 12);
-      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.strokeRect(x - 5.5, y - 5.5, 11, 11);
-      ctx.strokeStyle = '#e8ecff'; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 4, y - 13); ctx.stroke();
+      ctx.fillStyle = body; ctx.fillRect(sx - 6, sy - 6, 12, 12);
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.strokeRect(sx - 5.5, sy - 5.5, 11, 11);
+      ctx.strokeStyle = '#e8ecff'; ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx, sy - 13); ctx.stroke();
+      ctx.restore();
       if (game.safe) { ctx.fillStyle = '#ef6b6c'; ctx.fillText('SAFE MODE', x + 10, y + 18); }
     }
     // Noise burst
@@ -884,9 +899,29 @@ function init(root: HTMLElement) {
       const way = [sat.el > game.ant.el + 3 ? 'up' : sat.el < game.ant.el - 3 ? 'down' : '', sat.az > game.ant.az + 3 ? 'right' : sat.az < game.ant.az - 3 ? 'left' : ''].filter(Boolean).join(' and ');
       if (way) coachHint(`Move the circle ${way} to find the satellite.`);
     }
-    // Floating points
-    ctx.font = '800 16px Inter, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(6,10,32,.85)'; ctx.lineJoin = 'round';
-    for (const pop of pops) { ctx.globalAlpha = Math.max(0, 1 - pop.age / 1.2); ctx.fillStyle = '#7ff0a8'; const py = pop.y - pop.age * 28; ctx.strokeText(pop.text, pop.x - 14, py); ctx.fillText(pop.text, pop.x - 14, py); }
+    // Catch vs miss juice
+    if (flash && !reduced.matches) {
+      const a = Math.max(0, 1 - flash.age / 0.35);
+      ctx.fillStyle = flash.kind === 'ok' ? `rgba(127,240,168,${0.22 * a})` : `rgba(239,107,108,${0.28 * a})`;
+      ctx.fillRect(0, 0, w, h - pad.b);
+      ctx.strokeStyle = flash.kind === 'ok' ? `rgba(127,240,168,${0.9 * a})` : `rgba(239,107,108,${0.95 * a})`;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, w - 6, h - pad.b - 6);
+    }
+    ctx.font = '800 18px Inter, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(6,10,32,.85)'; ctx.lineJoin = 'round';
+    for (const pop of pops) {
+      ctx.globalAlpha = Math.max(0, 1 - pop.age / 1.2);
+      ctx.fillStyle = pop.kind === 'miss' ? '#ff8a8a' : '#7ff0a8';
+      const py = pop.kind === 'miss' ? pop.y + pop.age * 22 : pop.y - pop.age * 32;
+      const px = pop.x - (pop.kind === 'miss' ? 22 : 14);
+      ctx.strokeText(pop.text, px, py); ctx.fillText(pop.text, px, py);
+      if (pop.kind === 'ok' && pop.age < 0.35) {
+        ctx.strokeStyle = `rgba(127,240,168,${1 - pop.age / 0.35})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(pop.x, pop.y + 10, 12 + pop.age * 40, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(6,10,32,.85)'; ctx.lineWidth = 4;
+      }
+    }
     ctx.globalAlpha = 1;
     // Countdown and live waiting
     ctx.font = '900 64px Inter, sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -913,7 +948,6 @@ function init(root: HTMLElement) {
     const want = params.get('level'), wantMode = params.get('mode');
     const i = want ? G.LEVELS.findIndex(l => String(l.id) === want || slug(l.name) === want) : -1;
     if (i < 0 && wantMode !== 'live' && wantMode !== 'levels') return false;
-    linkedEntry = true;
     if (wantMode === 'live') {
       if (mode !== 'live') tabs.find(t => t.dataset.mode === 'live')?.click();
       bringIntoView();
@@ -925,8 +959,10 @@ function init(root: HTMLElement) {
       levelIndex = locked ? 0 : i;
       while (locked && levelIndex < i && unlocked(levelIndex + 1)) levelIndex++;
     }
+    holdStart = locked;
     if (mode !== 'missions') tabs.find(t => t.dataset.mode === 'missions')?.click();
     else ready();
+    holdStart = false;
 
     if (locked) {
       show(`<h3>Level ${i + 1}: ${G.LEVELS[i].name} is locked</h3>

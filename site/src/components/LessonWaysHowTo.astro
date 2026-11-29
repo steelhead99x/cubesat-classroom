@@ -1,0 +1,44 @@
+---
+// The short how-to at the top of /quests/: the two ways through a lesson, and one example
+// tutor session, written by hand and labelled as an example.
+import { repo } from '../hubs.mjs';
+import { mcpSetup } from '../lib/lesson-ways.mjs';
+---
+<section class="grid gap-5 lg:grid-cols-2" aria-labelledby="two-ways-title">
+  <h2 id="two-ways-title" class="text-2xl lg:col-span-2">Two ways to do a lesson</h2>
+  <div class="border-2 border-line bg-white p-5">
+    <h3 class="text-lg">Click through, nothing else needed</h3>
+    <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-muted">
+      <li>Pick your level above, then open a lesson.</li>
+      <li>Do each step. Tick it, or press <strong class="text-ink">Done, next step</strong>. <strong class="text-ink">Back</strong> goes to the step before.</li>
+      <li>Compare your notes with <strong class="text-ink">Check your work</strong>, then mark the lesson done to earn its patch.</li>
+    </ol>
+    <p class="mt-3 text-sm text-muted">Your ticks and patches stay in this browser. There is no account, and nothing is sent anywhere.</p>
+  </div>
+  <div class="border-2 border-line bg-white p-5">
+    <h3 class="text-lg">With a real-time intelligence tutor</h3>
+    <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-muted">
+      <li>Set up the <a class="font-bold text-ink underline underline-offset-4" href={mcpSetup(repo)}>CubeSat Class MCP</a> in a real-time intelligence tool such as Grok, Claude, ChatGPT, Codex, Cursor or Gemini. It is read-only and needs no sign-in.</li>
+      <li>On a lesson page, choose <strong class="text-ink">With a real-time intelligence tutor</strong> and copy the prompt.</li>
+      <li>Paste it in. The tutor gives one step at a time, hints before answers, and a short quiz at the end.</li>
+    </ol>
+    <p class="mt-3 text-sm text-muted">Use a tool your school or family already has. Do not make an account just for this.</p>
+  </div>
+  <details id="sample-session" class="reference-panel lg:col-span-2">
+    <summary>Example tutor session: Make first contact, beginner</summary>
+    <p class="mt-4 text-sm text-muted">This is an example written by the CubeSat Classroom team to show how a session goes. It is not a recording, and a real tutor's words will be different.</p>
+    <div class="sample-session mt-4 text-ink">
+      <p class="tutor"><b>Tutor</b>Lesson 1, Make first contact, beginner level. It has 3 steps. Step 1: on the lesson page, press <strong>Ask for a reading</strong>. What does the mission log say?</p>
+      <p class="learner"><b>Learner</b>The satellite answered: 20.5 °C, 3.917 V, 460 lx.</p>
+      <p class="tutor"><b>Tutor</b>That is one reading. Step 2: copy the three numbers into your notes with their units. What does "lx" stand for?</p>
+      <p class="learner"><b>Learner</b>Not sure. Hint?</p>
+      <p class="tutor"><b>Tutor</b>It goes with the light sensor. It is a unit of brightness that starts with "lu".</p>
+      <p class="learner"><b>Learner</b>Lux.</p>
+      <p class="tutor"><b>Tutor</b>Right. Step 3: press the button two more times. Which number changes the most?</p>
+      <p class="learner"><b>Learner</b>Light. It went from 460 to 0.</p>
+      <p class="tutor"><b>Tutor</b>The practice satellite spends part of each cycle in Earth's shadow, where its light sensor reads 0. Quiz, question 1 of 3: a note says "temperature 20" with no unit. What could someone get wrong?</p>
+      <p class="learner"><b>Learner</b>They might think it's 20 °F, which is below freezing.</p>
+      <p class="tutor"><b>Tutor</b>Correct. Now check your work: do all three of your readings have a unit next to every number?</p>
+    </div>
+  </details>
+</section>
