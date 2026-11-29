@@ -1,6 +1,6 @@
-# Public AI skills
+# Public skills for real-time intelligence
 
-These skills package what the project learned designing its printed hardware, so an AI assistant can follow the same rules. They're plain folders with a `SKILL.md` each, in [.claude/skills/](../.claude/skills/), under the repository's license.
+These skills package what the project learned designing its printed hardware, so an assistant can follow the same rules. They're plain folders with a `SKILL.md` each, in [.claude/skills/](../.claude/skills/), under the repository's license.
 
 | Skill | Use it when |
 | --- | --- |

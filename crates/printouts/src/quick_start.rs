@@ -1,6 +1,6 @@
 //! The one-page printable quick start, `output/pdf/cubesat-classroom-quick-start.pdf`.
 //!
-//! The installer address comes from `site/src/hubs.mjs` and the AI setup prompt
+//! The installer address comes from `site/src/hubs.mjs` and the setup prompt
 //! from `docs/quick-start.md`, so the printout always matches the site.
 
 use std::path::Path;
@@ -52,12 +52,12 @@ pub fn installer_url(hubs_mjs: &str) -> Result<String, String> {
     ))
 }
 
-/// The AI setup prompt: the first ```` ```text ```` block in the guide.
+/// The setup prompt: the first ```` ```text ```` block in the guide.
 ///
 /// # Errors
 /// If the guide has no such block.
 pub fn setup_prompt(guide: &str) -> Result<String, String> {
-    let missing = || "could not find the AI setup prompt in docs/quick-start.md".to_string();
+    let missing = || "could not find the setup prompt in docs/quick-start.md".to_string();
     let start = guide.find("\n```text\n").ok_or_else(missing)? + "\n```text\n".len();
     let end = guide[start..].find("\n```").ok_or_else(missing)?;
     Ok(guide[start..start + end].to_string())
@@ -152,7 +152,7 @@ pub fn blocks(installer: &str, prompt: &str) -> Vec<Block> {
         ),
     ]));
     out.push(h2("1. Start the station"));
-    out.push(para(Rich::new().b("With an AI assistant.").t(
+    out.push(para(Rich::new().b("With a real-time intelligence assistant.").t(
         " Copy this prompt into Claude, Codex, Grok, or another assistant.",
     )));
     out.push(Block::Para {

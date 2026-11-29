@@ -8,7 +8,7 @@ Everything builds toward **proposed in-person workshops** (if partners agree), w
 
 ## The idea in one paragraph
 
-The website is the introduction: anyone can try the practice ground station and five example quests with no account. The repository is the full experience: the real station, every quest, the hardware labs, and quest-guide instructions any AI assistant can follow. A paid plan offers that full guided experience hosted for a classroom, with strict guardrails, so teachers and students never need an AI account of their own.
+The website is the introduction: anyone can try the practice ground station and five example quests with no account. The repository is the full experience: the real station, every quest, the hardware labs, and quest-guide instructions any real-time intelligence assistant can follow. A paid plan offers that full guided experience hosted for a classroom, with strict guardrails, so teachers and students never need an account with a real-time intelligence service of their own.
 
 ## Three paths
 
@@ -17,7 +17,7 @@ The website is the introduction: anyone can try the practice ground station and 
 | Price | Free | Free, open source | TBD (to be decided; not priced yet) |
 | Account | None | None | One adult account holder (teacher, guardian or mentor); students join with a class code |
 | What you get | Browser station, 5 example quests at 3 levels, mission patches | Real Rust station over two MoQ relays, full quest board, balloon lab, CAD, hardware quests | Everything in "Run it yourself", plus a hosted quest guide with classroom guardrails |
-| AI | None | Your own assistant, using [AGENTS.md](../AGENTS.md) | Hosted guide on Claude Sonnet 5.5 through the Anthropic API |
+| Real-time intelligence | None | Your own assistant, using [AGENTS.md](../AGENTS.md) | Hosted guide on Claude Sonnet 5.5 through the Anthropic API |
 | Data kept | Patches in your browser only | Whatever you keep locally | Minimal; see "Privacy" |
 
 ### Possible Crew Plus benefits (pick the ones that matter)
@@ -39,7 +39,7 @@ A no-signup taste of the guide could run on the website with these limits:
 
 - **Menu questions only.** Visitors pick from suggested questions about the current quest. There is no free-text box, so there is nothing to misuse and no personal information to collect.
 - **About 10 questions per device per day**, enforced with a hashed, rotating identifier (see "Limits").
-- **Clear disclosure** that answers come from an AI, with a link to the guardrails below.
+- **Clear disclosure** that answers come from real-time intelligence, with a link to the guardrails below.
 
 ## Limits
 
@@ -75,7 +75,7 @@ The same rules apply to the hosted guide and to [AGENTS.md](../AGENTS.md) for pe
 - It does not fill in crew logs or answer the "talk it over" questions for the student.
 
 **Protects students.**
-- It says it is an AI.
+- It says it is a real-time intelligence agent.
 - It never asks for names, ages, schools, locations, photos or contact details. If a student shares them, it tells them not to.
 - It does not discuss violence, self-harm, dating or other unsafe topics. It points the student to a trusted adult, and in a hosted class it flags the conversation to the teacher.
 
@@ -93,7 +93,7 @@ The same rules apply to the hosted guide and to [AGENTS.md](../AGENTS.md) for pe
 ## Privacy and compliance
 
 - **API, not a personal subscription.** The hosted guide must use an Anthropic API key from the Claude Console under Anthropic's commercial terms. Personal Claude subscriptions cannot be used to serve other people.
-- **Minors.** Anthropic's guidelines for organizations whose products let minors use its models require several safeguards: age verification, content filtering, monitoring and reporting, educational resources on safe use, an AI disclosure, compliance with laws such as COPPA, and a public statement of that compliance. [Anthropic: guidelines for organizations serving minors](https://support.claude.com/en/articles/9307344-responsible-use-of-anthropic-s-models-guidelines-for-organizations-serving-minors)
+- **Minors.** Anthropic's guidelines for organizations whose products let minors use its models require several safeguards: age verification, content filtering, monitoring and reporting, educational resources on safe use, a disclosure that answers come from real-time intelligence, compliance with laws such as COPPA, and a public statement of that compliance. [Anthropic: guidelines for organizations serving minors](https://support.claude.com/en/articles/9307344-responsible-use-of-anthropic-s-models-guidelines-for-organizations-serving-minors)
 - **Who holds the account.** Paid accounts belong to adults, meaning teachers, guardians or mentors. Sign-in should accept hosted Git services through OAuth (GitHub, GitLab.com and Codeberg), not one provider only. Self-hosted Git servers are not supported. Adults without a Git account can sign in with a phone number and a one-time code. Students never give a phone number. Students use a class code and a nickname. No student email or name is collected.
 - **COPPA and school privacy rules** need review by someone qualified before launch, as does a published privacy policy.
 
