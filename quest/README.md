@@ -179,6 +179,7 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Add the Read the Beacon telemetry game](/quest/m0/read-the-beacon.md)
 - [Add the Hold the Point attitude-control game](/quest/m0/hold-the-point.md)
 - [Prepare the CubeSat Classroom plugin store listing](/quest/m0/plugin-store-listing.md)
+- [Store: pin the Grok catalog to the exact #145 merge commit](/quest/m0/store-pin-merged-145.md)
 - [Describe the learning connector in Privacy and Terms, and add a support page](/quest/m0/connector-privacy-and-support.md)
 - [Add a read-only learning MCP server, plugin and skill for cubesatclass.org](/quest/m0/learning-mcp.md)
 - [Rate-limit IPv6 callers of the learning MCP server by their /64](/quest/m0/mcp-ipv6-rate-limit.md)

@@ -42,6 +42,7 @@ Needs the MCP and plugin PRs (other worker)
 - [ ] Final MCP address. `https://mcp.cubesatclass.org/mcp` is only proposed. The server's path is `/mcp`.
 - [ ] `mcp/plugin/cubesat-class/` merged (the MCP worker's PR) with a manifest, `.mcp.json`, the skill, a README that declares the network endpoint and "no credentials", and `assets/logo.svg`. Compare with the drafts in `grok/`.
 - [ ] The root `.claude-plugin/marketplace.json` from the MCP worker's PR (Grok Build reads it too)
+- [ ] Pin the catalog to the exact #145 merge commit on main: `node scripts/check-pin.mjs` prints it, and `node scripts/check-pin.mjs <sha>` must pass before any form or PR uses it. Then run `bash grok/dry-run.sh <sha>`. Never pin HEAD.
 
 Needs the project owner
 - [ ] OK to deploy the MCP Worker and add its address. Nothing is deployed.
