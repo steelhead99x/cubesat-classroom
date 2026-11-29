@@ -1,10 +1,10 @@
 # Mission patches you can print
 
-The 11 quest patches from the [quests page](https://cubesatclass.org/quests/), as flat three-colour prints about 75 × 73 mm and 2.8 mm thick. They're the same art as on the website: one file, [site/src/patch-art.json](../../site/src/patch-art.json), draws both.
+The lesson patches from the [quests page](https://cubesatclass.org/quests/), as flat three-colour prints about 75 × 73 mm and 2.8 mm thick. They're the same art as on the website: one file, [site/src/patch-art.json](../../site/src/patch-art.json), draws both.
 
 > **Status: design-checked, not yet printed.** Every rule below is checked in code. Print the [test coupon](#print-the-coupon-first) before a full patch, and record what you find.
 
-![The 11 mission patches](preview/all.png)
+![Examples of mission patches](preview/all.png)
 
 | Patch | Quest | File |
 | --- | --- | --- |
@@ -19,6 +19,14 @@ The 11 quest patches from the [quests page](https://cubesatclass.org/quests/), a
 | Sky watcher | Predict a space station pass | [predict-a-pass.3mf](print/predict-a-pass.3mf) |
 | Band rules | Who may transmit? | [who-may-transmit.3mf](print/who-may-transmit.3mf) |
 | Apogee guess | Predict a rocket flight | [predict-a-rocket.3mf](print/predict-a-rocket.3mf) |
+| Power budget | Keep the Lights On | [keep-the-lights-on.3mf](print/keep-the-lights-on.3mf) |
+| Link budget | Make the Link | [make-the-link.3mf](print/make-the-link.3mf) |
+| Attitude | Hold the Point | [hold-the-point.3mf](print/hold-the-point.3mf) |
+| Telemetry | Read the Beacon | [read-the-beacon.3mf](print/read-the-beacon.3mf) |
+| Pick orbit | Pick the Orbit | [pick-the-orbit.3mf](print/pick-the-orbit.3mf) |
+| Soft landing | Recovery Clock | [recovery-clock.3mf](print/recovery-clock.3mf) |
+| Pressure log | Balloon Watch | [balloon-watch.3mf](print/balloon-watch.3mf) |
+| Crew count | Swarm Count | [swarm-count.3mf](print/swarm-count.3mf) |
 
 Previews of each are in [preview/](preview/).
 

@@ -1,4 +1,5 @@
 ---
+import { getCollection } from 'astro:content';
 import { Image } from 'astro:assets';
 import cover from '../../assets/games/classroom-games-cover.png';
 import Base from '../../layouts/Base.astro';
@@ -10,6 +11,8 @@ import { icon } from '../../games/icons.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 import { FIELD_GAMES } from '../../games/field-games.mjs';
+const lessons = new Map((await getCollection('quests')).filter(quest => quest.data.tool?.href.startsWith('/games/'))
+  .map(quest => [base + quest.data.tool!.href.split('#')[0], quest.id]));
 const games = [
   {
     href: base + '/games/catch-the-pass/',
@@ -59,7 +62,7 @@ const games = [
   {
     href: base + '/games/read-the-beacon/',
     name: 'Read the Beacon',
-    text: 'Decode a short telemetry frame, trust it only when the CRC passes, and repair a flipped nibble when you cannot ask again.',
+    text: 'Decode a short telemetry frame, keep it when the CRC passes, and request a clean copy when it fails.',
     mode: 'Solo or live crew challenge',
     time: 'About 2 minutes',
     theme: 'beacon',
@@ -100,7 +103,10 @@ const games = [
               <li><Fragment set:html={icon('crew', 16)} />{game.mode}</li>
               <li><Fragment set:html={icon('clock', 16)} />{game.time}</li>
             </ul>
-            <a class="button play" href={game.href}><Fragment set:html={icon('start', 18)} />Play {game.name}</a>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <a class="button play" href={game.href}><Fragment set:html={icon('start', 18)} />Play {game.name}</a>
+              {lessons.has(game.href) && <a class="tap underline underline-offset-4" href={`${base}/quests/${lessons.get(game.href)}/`}>Lesson <span class="sr-only">for {game.name}</span></a>}
+            </div>
           </div>
         </li>
       ))}

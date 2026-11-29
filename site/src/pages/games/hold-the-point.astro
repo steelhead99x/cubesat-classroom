@@ -22,7 +22,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <section class="htp mt-5" data-htp aria-labelledby="htp-title">
       <h2 id="htp-title" class="sr-only">Game</h2>
       <div class="top">
-        <div class="tabs" role="tablist" aria-label="Play mode">
+        <div class="tabs" role="group" aria-label="Play mode">
           <button type="button" data-mode="missions" aria-pressed="true"><Fragment set:html={icon('levels')} /> Levels</button>
           <button type="button" data-mode="live" aria-pressed="false"><Fragment set:html={icon('globe')} /> Play with others</button>
         </div>
