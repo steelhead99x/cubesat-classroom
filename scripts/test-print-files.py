@@ -48,6 +48,8 @@ class PrintFilesTest(unittest.TestCase):
         checker['compare_stls'](original, original)
         for change, message in (
             (b'X' + original[1:], 'STL header changed'),
+            (original[:-1], 'invalid binary STL length'),
+            (original + b'\x00', 'invalid binary STL length'),
             (original[:132] + b'\xff\xff' + original[134:], 'nonzero STL facet attributes'),
             (original[:84] + struct.pack('<f', float('nan')) + original[88:], 'invalid STL facet normal'),
         ):
