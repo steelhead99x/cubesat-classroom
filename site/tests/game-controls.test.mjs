@@ -30,6 +30,9 @@ test('game controls preserve native activation and show the multiplayer board', 
       await mute.press('Space');
       assert.equal(await mute.getAttribute('aria-pressed'), initial, game);
       assert.equal(await page.locator('[data-class-panel]').isVisible(), false, game);
+      const headerLink = page.locator('header a[href]').first();
+      await headerLink.press('m');
+      assert.equal(await mute.getAttribute('aria-pressed'), initial, game);
 
       if (game === 'hold-the-point') {
         await page.locator('[data-act=start]').click();
@@ -50,6 +53,36 @@ test('game controls preserve native activation and show the multiplayer board', 
       await page.locator('[data-class-panel]').waitFor({ state: 'hidden' });
       await page.close();
     }
+
+    const catchPage = await browser.newPage();
+    catchPage.setDefaultTimeout(5_000);
+    await catchPage.goto(origin + '/games/catch-the-pass/');
+    const transmitter = catchPage.locator('[data-tx]');
+    const wasTransmitting = await transmitter.getAttribute('aria-pressed');
+    await catchPage.locator('canvas[aria-describedby="ctp-keys"]').focus();
+    await catchPage.keyboard.down('Space');
+    const transmitting = await transmitter.getAttribute('aria-pressed');
+    assert.notEqual(transmitting, wasTransmitting);
+    await catchPage.keyboard.down('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), transmitting);
+    await catchPage.keyboard.up('Space');
+    await catchPage.close();
+
+    const rockoon = await browser.newPage();
+    rockoon.setDefaultTimeout(5_000);
+    await rockoon.addInitScript(() => localStorage.setItem('rockoon-battle:how-to-seen', '1'));
+    await rockoon.goto(origin + '/games/rockoon-wars/');
+    const launch = rockoon.locator('[data-fire]');
+    await rockoon.locator('[data-fire]:enabled[aria-disabled=false]').waitFor();
+    await launch.focus();
+    await rockoon.keyboard.down('Enter');
+    await rockoon.getByRole('button', { name: 'Release rocket', exact: true }).waitFor();
+    await rockoon.keyboard.down('Enter');
+    assert.equal(await launch.textContent(), 'Release rocket');
+    await rockoon.keyboard.up('Enter');
+    await launch.press('Enter');
+    await rockoon.getByText('Rocket released', { exact: true }).first().waitFor();
+    await rockoon.close();
   } finally {
     await browser?.close();
     await close();

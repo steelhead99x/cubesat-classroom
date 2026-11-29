@@ -70,7 +70,7 @@ function init(root: HTMLElement) {
   })();
 
   let levelIndex = 0, game: Game | null = null, running = false, helpOpen = false;
-  let raf = 0, lastTs = 0, drag: 'alt' | 'inc' | 'raan' | null = null, hover: 'alt' | 'inc' | 'raan' | null = null;
+  let raf = 0, lastTs = 0, drag: { kind: 'alt' | 'inc' | 'raan'; pointerId: number } | null = null, hover: 'alt' | 'inc' | 'raan' | null = null;
   let animT = 0, flashHit = 0;
   const mayFlash = flashGuard();
   /** Until the player first moves the orbit, the guidance line shows the mission brief. */
@@ -378,6 +378,7 @@ function init(root: HTMLElement) {
   }
 
   function start() {
+    drag = null;
     const level = G.LEVELS[levelIndex];
     game = G.createGame(level, (Math.random() * 0xffff) | 0);
     running = true; helpOpen = false; lastTs = 0; animT = 0; touched = false;
@@ -395,14 +396,14 @@ function init(root: HTMLElement) {
     afterLaunch();
   }
 
-  function openHelp() { helpOpen = true; setOverlay(helpCard()); }
+  function openHelp() { drag = null; helpOpen = true; setOverlay(helpCard()); }
   function closeHelp() { helpOpen = false; setOverlay(null); if (!running) start(); }
 
   canvas.addEventListener('pointerdown', ev => {
-    if (!game || game.launched || !running || helpOpen) return;
+    if (drag || ev.button !== 0 || !game || game.launched || !running || helpOpen) return;
     const kind = hitHandle(canvasPoint(ev));
     if (!kind) return;
-    drag = kind;
+    drag = { kind, pointerId: ev.pointerId };
     canvas.setPointerCapture(ev.pointerId);
     ev.preventDefault();
   });
@@ -410,24 +411,26 @@ function init(root: HTMLElement) {
     const p = canvasPoint(ev);
     hover = hitHandle(p);
     canvas.style.cursor = hover ? (hover === 'raan' ? 'grab' : 'ns-resize') : 'default';
-    if (!drag || !game) return;
+    if (!drag || drag.pointerId !== ev.pointerId || !game) return;
     const { cy, r } = layout();
-    if (drag === 'inc') {
+    if (drag.kind === 'inc') {
       const next = Math.max(G.INC_MIN, Math.min(G.INC_MAX, 90 - ((p.y - cy) / r) * 70));
       if (Math.abs(next - game.incDeg) >= 0.4) sound.tick();
       G.setInc(game, next);
-    } else if (drag === 'alt') {
+    } else if (drag.kind === 'alt') {
       const d = Math.hypot(p.x - layout().cx, p.y - cy);
       const next = G.ALT_MIN + (d / (r * 1.5) - 0.8) * (G.ALT_MAX - G.ALT_MIN);
       G.setAlt(game, next);
-    } else if (drag === 'raan') {
+    } else if (drag.kind === 'raan') {
       const { cx } = layout();
       G.setRaan(game, Math.atan2(p.x - cx, cy - p.y) * 180 / Math.PI);
     }
     paintHud();
   });
-  canvas.addEventListener('pointerup', () => { drag = null; });
-  canvas.addEventListener('pointercancel', () => { drag = null; });
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    canvas.addEventListener(event, ev => { if (drag?.pointerId === ev.pointerId) drag = null; });
+  }
+  window.addEventListener('blur', () => { drag = null; });
 
   $('[data-pause]').addEventListener('click', () => start());
   $('[data-restart]').addEventListener('click', () => start());
@@ -462,8 +465,9 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (!useGameShortcut(ev)) return;
+    if (!useGameShortcut(ev, root)) return;
     const k = ev.key;
+    if (ev.repeat && !k.startsWith('Arrow') && k !== '[' && k !== ']') return;
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!running || game?.ended) start(); else doLaunch(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
     else if (k === 'm' || k === 'M') { ev.preventDefault(); sound.setMuted(!sound.muted); paintMute(); }

@@ -301,7 +301,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     else if (act === 'next') { if (levelIndex + 1 < cfg.levels.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (!useGameShortcut(ev)) return;
+    if (!useGameShortcut(ev, root) || ev.repeat) return;
     if (cfg.key?.(ev, running && !paused ? game : null)) { ev.preventDefault(); return; }
     const k = ev.key;
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
