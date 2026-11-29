@@ -109,3 +109,42 @@ test('the satellite angle is -90° at rise, 0° overhead and 90° at set', () =>
   assert.equal(G.satAngle(0.5), 0);
   assert.equal(G.satAngle(1), 90);
 });
+
+test('pointer aim round-trips through the screen CTM within 0.1°', () => {
+  // Screen CTMs for the 640 x 400 viewBox: a 360 px phone, a 1280 px desktop
+  // letterboxed by preserveAspectRatio (xMidYMid meet), and a page scroll offset.
+  const ctms = [
+    { a: 360 / 640, b: 0, c: 0, d: 360 / 640, e: 0, f: 120 },
+    { a: 0.9, b: 0, c: 0, d: 0.9, e: 352, f: 64 },
+    { a: 1.5, b: 0, c: 0, d: 1.5, e: -12.5, f: -300 },
+  ];
+  for (const ctm of ctms) {
+    const inv = G.invertMatrix(ctm);
+    let worst = 0;
+    for (let deg = -90; deg <= 90; deg += 0.5) {
+      // Where the drawing puts this angle on screen ...
+      const screen = G.applyMatrix(ctm, G.skyX(deg), 200);
+      // ... and what aim a pointer at that spot asks for.
+      const svgPt = G.applyMatrix(inv, screen.x, screen.y);
+      const aim = G.aimFromSkyX(svgPt.x);
+      worst = Math.max(worst, Math.abs(aim - deg));
+      const g = G.createGame(G.LEVELS[0]);
+      G.setAim(g, aim);
+      assert.ok(Math.abs(g.aim - deg) < 0.1, `deg ${deg}: aim ${g.aim}`);
+    }
+    assert.ok(worst < 0.1, `worst ${worst}`);
+  }
+  // The old full-width mapping missed by up to 11.25° at the pass ends.
+  const old = (x) => -90 + 180 * (x / 640);
+  assert.ok(Math.abs(old(G.skyX(-90)) - -90) > 11);
+});
+
+test('game.ts aims through the inverse screen CTM and the drawing transform', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../src/games/make-the-link/game.ts', import.meta.url), 'utf8');
+  const aim = src.slice(src.indexOf('function aimFromEvent'), src.indexOf('function juice'));
+  assert.match(aim, /getScreenCTM\(\)/);
+  assert.match(aim, /aimFromSkyX/);
+  assert.doesNotMatch(aim, /getBoundingClientRect/);
+  assert.match(src, /svg\.setPointerCapture\(ev\.pointerId\)/);
+});
