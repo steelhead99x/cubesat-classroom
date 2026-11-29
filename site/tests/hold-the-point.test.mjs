@@ -135,3 +135,18 @@ for (const type of [...RELEASE_EVENTS, 'blur', 'visibilitychange']) {
     assert.equal(game.command, 0);
   });
 }
+
+test('another pointer cannot steer or end an active hold', () => {
+  const { stage, game, input } = holdHarness();
+  stage.dispatchEvent(pointer('pointerdown', 3));
+  stage.dispatchEvent(pointer('pointerdown', 4));
+  assert.deepEqual([...stage.captured], [3]);
+  G.setCommand(game, -1);
+  stage.dispatchEvent(pointer('pointermove', 4));
+  assert.equal(game.command, -1);
+  stage.dispatchEvent(pointer('pointerup', 4));
+  assert.equal(input.holding, true);
+  stage.dispatchEvent(pointer('pointerup', 3));
+  assert.equal(input.holding, false);
+  assert.equal(game.command, 0);
+});

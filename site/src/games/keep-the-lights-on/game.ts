@@ -314,7 +314,7 @@ function init(root: HTMLElement) {
     }
   });
   window.addEventListener('keydown', ev => {
-    if (!useGameShortcut(ev)) return;
+    if (!useGameShortcut(ev, root) || ev.repeat) return;
     const key = ev.key;
     if (key === 'Enter') {
       ev.preventDefault();

@@ -986,6 +986,8 @@ function start(root: HTMLElement) {
     if (mode === 'menu' || howto) return;
     const big = e.shiftKey ? 5 : 1;
     let handled = true;
+    // Enter auto-repeat on a focused Launch button must not also release the rocket.
+    if (e.repeat && e.key === 'Enter' && t.closest('[data-fire]')) { e.preventDefault(); return; }
     switch (e.key) {
       case 'ArrowLeft': adjust('angle', big); break;
       case 'ArrowRight': adjust('angle', -big); break;

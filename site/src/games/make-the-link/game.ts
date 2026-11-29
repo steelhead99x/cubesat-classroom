@@ -70,7 +70,7 @@ function init(root: HTMLElement) {
   };
   function showIdle() { running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
   function start() {
-    markHowto(); helpOpen = false; paused = false;
+    markHowto(); keys.clear(); helpOpen = false; paused = false;
     game = G.createGame(G.LEVELS[levelIndex]);
     running = true; last = performance.now(); lastPackets = 0; wasLinked = false; flash = null;
     root.dataset.playing = '1'; root.dataset.levels = '0';
@@ -78,9 +78,9 @@ function init(root: HTMLElement) {
     announce(`Started ${G.LEVELS[levelIndex].name}. Track the satellite as it rises.`);
     paintHud(); draw();
   }
-  function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); announce('Paused.'); }
+  function pause() { if (!running || !game || game.ended) return; keys.clear(); paused = true; setOverlay(pauseCard()); announce('Paused.'); }
   function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
+  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; keys.clear(); if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
   function closeHelp() {
     helpOpen = false; markHowto();
     if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
@@ -210,7 +210,7 @@ function init(root: HTMLElement) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (running && !paused && game && !game.ended) {
-      const dir = (keys.has('ArrowRight') || keys.has('d') || keys.has('D') ? 1 : 0) + (keys.has('ArrowLeft') || keys.has('a') || keys.has('A') ? -1 : 0);
+      const dir = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) + (keys.has('ArrowLeft') || keys.has('a') ? -1 : 0);
       if (dir) G.slewAim(game, dir, dt);
       G.step(game, {}, dt);
       juice(game);
@@ -247,13 +247,13 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (!useGameShortcut(ev)) return;
-    const key = ev.key;
-    if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(key)) { keys.add(key); ev.preventDefault(); }
+    if (!useGameShortcut(ev, root) || ev.repeat) return;
+    const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (running && !paused && ['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(key)) { keys.add(key); ev.preventDefault(); }
     if (key === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
-    else if (key === 'p' || key === 'P' || key === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
-    else if (key === '?' || key === 'h' || key === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (key === 'm' || key === 'M') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
+    else if (key === 'p' || key === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
+    else if (key === '?' || key === 'h') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
+    else if (key === 'm') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
     else if (game && !game.ended) {
       if (key === '1') { G.setPower(game, 10); paintHud(); }
       else if (key === '2') { G.setPower(game, 20); paintHud(); }
@@ -266,7 +266,7 @@ function init(root: HTMLElement) {
       else if (key === '9') { G.setAntenna(game, 'dish'); paintHud(); }
     }
   });
-  window.addEventListener('keyup', ev => { keys.delete(ev.key); });
+  window.addEventListener('keyup', ev => { keys.delete(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key); });
   window.addEventListener('blur', () => keys.clear());
 
   // ---- The class room over MoQ ----

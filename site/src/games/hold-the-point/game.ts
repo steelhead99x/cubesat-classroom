@@ -239,7 +239,7 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (!useGameShortcut(ev)) return;
+    if (!useGameShortcut(ev, root) || ev.repeat) return;
     const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
     if (running && !paused && ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'a', 'd', 's', ' '].includes(k)) { keys.add(k); ev.preventDefault(); }
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
