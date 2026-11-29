@@ -7,3 +7,7 @@ Record a provider contact route, applicable deployer and document revisions, a f
 ## Plan
 
 Use the [ISS deployment review](/docs/iss-deployment-review.md) to ask about the applicable interface agreement and exception process. Record a documented no-go if the provider declines. Keep the P1S-printable mechanical requirement in the decision.
+
+### Check your work
+
+You have the provider's name and contact route, the deployer and document revisions it named, a delivery window, and its written answer on fully printed rails, or a dated no-go. Each item cites the email or document it came from.
