@@ -1,12 +1,14 @@
+import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // Rockoon Battle rooms over Media over QUIC (MoQ).
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to one room,
-// hikd/games/rockoon-battle-v7/<CODE>, that lets this player publish only under its own id. Each
+// hikd/games/rockoon-battle-v8/<CODE>, that lets this player publish only under its own id. Each
 // player publishes one broadcast per relay session, <id>/<session>, with one track, `state`: its
 // whole snapshot (see room.mjs),
 // rewritten every few seconds so players who join late or reconnect catch up. Everyone replays
 // the same snapshots, so nothing but angles, powers, weapons and shop lists crosses the relay.
 import * as Moq from '@moq/net';
+import { connectRelay } from '../relay-connect';
 import { cleanSnapshot, ROOM_NAMESPACE } from './room.mjs';
 
 export type LinkStatus = 'off' | 'connecting' | 'live' | 'offline';
@@ -18,7 +20,7 @@ export interface LinkEvents {
 // The shape room.mjs's cleanSnapshot returns.
 export type Snapshot = NonNullable<ReturnType<typeof cleanSnapshot>>;
 
-interface Token { url: string; player: string; callsign: string; expires: number; ticket?: string }
+interface Token { url: string; player: string; callsign: string; expires: number; now?: number; ticket?: string }
 
 const HEARTBEAT_MS = 3_000;
 const PLAYER_ID = /^[0-9a-f]{12}$/;
@@ -27,7 +29,10 @@ const SESSION_ID = /^[0-9a-f]{8}$/;
 const sessionId = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('');
 
 export class RoomLink {
+  #crypto = roomCrypto();
+  #publisher = '';
   status: LinkStatus = 'off';
+  clockOffset = 0;
   callsign = '';
   player = '';
   readonly room: string;
@@ -71,6 +76,10 @@ export class RoomLink {
 
   /** Resolves true once connected (the player id and call sign are then known), false if not. */
   start(): Promise<boolean> {
+    if (this.#crypto.invalidInvite) {
+      this.#set('offline', PRIVATE_INVITE_ERROR);
+      return Promise.resolve(false);
+    }
     this.#ready?.(false);
     const ready = new Promise<boolean>(r => { this.#ready = r; });
     void this.#run();
@@ -84,7 +93,9 @@ export class RoomLink {
       this.#set('connecting');
       let token: Token;
       try {
+        const sentAt = performance.now();
         token = await this.#token();
+        this.#crypto.setClock(token.now, sentAt);
       } catch (error) {
         if (!live()) return; // cancelled while asking for a token
         this.#set('offline', (error as Error).message);
@@ -130,6 +141,7 @@ export class RoomLink {
     // After the first token (or after a reload, with the saved seat), keep the same seat (player
     // id) with the Worker's seat ticket.
     const seat = this.player && this.#ticket ? { player: this.player, ticket: this.#ticket } : {};
+    const sent = Date.now();
     const res = await fetch(this.#endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -141,6 +153,8 @@ export class RoomLink {
     const body = await res.json().catch(() => ({}));
     if (!res.ok || typeof body.url !== 'string') throw new Error(body.error ?? 'Online play is not available.');
     if (new URL(body.url).protocol !== 'https:') throw new Error('The relay must use https.');
+    const received = Date.now();
+    if (Number.isFinite(body.now) && received - sent < 5000) this.clockOffset = Math.round(body.now - (sent + received) / 2);
     return body as Token;
   }
 
@@ -149,7 +163,7 @@ export class RoomLink {
     this.callsign = token.callsign;
     this.#ticket = token.ticket ?? '';
     const origin = new Moq.Origin.Producer();
-    const connection = await Moq.Connection.connect({
+    const connection = await connectRelay({
       url: new URL(token.url), publish: origin.consume(), consume: origin, signal: AbortSignal.timeout(6_000),
     }).catch(error => { try { origin.close(); } catch { /* already closed */ } throw error; });
     if (!live()) {
@@ -172,8 +186,11 @@ export class RoomLink {
     // violation and closes its whole session; its reconnect then did the same to the first
     // player, and the room flickered for 15 to 50 seconds. The token lets a player publish under
     // its id and anything beneath it.
-    const broadcast = origin.createBroadcast(Moq.Path.from(token.player, sessionId()));
+    const path = Moq.Path.from(token.player, sessionId());
+    const broadcast = origin.createBroadcast(path);
+    this.#publisher = Moq.Path.parts(path).join('/');
     this.#track = broadcast.createTrack('state', { priority: 1 });
+    if (this.#crypto.privateRoom) this.#crypto.startProof(this.#publisher, broadcast.createTrack('freshness', { priority: 1 }));
     broadcast.announce();
     this.#set('live');
     this.#write();
@@ -218,11 +235,15 @@ export class RoomLink {
     const stopWatch = request.active.subscribe(broadcast => {
       for (const s of subs.splice(0)) s.close();
       if (!broadcast) return;
+      const proof = this.#crypto.privateRoom
+        ? this.#crypto.followProof(key.replace(/\/$/, ''), () => broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
+        : undefined;
+      if (proof) subs.push(proof);
       const state = broadcast.track('state').subscribe({ priority: 1 }).ordered();
       subs.push(state);
       void (async () => {
         for (;;) {
-          const msg = await state.readJson().catch(() => undefined);
+          const msg = await this.#crypto.read(state, key.replace(/\/$/, ''), 'state', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(state)) break;
           const clean = cleanSnapshot(msg);
           if (clean) try { this.#events.peer(id, clean as Snapshot); } catch (error) { console.warn('room peer handler failed', error); }
@@ -240,11 +261,12 @@ export class RoomLink {
 
   #write() {
     if (this.#track && this.status === 'live' && this.#snapshot) {
-      try { this.#track.writeJson(this.#snapshot); } catch { /* the session is closing */ }
+      try { this.#crypto.write(this.#track, this.#snapshot, this.#publisher, 'state'); } catch { /* the session is closing */ }
     }
   }
 
   #cleanup() {
+    this.#crypto.stopProof();
     clearInterval(this.#beat);
     const ids = new Set([...this.#peers.values()].map(p => p.id));
     for (const p of this.#peers.values()) p.close();

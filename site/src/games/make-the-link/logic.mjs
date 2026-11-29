@@ -50,6 +50,32 @@ export function setAim(game, deg) {
   return game;
 }
 
+// The pass is drawn from SVG x = 40 (sat at -90°) to x = 600 (sat at +90°) in a
+// 640 x 400 viewBox. Pointer input must use the same transform, inverted.
+export const SKY_X0 = 40;
+export const SKY_W = 560;
+export function skyX(deg) {
+  return SKY_X0 + ((deg + 90) / 180) * SKY_W;
+}
+export function aimFromSkyX(x) {
+  return -90 + ((x - SKY_X0) / SKY_W) * 180;
+}
+
+/** Invert a 2D affine matrix { a, b, c, d, e, f } (DOMMatrix layout). */
+export function invertMatrix(m) {
+  const det = m.a * m.d - m.b * m.c;
+  if (!det) return null;
+  return {
+    a: m.d / det, b: -m.b / det, c: -m.c / det, d: m.a / det,
+    e: (m.c * m.f - m.d * m.e) / det, f: (m.b * m.e - m.a * m.f) / det,
+  };
+}
+
+/** Map a point through an affine matrix: client px -> SVG units with the inverse screen CTM. */
+export function applyMatrix(m, x, y) {
+  return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f };
+}
+
 export const LEVELS = [
   {
     id: 'overhead',

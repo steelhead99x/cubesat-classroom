@@ -11,7 +11,7 @@ Portal: https://claude.ai/directory/manage (any paid Claude plan). Guide: https:
 | 2 Tools | Syncs from the server. All 12 tools carry a title and readOnlyHint true, destructiveHint false. |
 | 3 Listing: name (100) | CubeSat Classroom |
 | 3 Listing: one-liner (200) | Search and cite CubeSat Classroom lessons, quests, the glossary, games and parts lists. Read-only, free, no sign-in, for learners 13 and up. (140) |
-| 3 Listing: description (2000) | See below (1609) |
+| 3 Listing: description (2000) | See below (1628) |
 | 3 Listing: categories (1 to 5) | Education, Reference (confirm exact titles in the portal) |
 | 3 Listing: documentation URL | https://github.com/steelhead99x/cubesat-classroom/tree/main/mcp/plugin/cubesat-class |
 | 3 Listing: privacy policy URL | https://cubesatclass.org/privacy/ |
@@ -29,7 +29,7 @@ Policy item 3.E asks for at least three working example prompts: see [TESTING.md
 Description to paste:
 
 ```
-CubeSat Classroom is a free, volunteer-run space lab for learners 13 and up, and for the teachers, guardians and amateur-radio mentors who guide them. This connector lets an SI assistant look things up on cubesatclass.org and teach from them.
+CubeSat Classroom is a free, volunteer-run space lab for learners 13 and up, and for the teachers, guardians and amateur-radio mentors who guide them. This connector lets a real-time intelligence assistant look things up on cubesatclass.org and teach from them.
 
 What it can do
 - Search the lessons, quests, glossary, games and hardware pages.

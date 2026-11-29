@@ -1,3 +1,4 @@
+import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // The live sky over Media over QUIC (MoQ).
 //
 // The site's Worker hands out a short-lived token (POST /api/games/moq-token) scoped to one
@@ -8,6 +9,7 @@
 // Every player subscribes to the other stations in the room, so all classrooms share one sky.
 // Without a token (offline, not configured, relay unreachable) the game keeps working alone.
 import * as Moq from '@moq/net';
+import { connectRelay } from '../relay-connect';
 import { ANTENNAS } from './logic.mjs';
 
 export interface StationState {
@@ -50,6 +52,8 @@ export function cleanPacket(raw: unknown): PacketNote | null {
 }
 
 export class LiveSky {
+  #crypto = roomCrypto();
+  #publisher = '';
   status: SkyStatus = 'off';
   callsign = '';
   player = '';
@@ -80,13 +84,19 @@ export class LiveSky {
   }
 
   async start() {
+    if (this.#crypto.invalidInvite) {
+      this.#set('offline', PRIVATE_INVITE_ERROR);
+      return;
+    }
     const gen = this.#begin();
     const live = () => !this.#stop && gen === this.#gen;
     while (live()) {
       this.#set('connecting');
       let token: Token;
       try {
+        const sentAt = performance.now();
         token = await this.#token();
+        this.#crypto.setClock(token.now, sentAt);
       } catch (error) {
         if (!live()) return; // cancelled while asking for a token
         // Not set up, rate limited or offline: play alone and do not keep asking.
@@ -159,7 +169,7 @@ export class LiveSky {
     this.player = token.player;
     this.callsign = token.callsign;
     const origin = new Moq.Origin.Producer();
-    const connection = await Moq.Connection.connect({
+    const connection = await connectRelay({
       url: new URL(token.url), publish: origin.consume(), consume: origin, signal: AbortSignal.timeout(6_000),
     }).catch(error => { try { origin.close(); } catch { /* already closed */ } throw error; });
     if (!live()) {
@@ -170,9 +180,12 @@ export class LiveSky {
     }
     this.#origin = origin;
     this.#connection = connection;
-    const broadcast = origin.createBroadcast(Moq.Path.from(token.player));
+    const path = Moq.Path.from(token.player);
+    const broadcast = origin.createBroadcast(path);
+    this.#publisher = Moq.Path.parts(path).join('/');
     this.#station = broadcast.createTrack('station', { priority: 1 });
     this.#packets = broadcast.createTrack('packets', { priority: 2 });
+    if (this.#crypto.privateRoom) this.#crypto.startProof(this.#publisher, broadcast.createTrack('freshness', { priority: 1 }));
     broadcast.announce();
     this.#set('live');
     void this.#discover(origin, token.player);
@@ -214,12 +227,16 @@ export class LiveSky {
     const stopWatch = request.active.subscribe(broadcast => {
       for (const s of subs.splice(0)) s.close();
       if (!broadcast) return;
+      const proof = this.#crypto.privateRoom
+        ? this.#crypto.followProof(id, () => broadcast.track('freshness').subscribe({ priority: 1 }).ordered())
+        : undefined;
+      if (proof) subs.push(proof);
       const station = broadcast.track('station').subscribe({ priority: 1 }).ordered();
       const packets = broadcast.track('packets').subscribe({ priority: 2 }).ordered();
       subs.push(station, packets);
       void (async () => {
         for (;;) {
-          const msg = await station.readJson().catch(() => undefined);
+          const msg = await this.#crypto.read(station, id, 'station', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(station)) break;
           const clean = cleanStation(msg);
           if (clean) this.#events.station(id, clean);
@@ -227,7 +244,7 @@ export class LiveSky {
       })();
       void (async () => {
         for (;;) {
-          const msg = await packets.readJson().catch(() => undefined);
+          const msg = await this.#crypto.read(packets, id, 'packets', proof).catch(() => undefined);
           if (msg === undefined || this.#origin !== origin || !subs.includes(packets)) break;
           const clean = cleanPacket(msg);
           if (clean) this.#events.packet(id, clean);
@@ -243,14 +260,15 @@ export class LiveSky {
     const now = performance.now();
     if (!force && now - this.#lastSent < 200) return;
     this.#lastSent = now;
-    this.#station.writeJson({ ...state, cs: this.callsign });
+    this.#crypto.write(this.#station, { ...state, cs: this.callsign }, this.#publisher, 'station');
   }
 
   sendPacket(note: PacketNote) {
-    if (this.#packets && this.status === 'live') this.#packets.writeJson(note);
+    if (this.#packets && this.status === 'live') this.#crypto.write(this.#packets, note, this.#publisher, 'packets');
   }
 
   #cleanup() {
+    this.#crypto.stopProof();
     for (const [id, close] of this.#peers) { close(); this.#events.leave(id); }
     this.#peers.clear();
     try { this.#station?.close(); this.#packets?.close(); } catch { /* already closed */ }

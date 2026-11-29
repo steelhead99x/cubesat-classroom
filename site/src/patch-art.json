@@ -451,6 +451,66 @@
           "d": "M72 24h7v5h-7z"
         }
       ]
+    },
+    "recovery-clock": {
+      "tone": "#ffd23f",
+      "about": "An open parachute above a landing line.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.5,
+          "d": "M32 38a18 16 0 0 1 36 0H32"
+        },
+        {
+          "layer": "tone",
+          "kind": "stroke",
+          "width": 2.5,
+          "d": "M33 39l15 13m19-13L52 52"
+        },
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.5,
+          "d": "M42 58h16"
+        }
+      ]
+    },
+    "balloon-watch": {
+      "tone": "#a4c9ff",
+      "about": "A pressure gauge and needle.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 2.5,
+          "d": "M68 39a18 18 0 1 1-36 0 18 18 0 1 1 36 0Z"
+        },
+        {
+          "layer": "tone",
+          "kind": "stroke",
+          "width": 2.5,
+          "d": "M50 39l8-8"
+        }
+      ]
+    },
+    "swarm-count": {
+      "tone": "#6fd3a0",
+      "about": "Three observations marked on a count grid.",
+      "shapes": [
+        {
+          "layer": "white",
+          "kind": "stroke",
+          "width": 3,
+          "d": "M37 23v29m13-29v29m13-29v29"
+        },
+        {
+          "layer": "tone",
+          "kind": "stroke",
+          "width": 2.5,
+          "d": "M33 57h34"
+        }
+      ]
     }
   }
 }

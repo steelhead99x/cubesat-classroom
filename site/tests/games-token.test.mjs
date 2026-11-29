@@ -246,7 +246,8 @@ test('field games isolate each crew in its own game namespace', async () => {
 // Regression for the #125 merge: main grew crew codes for the class games while #125 edited the
 // same GAMES line. Both kinds of routing must survive: game rooms joined by code, and crews.
 const CLASS_GAMES = ['catch-the-pass', 'keep-the-lights-on', 'make-the-link', 'hold-the-point', 'read-the-beacon', 'pick-the-orbit', 'recovery-clock', 'balloon-watch', 'swarm-count'];
-const ROOM_GAMES = ['rockoon-battle', 'rockoon-battle-v2', 'rockoon-battle-v3', 'rockoon-battle-v4', 'rockoon-battle-v5', 'rockoon-battle-v6', 'rockoon-wars'];
+const SEAT_GAMES = ['recovery-clock', 'balloon-watch', 'swarm-count'];
+const ROOM_GAMES = ['rockoon-battle', 'rockoon-battle-v2', 'rockoon-battle-v3', 'rockoon-battle-v4', 'rockoon-battle-v5', 'rockoon-battle-v6', 'rockoon-battle-v7', 'rockoon-battle-v8', 'rockoon-wars'];
 
 test('game token routing: every Rockoon room name needs a room code and gets a seat in that room only', async () => {
   for (const game of ROOM_GAMES) {
@@ -261,9 +262,22 @@ test('crew token routing: every class game has its shared room, and a crew code 
   for (const game of CLASS_GAMES) {
     const shared = await (await ask(configured, { body: { game } })).json();
     assert.equal(new URL(shared.url).pathname, `/proj/games/${game}/live`, game);
-    assert.equal(shared.ticket, undefined, `${game} has no seats`);
+    // The three field games keep a seat across renewals; the other class games have none.
+    if (SEAT_GAMES.includes(game)) assert.match(shared.ticket, /^[A-Za-z0-9_-]{43}$/, game);
+    else assert.equal(shared.ticket, undefined, `${game} has no seats`);
     const crew = await (await ask(configured, { body: { game, crew: 'K7QX2', room: 'ZZZZZ' } })).json();
     assert.equal(new URL(crew.url).pathname, `/proj/games/${game}/K7QX2`, `${game}: the crew code is the room`);
     for (const bad of ['bad', 'k7qx2', '../live', 5]) assert.equal((await ask(configured, { body: { game, crew: bad } })).status, 400, `${game} crew ${bad}`);
   }
+});
+
+test('a field observer keeps their seat on renewal in the same crew', async () => {
+  const game = 'balloon-watch';
+  const crew = 'K7QX2';
+  const first = await (await ask(configured, { body: { game, crew } })).json();
+  const renewed = await (await ask(configured, { body: { game, crew, player: first.player, ticket: first.ticket } })).json();
+  const otherCrew = await (await ask(configured, { body: { game, crew: 'K7QX3', player: first.player, ticket: first.ticket } })).json();
+  assert.ok(first.ticket);
+  assert.equal(renewed.player, first.player);
+  assert.notEqual(otherCrew.player, first.player);
 });
