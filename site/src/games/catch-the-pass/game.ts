@@ -66,6 +66,11 @@ function init(root: HTMLElement) {
   // ---- Sound: off by default, made only after the player turns it on. ----
   let audio: AudioContext | null = null;
   let soundOn = false;
+  let hapticsAllowed = false;
+  function buzz(pattern: number | number[]) {
+    if (!hapticsAllowed || !soundOn) return;
+    try { navigator.vibrate?.(pattern); } catch { /* no haptics */ }
+  }
   function beep(freq: number, ms: number, type: OscillatorType = 'sine', gain = 0.06) {
     if (!soundOn || !audio || receiver.level === 0) return;
     const o = audio.createOscillator(), g = audio.createGain();
@@ -77,6 +82,7 @@ function init(root: HTMLElement) {
   }
   $('[data-sound]').addEventListener('click', e => {
     soundOn = !soundOn;
+    if (e.isTrusted) hapticsAllowed = soundOn;
     if (soundOn && !audio) audio = new AudioContext();
     (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(soundOn));
     (e.currentTarget as HTMLElement).innerHTML = icon(soundOn ? 'sound-on' : 'sound-off');
@@ -566,7 +572,7 @@ function init(root: HTMLElement) {
         const sat = G.satPosition(game.level, game.t / game.level.duration);
         if (!reduced.matches) pops.push({ x: toX(sat.az), y: toY(sat.el) - 18, text: `+${e.points}`, age: 0, kind: 'ok' });
         flash = { kind: 'ok', age: 0 };
-        try { navigator.vibrate?.(15); } catch { /* no haptic */ }
+        buzz(15);
         if (mode === 'live' && e.reading) sky?.sendPacket({ ...e.reading, slot: liveSlot } as PacketNote);
       } else if (e.type === 'lost') {
         beep(160, 180, 'sawtooth', 0.06);
@@ -574,7 +580,7 @@ function init(root: HTMLElement) {
         if (!reduced.matches) pops.push({ x: toX(sat.az), y: toY(sat.el) - 8, text: 'LOST', age: 0, kind: 'miss' });
         flash = { kind: 'miss', age: 0 };
         shake = 9;
-        try { navigator.vibrate?.([25, 40, 25]); } catch { /* no haptic */ }
+        buzz([25, 40, 25]);
         announce(`Packet ${e.seq} lost. Signal too weak for SF${game.sf}.`, false);
       } else if (e.type === 'safe') {
         beep(120, 400, 'triangle'); announce('Battery low. The satellite is in safe mode and stopped sending data.');
