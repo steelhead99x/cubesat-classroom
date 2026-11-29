@@ -1,3 +1,4 @@
+import { parseInvite } from './invite.mjs';
 import { validInviteKey } from '../room-crypto';
 import { inviteKey, setupInvite } from '../room-invite';
 // Rockoon Battle: the page's game. Rules live in logic.mjs, online rooms in room.mjs and net.ts,
@@ -81,6 +82,7 @@ function start(root: HTMLElement) {
   // replaced the #room fragment, from this tab's session (see startOnline).
   let joinCode = new URLSearchParams(location.hash.slice(1)).get('room') ?? '';
   if (!joinCode) { try { joinCode = sessionStorage.getItem('rockoon-room') ?? ''; } catch { /* storage blocked */ } }
+  let shareUrl: URL | null = null;
   if (joinCode) menuStep = 'join';
   let lastTurnKey = '';
   let liveSince = 0; // when this screen's room connection last went live
@@ -630,7 +632,9 @@ function start(root: HTMLElement) {
     canvas.inert = !!html;
     if (overlay.dataset.html !== html) {
       const focused = focusWasInside ? (document.activeElement as HTMLElement).dataset.act : null;
+      const share = kind === 'lobby' ? overlay.querySelector('[data-rockoon-invite]') : null;
       overlay.innerHTML = html ? `<div class="panel">${html}</div>` : '';
+      if (share) overlay.querySelector('[data-rockoon-invite]')?.replaceWith(share);
       overlay.dataset.html = html;
       if (html && (focusWasInside || (changedPanel && root.contains(document.activeElement)))) {
         const target = (focused && overlay.querySelector<HTMLElement>(`[data-act="${focused}"]:not(:disabled)`)) || overlay.querySelector<HTMLElement>('input, .go:not(:disabled), button:not(:disabled)');
@@ -654,8 +658,8 @@ function start(root: HTMLElement) {
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
-      return `<h3>Join a room</h3><p>Open the invite link or scan the QR code your friend shares, then press Join.</p>
-        <div class="row"><input data-code class="code-in" aria-label="Room code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ABC12" value="${esc(joinCode)}" /></div>
+      return `<h3>Join a room</h3><p>Paste the invite link or full private code your friend shares. You can also scan their QR code.</p>
+        <div class="row"><input data-code class="code-in invite-in" aria-label="Invite link or private code" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Paste an invite" value="${esc(joinCode)}" /></div>
         <div class="row"><button type="button" class="go big" data-act="join">Join</button></div>
         <p class="small" role="alert">${esc(menuNote)}</p>
         <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
@@ -684,9 +688,9 @@ function start(root: HTMLElement) {
     const canStart = creator && people.length >= 2;
     const code = esc(link.room).split('').map(c => `<span>${c}</span>`).join('');
     return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
-      <p>${creator ? 'Tell your friends this code so they can join.' : 'You are in! Waiting for the room maker to press Start.'}</p>
+      <p>${link.room === PUBLIC_ROOM ? 'Friends can choose Public lobby to join.' : creator ? 'Share the invite link, full private code, or QR so a friend can join.' : 'You are in! Waiting for the room maker to press Start.'}</p>
       <ol class="people" aria-label="Players here">${list}</ol>
-      <details data-rockoon-invite><summary>Share room link and QR</summary><label>Invite link <input readonly data-invite-link></label><button type="button" data-copy-invite>Copy link</button><canvas role="img" aria-label="Room invite QR code"></canvas></details>
+      <details data-rockoon-invite><summary>Share an invite</summary><label>Invite link <input readonly data-invite-link></label><button type="button" data-copy-invite>Copy link</button>${link.room !== PUBLIC_ROOM ? '<label>Private code <input readonly data-private-code></label><button type="button" data-copy-private-code>Copy private code</button>' : ''}<canvas role="img" aria-label="Room invite QR code"></canvas></details>
       <div class="row">${creator ? `<button type="button" class="go big" data-act="start"${canStart ? '' : ' disabled'}>${canStart ? `${icon('start')} Start` : 'Waiting for a friend…'}</button>` : ''}
       <button type="button" data-act="quit">Leave</button></div>`;
   }
@@ -720,13 +724,12 @@ function start(root: HTMLElement) {
 
   function joinTyped() {
     joinCode = overlay.querySelector<HTMLInputElement>('[data-code]')?.value ?? '';
-    // Easy entry: ignore spaces and dashes, any case, and the look-alikes O/0 and I/1 are never used.
-    const code = joinCode.toUpperCase().replace(/[\s-]/g, '');
-    if (!Room.ROOM_CODE.test(code)) { menuNote = 'Room codes have 5 letters and numbers, like K7QX2.'; return renderOverlay(); }
+    const invite = parseInvite(joinCode, new URL(location.href));
+    if (!invite) { menuNote = 'Paste a Rockoon Battle invite link or the full private code.'; return renderOverlay(); }
     menuNote = '';
     // A Join pressed while the page is still reopening its saved seat replaces that attempt.
     if (resumeAttempt && resumeAttempt === joinAttempt) { joinAttempt++; joining = false; }
-    void startOnline(code, false);
+    void startOnline(invite.code, false, false, invite.key);
   }
 
   overlay.addEventListener('keydown', e => {
@@ -734,9 +737,19 @@ function start(root: HTMLElement) {
   });
   overlay.addEventListener('click', e => {
     const invite = (e.target as HTMLElement).closest<HTMLElement>('[data-rockoon-invite]');
-    if (invite && !invite.dataset.ready) {
+    if (invite && shareUrl && !invite.dataset.ready) {
       invite.dataset.ready = 'true';
-      setupInvite(invite, new URL(location.href));
+      setupInvite(invite, shareUrl);
+      const field = invite.querySelector<HTMLInputElement>('[data-private-code]');
+      const copy = invite.querySelector<HTMLButtonElement>('[data-copy-private-code]');
+      if (field && copy) {
+        const fragment = new URLSearchParams(shareUrl.hash.slice(1));
+        field.value = fragment.get('room') + '-' + fragment.get('key');
+        copy.onclick = async () => {
+          try { await navigator.clipboard.writeText(field.value); copy.textContent = 'Copied'; }
+          catch { field.select(); }
+        };
+      }
     }
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
     if (!btn || btn.disabled) return;
@@ -805,7 +818,7 @@ function start(root: HTMLElement) {
   let keepSeat: (() => void) | null = null;
   const seatLocks = () => (typeof navigator !== 'undefined' ? navigator.locks : undefined);
   /** `resume` is set when the page opens itself back into a room it has a saved seat for. */
-  async function startOnline(code: string, creator: boolean, resume = false) {
+  async function startOnline(code: string, creator: boolean, resume = false, pastedKey: string | null = null) {
     // One room at a time: a double tap on Join must not open two connections.
     if (joining || link) return;
     joining = true;
@@ -845,11 +858,11 @@ function start(root: HTMLElement) {
     host = null; match = null; banner = null; shopPick = {}; paused = false; lastTurnKey = '';
     handoff.epoch = 0; handoff.committing = false; replayedClaim = undefined; epochKey = ''; catchUpUntil = 0;
     const fragment = new URLSearchParams(location.hash.slice(1));
-    const existingKey = fragment.get('room') === code ? fragment.get('key') : null;
+    const existingKey = pastedKey ?? (fragment.get('room')?.toUpperCase() === code ? fragment.get('key') : null);
     if (code !== PUBLIC_ROOM && !creator && !validInviteKey(existingKey)) {
       releaseSeat?.(); releaseSeat = null;
       menuStep = 'join';
-      menuNote = 'Open the full private invite link or scan its QR code.';
+      menuNote = 'Ask your friend for the invite link or full private code. The five-character room code alone can’t unlock a private room.';
       return renderOverlay();
     }
     mode = 'online';
@@ -860,6 +873,7 @@ function start(root: HTMLElement) {
       next.searchParams.set('private', '1');
     } else next.searchParams.delete('private');
     next.hash = room.toString();
+    shareUrl = next;
     history.replaceState(null, '', next);
     // Was this page already in this room before a reload? (Session storage survives a reload of
     // the same tab, nothing else.)
@@ -979,7 +993,7 @@ function start(root: HTMLElement) {
   }
 
   function quit() {
-    link?.stop(); link = null;
+    link?.stop(); link = null; shareUrl = null;
     joinAttempt++; joining = false;
     releaseSeat?.(); releaseSeat = null; keepSeat = null;
     try { sessionStorage.removeItem('rockoon-room'); } catch { /* storage blocked */ }
