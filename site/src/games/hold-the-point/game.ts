@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Hold the Point: drawing, input and the level loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -70,7 +71,7 @@ function init(root: HTMLElement) {
   };
   function showIdle() { running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
   function start() {
-    markHowto(); helpOpen = false; paused = false;
+    markHowto(); keys.clear(); helpOpen = false; paused = false;
     game = G.createGame(G.LEVELS[levelIndex]);
     running = true; last = performance.now(); wasSat = false; wasInside = false; wasContact = false; flash = null;
     root.dataset.playing = '1'; root.dataset.levels = '0';
@@ -78,9 +79,9 @@ function init(root: HTMLElement) {
     announce(`Started ${G.LEVELS[levelIndex].name}.`);
     paintHud(); draw();
   }
-  function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); announce('Paused.'); }
+  function pause() { if (!running || !game || game.ended) return; clearKeyboardTorque(); paused = true; setOverlay(pauseCard()); announce('Paused.'); }
   function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
+  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; clearKeyboardTorque(); if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
   function closeHelp() {
     helpOpen = false; markHowto();
     if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
@@ -101,6 +102,10 @@ function init(root: HTMLElement) {
     btn.setAttribute('aria-pressed', String(feel.muted));
     btn.setAttribute('aria-label', feel.muted ? 'Sound is muted' : 'Sound is on');
     btn.title = btn.getAttribute('aria-label') ?? '';
+  }
+  function clearKeyboardTorque() {
+    if (keys.size && !pointerHold) cmd(0);
+    keys.clear();
   }
   function cmd(v: number) { if (game && !game.ended) { G.setCommand(game, v); paintHud(); } }
   function paintHud() {
@@ -192,12 +197,11 @@ function init(root: HTMLElement) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (running && !paused && game && !game.ended) {
-      if (!pointerHold) {
-        const left = keys.has('ArrowLeft') || keys.has('a') || keys.has('A');
-        const right = keys.has('ArrowRight') || keys.has('d') || keys.has('D');
-        if (left && !right) G.setCommand(game, 1);
-        else if (right && !left) G.setCommand(game, -1);
-        else if (keys.has('ArrowDown') || keys.has('s') || keys.has('S') || keys.has(' ')) G.setCommand(game, 0);
+      if (!pointerHold && keys.size) {
+        const left = keys.has('ArrowLeft') || keys.has('a');
+        const right = keys.has('ArrowRight') || keys.has('d');
+        const coast = keys.has('ArrowDown') || keys.has('s') || keys.has(' ');
+        G.setCommand(game, coast ? 0 : Number(left) - Number(right));
       }
       G.step(game, {}, dt);
       juice(game);
@@ -235,15 +239,18 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
-    const k = ev.key;
-    if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'a', 'A', 'd', 'D', 's', 'S', ' '].includes(k)) { keys.add(k); ev.preventDefault(); }
+    if (!useGameShortcut(ev)) return;
+    const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (running && !paused && ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'a', 'd', 's', ' '].includes(k)) { keys.add(k); ev.preventDefault(); }
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
-    else if (k === 'p' || k === 'P' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
-    else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (k === 'm' || k === 'M') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
+    else if (k === 'p' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
+    else if (k === '?' || k === 'h') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
+    else if (k === 'm') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
   });
-  window.addEventListener('keyup', ev => { keys.delete(ev.key); });
+  window.addEventListener('keyup', ev => {
+    const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (keys.delete(key) && !keys.size && !pointerHold) cmd(0);
+  });
 
   // ---- The class room over MoQ ----
 
@@ -251,6 +258,7 @@ function init(root: HTMLElement) {
   type StationState = import('./net').StationState;
   let mode: 'missions' | 'live' = 'missions';
   const classStatus = root.querySelector<HTMLElement>('[data-class-status]');
+  const classPanel = root.closest('.game-page')?.querySelector<HTMLElement>('[data-class-panel]');
   const peers = new Map<string, StationState>();
   const feed: string[] = [];
   function snapshot() {
@@ -279,9 +287,9 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
-    const total = root.querySelector('[data-class-total]');
-    const feedEl = root.querySelector('[data-class-feed]');
+    const board = classPanel?.querySelector('[data-class-board]');
+    const total = classPanel?.querySelector('[data-class-total]');
+    const feedEl = classPanel?.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
@@ -290,7 +298,7 @@ function init(root: HTMLElement) {
     const first = crew.filter(s => s.command !== 0 && s.command * s.errorDeg > 0);
     const second = crew.filter(s => s.inContact && Math.abs(s.errorDeg) <= 3 && !s.saturated);
     const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
-    const result = root.querySelector('[data-crew-result]');
+    const result = classPanel?.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
       ? (paired ? 'One station is inside 8°, another still has wheel room' : `Same mission: ${crew.length} station(s). First role: ${first.length} · second role: ${second.length}`)
       : 'Join the live class to try the team goal.';
@@ -354,9 +362,8 @@ function init(root: HTMLElement) {
     root.dataset.levels = '0';
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
-    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
     if (live) live.hidden = mode !== 'live';
-    if (panel) panel.hidden = mode !== 'live';
+    if (classPanel) classPanel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 

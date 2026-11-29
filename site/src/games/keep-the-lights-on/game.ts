@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Keep the Lights On: drawing, input and the level loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -313,7 +314,7 @@ function init(root: HTMLElement) {
     }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    if (!useGameShortcut(ev)) return;
     const key = ev.key;
     if (key === 'Enter') {
       ev.preventDefault();
@@ -345,6 +346,7 @@ function init(root: HTMLElement) {
   type StationState = import('./net').StationState;
   let mode: 'missions' | 'live' = 'missions';
   const classStatus = root.querySelector<HTMLElement>('[data-class-status]');
+  const classPanel = root.closest('.game-page')?.querySelector<HTMLElement>('[data-class-panel]');
   const peers = new Map<string, StationState>();
   const feed: string[] = [];
   function snapshot() {
@@ -378,16 +380,16 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
-    const total = root.querySelector('[data-class-total]');
-    const feedEl = root.querySelector('[data-class-feed]');
+    const board = classPanel?.querySelector('[data-class-board]');
+    const total = classPanel?.querySelector('[data-class-total]');
+    const feedEl = classPanel?.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
     const local = snapshot();
     const crew = [local, ...peers.values()].filter(s => s.level === local.level);
     const { shooting: first, relaying: second, paired } = G.crewGoal(crew);
-    const result = root.querySelector('[data-crew-result]');
+    const result = classPanel?.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
       ? (paired ? 'One station is shooting, another is relaying over a ground station.' : `Same mission: ${crew.length} station${crew.length === 1 ? '' : 's'}. Camera in sunlight: ${first.length}. Radio on in a contact window: ${second.length}.`)
       : 'Join the live class to try the team goal.';
@@ -453,9 +455,8 @@ function init(root: HTMLElement) {
     root.dataset.levels = next === 'missions' ? '0' : '0';
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
-    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
     if (live) live.hidden = mode !== 'live';
-    if (panel) panel.hidden = mode !== 'live';
+    if (classPanel) classPanel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 
