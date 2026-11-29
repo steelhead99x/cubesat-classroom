@@ -2,7 +2,6 @@
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
-import { patch } from '../patches.mjs';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-pto]');
@@ -71,6 +70,11 @@ function init(root: HTMLElement) {
   let levelIndex = 0, game: Game | null = null, running = false, helpOpen = false;
   let raf = 0, lastTs = 0, drag: 'alt' | 'inc' | 'raan' | null = null, hover: 'alt' | 'inc' | 'raan' | null = null;
   let animT = 0, flashHit = 0;
+  /** Until the player first moves the orbit, the guidance line shows the mission brief. */
+  let touched = false;
+  let startOrbit = { alt: 0, inc: 0, raan: 0 };
+  const levelSelect = root.querySelector<HTMLSelectElement>('[data-level-select]');
+  const resultEl = $('[data-result]');
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   const announce = (t: string) => { statusLine.textContent = t; };
   const unlocked = (i: number) => i === 0 || (best[G.LEVELS[i - 1].id] ?? 0) >= 1;
@@ -82,24 +86,24 @@ function init(root: HTMLElement) {
       const stars = b.querySelector('[data-stars]');
       if (stars) stars.textContent = lock ? 'locked' : (s ? '★'.repeat(s) + '☆'.repeat(3 - s) : '');
       b.setAttribute('aria-label', `Mission ${i + 1}, ${G.LEVELS[i].name}, ${lock ? 'locked' : s + ' of 3 stars'}`);
+      const opt = levelSelect?.options[i];
+      if (opt) {
+        opt.disabled = lock;
+        opt.textContent = `${i + 1}. ${G.LEVELS[i].name}${lock ? ' (locked: earn a star on the one before)' : s ? ' ' + '★'.repeat(s) : ''}`;
+      }
     });
+    if (levelSelect) levelSelect.value = String(levelIndex);
   }
   function setOverlay(html: string | null) {
     if (!html) { overlay.innerHTML = ''; overlay.hidden = true; return; }
     overlay.hidden = false; overlay.innerHTML = html;
   }
   const helpCard = () => `<div class="card"><h3>How to play</h3><ul class="steps">${STEPS.map((s, i) => `<li><span class="pic">${icon(s.pic, 22)}</span><strong>${i + 1}. ${s.title}</strong><span>${s.text}</span></li>`).join('')}</ul><div class="row"><button type="button" class="go" data-act="close-help">Back to the globe</button></div></div>`;
-  const idleCard = () => {
-    const level = G.LEVELS[levelIndex];
-    const window = level.windowMs ? ` You have ${(level.windowMs / 1000).toFixed(0)} seconds to launch.` : '';
-    return `<div class="card slim">${patch('orbit', 'Pick the Orbit')}<h3>${level.name}</h3><p class="goal">${level.summary}${window}</p>
-      <div class="row"><button type="button" class="go" data-act="start">Plan this mission</button></div></div>`;
-  };
   const endCard = (g: Game) => {
     const s = G.starsFor(g), next = levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1);
-    return `<div class="card slim"><h3>${g.won ? 'Orbit holds' : 'Mission missed'}</h3>
-      ${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p><p class="score">${g.score} points</p>` : ''}<p>${g.message}</p>
-      <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next mission' : 'Replan'}</button><button type="button" data-act="restart">Same mission</button></div></div>`;
+    return `<div class="head"><h3>${g.won ? 'Orbit holds' : 'Mission missed'}</h3>
+      ${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p><p class="score">${g.score} points</p>` : ''}</div><p>${g.message}</p>
+      <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next mission' : 'Replan'}</button><button type="button" data-act="restart">Same mission</button></div>`;
   };
 
   function paintMute() {
@@ -118,6 +122,7 @@ function init(root: HTMLElement) {
 
   function paintHud() {
     const g = game;
+    if (g && !touched && (g.altKm !== startOrbit.alt || g.incDeg !== startOrbit.inc || g.raanDeg !== startOrbit.raan)) touched = true;
     const ev = preview();
     const set = (sel: string, v: string) => { const el = root.querySelector(sel); if (el) el.textContent = v; };
     set('[data-alt-read]', `${Math.round(g?.altKm ?? 500)} km`);
@@ -128,7 +133,8 @@ function init(root: HTMLElement) {
     set('[data-lat]', `${ev.maxLat.toFixed(1)}°`);
     const fit = root.querySelector('[data-fit]');
     if (fit) {
-      fit.textContent = ev.ok ? 'On target' : 'Not yet';
+      const hitCount = ev.hits.filter(h => h.ok).length;
+      fit.textContent = ev.ok ? 'All on target' : `${hitCount} of ${ev.hits.length} hit`;
       fit.className = ev.ok ? 'ok' : '';
     }
     const bar = root.querySelector<HTMLElement>('[data-fit-bar]');
@@ -136,12 +142,13 @@ function init(root: HTMLElement) {
     const clock = root.querySelector('[data-window]');
     if (clock) {
       const left = g && running && !g.launched ? G.windowLeft(g) : null;
-      clock.textContent = left == null ? (g?.level.windowMs ? 'Open' : '—') : `${Math.ceil(left / 1000)} s`;
+      clock.textContent = left == null ? (g?.level.windowMs ? (g.launched ? 'Closed' : 'Open') : 'No limit') : `${Math.ceil(left / 1000)} s left`;
     }
     const now = root.querySelector('[data-now]');
     if (now) {
       if (!running) now.textContent = 'Drag the orbit on the globe, then launch.';
-      else if (g?.ended) now.textContent = g.message;
+      else if (g?.ended) now.textContent = 'Mission flown. Pick Same mission to plan it again, or try the next one.';
+      else if (!touched) now.textContent = `${g!.level.summary} Drag the gold handle or use + and −.`;
       else if (ev.ok) now.textContent = 'The track crosses every target. Launch when you are ready.';
       else now.textContent = ev.reasons[0] ?? 'Adjust the orbit until the track hits each target.';
     }
@@ -158,6 +165,7 @@ function init(root: HTMLElement) {
     if (launchBtn) {
       launchBtn.disabled = !running || !g || !!g.launched;
       launchBtn.textContent = g?.launched ? 'Launched' : 'Launch';
+      launchBtn.hidden = !!g?.ended;
     }
     const startBtn = root.querySelector<HTMLButtonElement>('[data-pause]');
     if (startBtn) startBtn.textContent = !running || (g && g.ended) ? 'Start' : 'Replan';
@@ -172,6 +180,8 @@ function init(root: HTMLElement) {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   }
 
+  /** Device pixels per CSS pixel on the canvas, so text and handles keep a readable, tappable size. */
+  const pxScale = () => canvas.width / Math.max(1, canvas.clientWidth);
   function layout() {
     const w = canvas.width, h = canvas.height;
     const cx = w * 0.48, cy = h * 0.52, r = Math.min(w, h) * 0.32;
@@ -189,6 +199,7 @@ function init(root: HTMLElement) {
   function draw() {
     sizeCanvas();
     const { w, h, cx, cy, r } = layout();
+    const k = pxScale(), cssW = w / k;
     const g = game ?? G.createGame(G.LEVELS[levelIndex], 1);
     const ev = game?.sim && game.launched ? game.sim : G.evaluate(g.level, g.altKm, g.incDeg, g.raanDeg);
     ctx.clearRect(0, 0, w, h);
@@ -240,9 +251,11 @@ function init(root: HTMLElement) {
       ctx.fillStyle = hit?.ok ? '#8dffb0' : '#ff6b5a';
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.font = `${Math.round(11 * w / 640)}px ui-sans-serif, sans-serif`;
+      ctx.font = `600 ${Math.round(Math.max(13, 13 * cssW / 640) * k)}px ui-sans-serif, sans-serif`;
       ctx.textAlign = 'left';
-      ctx.fillText(t.name, q.x + 8, q.y - 6);
+      ctx.lineWidth = 3 * k; ctx.strokeStyle = 'rgba(2,1,12,.85)'; ctx.lineJoin = 'round';
+      ctx.strokeText(t.name, q.x + 8 * k, q.y - 6 * k);
+      ctx.fillText(t.name, q.x + 8 * k, q.y - 6 * k);
     }
 
     // orbit ellipse in the image plane, tilted by inclination, sized by altitude
@@ -252,12 +265,12 @@ function init(root: HTMLElement) {
     ctx.save();
     ctx.translate(cx, cy); ctx.rotate(rot);
     ctx.beginPath(); ctx.ellipse(0, 0, rx, Math.max(8, ry), 0, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = hover === 'alt' ? 5 : 3; ctx.stroke();
-    // inclination handle (top of ellipse)
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = (hover === 'alt' ? 5 : 3) * k; ctx.stroke();
+    // inclination handle (top of ellipse): at least 22 CSS px across so a finger can find it
     const hx = 0, hy = -ry;
-    ctx.beginPath(); ctx.arc(hx, hy, hover === 'inc' ? 11 : 9, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.arc(hx, hy, (hover === 'inc' ? 13 : 11) * k, 0, Math.PI * 2);
     ctx.fillStyle = '#ffd23f'; ctx.fill();
-    ctx.strokeStyle = '#0b1240'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = '#0b1240'; ctx.lineWidth = 2 * k; ctx.stroke();
     ctx.restore();
 
     // satellite (planning: fixed; after launch: moving)
@@ -266,21 +279,32 @@ function init(root: HTMLElement) {
     const sx = cx + Math.cos(satAng + rot) * rx;
     const sy = cy + Math.sin(satAng + rot) * ry;
     ctx.fillStyle = '#e8f0ff';
-    ctx.fillRect(sx - 7, sy - 4, 14, 8);
+    ctx.fillRect(sx - 7 * k, sy - 4 * k, 14 * k, 8 * k);
     ctx.fillStyle = '#7ec8ff';
-    ctx.fillRect(sx - 16, sy - 3, 8, 6);
-    ctx.fillRect(sx + 8, sy - 3, 8, 6);
+    ctx.fillRect(sx - 16 * k, sy - 3 * k, 8 * k, 6 * k);
+    ctx.fillRect(sx + 8 * k, sy - 3 * k, 8 * k, 6 * k);
 
+    if (flashHit > 0 && reduced.matches) flashHit = 0;
     if (flashHit > 0) {
       ctx.fillStyle = `rgba(140,255,190,${flashHit})`;
       ctx.fillRect(0, 0, w, h);
       flashHit *= 0.85;
     }
 
-    ctx.fillStyle = 'rgba(232,236,255,.85)';
-    ctx.font = `${Math.round(13 * w / 640)}px ui-monospace, monospace`;
+    // Orbit readout on a dark pill, never smaller than 14 CSS px. On a narrow globe the same
+    // numbers sit in the panel under it, so the pill steps aside instead of covering targets.
+    if (cssW < 520) return;
+    const fs = Math.round(Math.max(14, 14 * cssW / 640) * k);
+    ctx.font = `700 ${fs}px ui-monospace, monospace`;
     ctx.textAlign = 'left';
-    ctx.fillText(`${Math.round(g.altKm)} km  ·  ${g.incDeg.toFixed(1)}°  ·  ${ev.periodMin.toFixed(1)} min`, 16, 28);
+    const readout = `${Math.round(g.altKm)} km · ${g.incDeg.toFixed(1)}° · ${ev.periodMin.toFixed(1)} min`;
+    const tw = ctx.measureText(readout).width, padX = 8 * k, padY = 5 * k, x0 = 8 * k, y0 = 8 * k;
+    ctx.fillStyle = 'rgba(2,1,12,.72)';
+    ctx.fillRect(x0, y0, tw + padX * 2, fs + padY * 2);
+    ctx.fillStyle = '#eef3ff';
+    ctx.textBaseline = 'top';
+    ctx.fillText(readout, x0 + padX, y0 + padY + fs * 0.08);
+    ctx.textBaseline = 'alphabetic';
   }
 
   function canvasPoint(ev: PointerEvent) {
@@ -297,7 +321,7 @@ function init(root: HTMLElement) {
     const rx = r * scale * 1.18, ry = r * scale * (0.22 + 0.78 * Math.cos(g.incDeg * Math.PI / 180));
     const rot = (90 - g.incDeg) * Math.PI / 180 * 0.15;
     const hx = cx + Math.sin(rot) * ry, hy = cy - Math.cos(rot) * ry;
-    if (Math.hypot(p.x - hx, p.y - hy) < 22) return 'inc';
+    if (Math.hypot(p.x - hx, p.y - hy) < 24 * pxScale()) return 'inc';
     const dx = p.x - cx, dy = p.y - cy;
     const xr = dx * Math.cos(-rot) - dy * Math.sin(-rot);
     const yr = dx * Math.sin(-rot) + dy * Math.cos(-rot);
@@ -343,7 +367,7 @@ function init(root: HTMLElement) {
       if (hits) sound.hit();
     } else { sound.fail(); buzz(30); }
     saveBest(game);
-    setOverlay(endCard(game));
+    resultEl.innerHTML = endCard(game); resultEl.hidden = false; root.dataset.ended = 'true';
     announce(game.message);
     publish(true);
     if (mode === 'live' && classroom) classroom.sendEvent({ kind: game.won ? 'holds' : 'missed', text: game.message });
@@ -352,8 +376,10 @@ function init(root: HTMLElement) {
   function start() {
     const level = G.LEVELS[levelIndex];
     game = G.createGame(level, (Math.random() * 0xffff) | 0);
-    running = true; helpOpen = false; lastTs = 0; animT = 0;
+    running = true; helpOpen = false; lastTs = 0; animT = 0; touched = false;
+    startOrbit = { alt: game.altKm, inc: game.incDeg, raan: game.raanDeg };
     setOverlay(null);
+    resultEl.hidden = true; resultEl.innerHTML = ''; root.dataset.ended = 'false';
     announce(level.summary);
     paintHud();
     publish(true);
@@ -365,13 +391,8 @@ function init(root: HTMLElement) {
     afterLaunch();
   }
 
-  function showIdle() {
-    running = false; helpOpen = false; game = null;
-    setOverlay(idleCard());
-    paintHud(); draw();
-  }
   function openHelp() { helpOpen = true; setOverlay(helpCard()); }
-  function closeHelp() { helpOpen = false; if (!running) setOverlay(idleCard()); else if (game?.ended) setOverlay(endCard(game)); else setOverlay(null); }
+  function closeHelp() { helpOpen = false; setOverlay(null); if (!running) start(); }
 
   canvas.addEventListener('pointerdown', ev => {
     if (!game || game.launched || !running || helpOpen) return;
@@ -415,8 +436,19 @@ function init(root: HTMLElement) {
   $('[data-alt-dn]').addEventListener('click', () => { if (game && !game.launched) { G.setAlt(game, game.altKm - 25); paintHud(); } });
   levelButtons.forEach((b, i) => b.addEventListener('click', () => {
     if (!unlocked(i)) return;
-    levelIndex = i; paintLevels(); if (!running || (game && game.ended)) showIdle();
+    levelIndex = i; paintLevels(); start();
   }));
+  levelSelect?.addEventListener('change', () => {
+    const i = Number(levelSelect.value);
+    if (!Number.isInteger(i) || !unlocked(i)) { levelSelect.value = String(levelIndex); return; }
+    levelIndex = i; paintLevels(); start();
+  });
+  resultEl.addEventListener('click', ev => {
+    const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
+    const act = btn.getAttribute('data-act');
+    if (act === 'restart') start();
+    else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
+  });
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
     const act = btn.getAttribute('data-act');
@@ -553,7 +585,7 @@ function init(root: HTMLElement) {
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 
-  paintLevels(); paintMute(); showIdle();
+  paintLevels(); paintMute(); start(); draw();
   raf = requestAnimationFrame(loop);
   window.addEventListener('resize', () => draw());
 }

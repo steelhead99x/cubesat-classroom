@@ -11,7 +11,7 @@ tool:
   note: "Desk simulation. A star unlocks the next mission."
 beginner:
   steps:
-    - "Open **Over Svalbard** and press **Start**."
+    - "Open **Over Svalbard**. The mission starts right away."
     - "Tilt the orbit until the ground track crosses the target. Press **Launch**."
   check: "Record the inclination and whether the target was reached."
   discuss: "Why does a flatter orbit miss a far-north target?"

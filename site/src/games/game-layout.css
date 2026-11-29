@@ -268,19 +268,11 @@
 .game-pass .receiver,
 .game-pass .panels { order: 6; }
 
-/* One-line crumbs on a narrow phone, still 44px tall. */
+/* One-line crumbs on a narrow phone, still 44px tall, with the whole game name.
+   The Games crumb already goes back to all games, so the extra pill steps aside. */
 @media (max-width: 480px) {
-  .game-page nav.crumbs {
-    flex-wrap: nowrap;
-    column-gap: 0.35rem;
-  }
-  .game-page nav.crumbs [aria-current="page"] {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .game-page nav.crumbs .all { padding: 0 0.65rem; flex: none; }
+  .game-page nav.crumbs { column-gap: 0.35rem; }
+  .game-page nav.crumbs .all { display: none; }
 }
 .game-page nav.crumbs a { min-width: 2.75rem; }
 
