@@ -1,3 +1,4 @@
+import { useGameShortcut } from './keyboard';
 // Shared frame for the field games (Recovery Clock, Balloon Watch, Swarm Count).
 //
 // Each game brings its own rules (logic.mjs, pure and tested) and drawing. This file runs the
@@ -300,8 +301,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     else if (act === 'next') { if (levelIndex + 1 < cfg.levels.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (!useGameShortcut(ev)) return;
     if (cfg.key?.(ev, running && !paused ? game : null)) { ev.preventDefault(); return; }
     const k = ev.key;
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
@@ -316,8 +316,9 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   let room: Room | null = null;
   const classStatus = $('[data-class-status]');
   const retryCrew = $<HTMLButtonElement>('[data-retry-crew]');
-  const feedEl = $('[data-class-feed]');
-  const peersEl = $('[data-class-total]');
+  const classPanel = root.closest('.game-page')?.querySelector<HTMLElement>('[data-class-panel]');
+  const feedEl = classPanel?.querySelector('[data-class-feed]');
+  const peersEl = classPanel?.querySelector('[data-class-total]');
   const feed: string[] = [];
   const peers = new Map<string, number>();
   const privateCrew = new URL(location.href).searchParams.has('crew');
@@ -459,13 +460,14 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       station: () => {},
       event: (id: string, note: { kind: string; text: string }) => {
         const first = !peers.size;
+        const newPeer = !peers.has(id);
         peers.set(id, performance.now());
         if (first) {
           if (retryCrew) retryCrew.hidden = true;
           clearTimeout(peerPrompt);
           if (classStatus) classStatus.textContent = 'Receiving crew updates.';
-          paintFeed();
         }
+        if (newPeer) paintFeed();
         if (note.kind === 'score') { hear(note.text); return; }
         const [key, reading, timestamp] = note.text.split('/');
         if (!/^[a-f0-9-]{36}$/.test(key)) return;
@@ -521,7 +523,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     mode = next;
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = $('[data-live]'); if (live) live.hidden = mode !== 'live';
-    const panel = root.parentElement?.querySelector<HTMLElement>('[data-class-panel]'); if (panel) panel.hidden = mode !== 'live';
+    if (classPanel) classPanel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
   window.addEventListener('pagehide', () => {
