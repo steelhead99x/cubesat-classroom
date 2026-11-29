@@ -98,7 +98,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 </Base>
 
 <script>
-  import '../../games/rockoon-wars/game';
+  const url = new URL(location.href);
+  const invite = new URLSearchParams(url.hash.slice(1));
+  const privateInvite = invite.has('key') || url.searchParams.get('private') === '1';
+  if (url.searchParams.get('mode') === 'worker' && !privateInvite) {
+    void import('../../games/rockoon-wars/worker-game');
+  } else {
+    if (url.searchParams.has('mode')) {
+      url.searchParams.delete('mode');
+      history.replaceState(history.state, '', url);
+    }
+    void import('../../games/rockoon-wars/game');
+  }
 </script>
 
 <style>
