@@ -13,4 +13,16 @@ const { name, art } = Astro.props;
 h1 {font-size:clamp(1.8rem,4vw,3rem);line-height:1.05;letter-spacing:-.035em}
 p {max-width:76ch;margin:.4rem 0 0;color:var(--color-muted);line-height:1.45}
 @media(max-width:480px){.game-heading {align-items:start}.emblem{width:3.15rem}p{font-size:.92rem}}
+:global(.play-shell) .game-heading {padding:.15rem 0 .35rem;gap:.55rem;border-bottom-width:0}
+:global(.play-shell) .emblem {width:clamp(2.5rem,6vw,3.5rem)}
+:global(.play-shell) h1 {font-size:clamp(1.35rem,3.2vw,2.1rem)}
+:global(.play-shell) p {margin:.2rem 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-height: 850px) {
+  :global(.play-shell) p {display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;margin-top:.1rem}
+}
+@media (max-height: 540px) {
+  :global(.play-shell) p {display:none}
+  :global(.play-shell) .game-heading {padding:.05rem 0 .15rem}
+  :global(.play-shell) .emblem {width:2.25rem}
+}
 </style>
