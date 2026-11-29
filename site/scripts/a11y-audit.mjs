@@ -96,35 +96,30 @@ for (const path of pages) {
 // Exercise specific controls so the audit fails if it never reaches active play.
 const gameChecks = [
   {
-    path: '/games/rockoon-wars/', scope: 'section[data-rw]',
+    // Rockoon Battle opens straight into a local match on the hillside (how-to behind ?).
+    path: '/games/rockoon-wars/', scope: 'section[data-rw]', first: '[data-fire]:enabled',
     steps: [
-      ['[data-act="howto"]', 'main menu'],
-      ['[data-act="to-local"]', 'player count'],
-      ['[data-act="local"][data-n="2"]', 'first shop'],
-      ['[data-act="done"]', 'second shop'],
-      ['[data-act="done"]', 'aiming', '[data-fire]:enabled'],
       ['[data-pause]', 'paused', '[data-act="resume"]'],
     ],
   },
   {
-    path: '/games/catch-the-pass/', scope: 'section[data-ctp]',
+    // Catch the Pass starts the first mission on its own, without taking focus.
+    path: '/games/catch-the-pass/', scope: 'section[data-ctp]', first: '[data-pause]:text-is("Pause")',
     steps: [
-      ['[data-howto]', 'ready', '[data-go]'],
-      ['[data-go]', 'playing', '[data-pause]:text-is("Pause")'],
       ['[data-pause]', 'paused', '[data-resume]'],
     ],
   },
 ];
 
-for (const { path, scope, steps } of gameChecks) {
+for (const { path, scope, first, steps } of gameChecks) {
   for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     const context = await browser.newContext({ viewport, bypassCSP: true });
     const page = await context.newPage();
     const where = state => `${path} ${viewport.width}px, ${state}`;
     try {
       await page.goto(origin + path);
-      await page.locator(steps[0][0]).waitFor({ timeout: 5000 });
-      await axeOn(page, where('first card'), scope);
+      await page.locator(first).waitFor({ timeout: 5000 });
+      await axeOn(page, where('first screen'), scope);
       for (const [selector, state, expected] of steps) {
         await page.locator(selector).click({ timeout: 5000 });
         if (expected) await page.locator(expected).waitFor({ timeout: 5000 });
