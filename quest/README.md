@@ -184,3 +184,4 @@ Maintainer work for the live classroom site. These quests stay in the log after 
 - [Privacy: say exactly what the connector logs (fixed labels only)](/quest/m0/connector-log-labels.md)
 - [Add a read-only learning MCP server, plugin and skill for cubesatclass.org](/quest/m0/learning-mcp.md)
 - [Rate-limit IPv6 callers of the learning MCP server by their /64](/quest/m0/mcp-ipv6-rate-limit.md)
+- [Count site rate limits per IPv6 /64, like the learning connector](/quest/m0/site-ipv6-rate-key.md)

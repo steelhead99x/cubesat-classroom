@@ -12,7 +12,10 @@
 // the endpoint answers 503 and the games play offline.
 //
 // Only pages on this site may ask: the Origin header must be this site's origin, cross-site
-// fetches are refused, and the GAME_TOKEN_LIMIT rate limiter caps requests per network address.
+// fetches are refused, and the GAME_TOKEN_LIMIT rate limiter caps requests per network address
+// (IPv4 per address, IPv6 per /64, see ratekey.mjs).
+
+import { rateKey } from './ratekey.mjs';
 
 export const TOKEN_TTL = 600;
 // Catch the Pass, keep-the-lights-on, make-the-link, hold-the-point, read-the-beacon and pick-the-orbit share one class room each. Rockoon Battle has rooms, joined by a five-letter code;
@@ -132,7 +135,7 @@ export async function gameToken(request, env) {
   if (!env.MOQ_GAMES_SIGNING_KEY || !relay.startsWith('https://') || !root || !env.GAME_TOKEN_LIMIT) {
     return reply({ offline: true, error: 'The live sky is not set up yet.' }, 503);
   }
-  const { success } = await env.GAME_TOKEN_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+  const { success } = await env.GAME_TOKEN_LIMIT.limit({ key: rateKey(request.headers.get('cf-connecting-ip')) });
   if (!success) return reply({ error: 'Too many requests. Try again in a minute.' }, 429);
 
   const body = await readSmallJson(request, MAX_BODY_BYTES).catch(() => null);
