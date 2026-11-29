@@ -16,7 +16,8 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
 ---
 <Base title="Catch the Pass | CubeSat Classroom games" description="Track a CubeSat across the sky with a ground-station antenna, choose a LoRa spreading factor and download its packets before it sets. A free browser game." canonical={siteOrigin + '/games/catch-the-pass/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell game-page game-pass py-4 sm:py-8">
+  <div class="shell game-page game-pass">
+    <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Catch the Pass</span><a class="all" href={base + '/games/'}>← All games</a></nav>
     <GameHeading name="Catch the Pass" art="pass">Keep the circle on the CubeSat and catch its packets before it sets.</GameHeading>
 
@@ -45,7 +46,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
       <div data-live class="live-note" hidden>
         <CrewRoom />
         <p data-sky-status aria-live="polite">Not connected.</p>
-        <p class="small">Everyone in the live sky tracks the same satellite at the same time. A new pass starts every minute. Stations are anonymous call signs. There are no names and no chat.</p>
+        <p class="small">Track the same satellite as other players. A new pass starts every minute. The game uses call signs and has no chat.</p>
       </div>
 
       <div class="antenna-row">
@@ -75,12 +76,14 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
         </div>
       </div>
       <p class="now" data-now aria-live="off"></p>
+      <div class="play-layout">
       <div class="stage">
         <canvas tabindex="0" aria-label="Sky view" aria-describedby="ctp-keys"></canvas>
         <div class="overlay" data-overlay></div>
       </div>
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
 
+      <div class="play-controls">
       <div class="deck">
         <div class="sf" role="group" aria-label="Radio setting (spreading factor)">
           <span class="t-label"><Fragment set:html={icon('signal', 15)} /> Radio setting</span>
@@ -97,6 +100,8 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
           <button type="button" data-aim="ArrowRight" aria-label="Antenna right" class="right">▶</button>
           <button type="button" data-aim="ArrowDown" aria-label="Antenna down" class="down">▼</button>
         </div>
+      </div>
+      </div>
       </div>
 
       <section class="receiver" id="ctp-receiver" aria-labelledby="ctp-receiver-title">
@@ -137,6 +142,8 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
         </div>
       </div>
     </section>
+
+    </div>
 
     <p class="sr-only" id="ctp-keys">{KEYS}</p>
 
@@ -291,20 +298,5 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   .crumbs [aria-current] { font-weight: 600; color: var(--color-ink, inherit); }
   .crumbs .all { margin-left: auto; padding: 0 .9rem; border-radius: 999px; background: var(--color-mist); border: 1px solid var(--color-line); text-decoration: none; }
 
-  canvas { aspect-ratio: 16 / 10; height: auto; }
-  @media (max-width: 840px) {
-    :global(.game-pass) { display: flex; flex-direction: column; }
-    :global(.game-pass .game-heading) { order: 3; padding-top: .35rem; }
-    :global(.game-pass .game-heading p) { display: none; }
-    .ctp { display: flex; flex-direction: column; }
-    .stage { order: 0; margin-top: .35rem; }
-    .now { order: 1; }
-    .deck { order: 2; }
-    .dash { order: 3; }
-    .ctp-top { order: 4; }
-    .levels { order: 5; }
-    .antenna-row { order: 6; }
-    .receiver { order: 7; }
-    .panels { order: 8; }
-  }
+
 </style>
