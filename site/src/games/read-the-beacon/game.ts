@@ -3,6 +3,7 @@ import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
+import { flashGuard } from '../flash-guard.mjs';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-rtb]');
@@ -58,6 +59,9 @@ function init(root: HTMLElement) {
   const ctx = canvas.getContext('2d')!;
   const sound = makeSound('read-the-beacon:muted');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // Full-screen washes: at most three a second, none with reduced motion (WCAG 2.3.1).
+  const mayFlash = flashGuard();
+  const washWith = (color: string, a: number) => { if (mayFlash(performance.now(), reduced.matches)) flash = { color, a }; };
   const bestKey = 'read-the-beacon:best';
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
@@ -298,7 +302,7 @@ function init(root: HTMLElement) {
       const before = game.missed;
       const idx = G.currentIndex(game);
       G.tick(game, dt);
-      if (game.missed > before) { sound.miss(); buzz(18); shake = 1; flash = { color: 'rgba(255,80,60,ALP)', a: 0.28 }; }
+      if (game.missed > before) { sound.miss(); buzz(18); shake = 1; washWith('rgba(255,80,60,ALP)', 0.28); }
       if (G.currentIndex(game) !== idx && G.currentFrame(game)) sound.tick();
       if (game.ended) finish();
       publish();
@@ -355,8 +359,8 @@ function init(root: HTMLElement) {
     if (!game) return;
     const last = game.flashes[game.flashes.length - 1];
     if (kind === 'repeat') { sound.repeat(); }
-    else if (last?.ok) { if (kind === 'keep') sound.keep(); else sound.drop(); buzz(8); flash = { color: 'rgba(80,255,160,ALP)', a: 0.22 }; }
-    else { sound.fail(); buzz(22); shake = 1.4; flash = { color: 'rgba(255,70,50,ALP)', a: 0.3 }; }
+    else if (last?.ok) { if (kind === 'keep') sound.keep(); else sound.drop(); buzz(8); washWith('rgba(80,255,160,ALP)', 0.22); }
+    else { sound.fail(); buzz(22); shake = 1.4; washWith('rgba(255,70,50,ALP)', 0.3); }
     if (game.ended) finish();
     paintHud();
     publish(true);
