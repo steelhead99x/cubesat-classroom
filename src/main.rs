@@ -20,10 +20,40 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 const TRACK: &str = "telemetry.v1";
-const MAX_AGE: Duration = Duration::from_secs(5);
 const DEADLINE: Duration = Duration::from_secs(10);
-/// How far ahead of this computer's clock a sender's timestamp may be.
+const MAX_AGE: Duration = Duration::from_secs(5);
 const MAX_CLOCK_SKEW: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy)]
+struct Freshness {
+    max_age: Duration,
+    max_clock_skew: Duration,
+}
+
+impl Freshness {
+    const DEFAULT: Self = Self {
+        max_age: MAX_AGE,
+        max_clock_skew: MAX_CLOCK_SKEW,
+    };
+
+    fn from_env() -> Result<Self> {
+        fn seconds(name: &str, default: Duration) -> Result<Duration> {
+            match std::env::var(name) {
+                Ok(value) => value
+                    .parse()
+                    .map(Duration::from_secs)
+                    .with_context(|| format!("{name} must be a nonnegative integer in seconds")),
+                Err(std::env::VarError::NotPresent) => Ok(default),
+                Err(error) => Err(error).with_context(|| format!("read {name}")),
+            }
+        }
+
+        Ok(Self {
+            max_age: seconds("CUBESAT_MAX_AGE_SECS", Self::DEFAULT.max_age)?,
+            max_clock_skew: seconds("CUBESAT_MAX_SKEW_SECS", Self::DEFAULT.max_clock_skew)?,
+        })
+    }
+}
 
 #[derive(Parser)]
 #[command(about = "CubeSat Classroom ground station")]
@@ -182,14 +212,17 @@ struct SensorInputs {
 
 impl SensorInputs {
     fn sample(&self, sequence: u64) -> Result<Sample> {
-        let captured_unix_ms = unix_ms()?;
+        // These are separate files. Read all three before stamping and publishing a sample.
+        let temperature_mc = read_integer::<i32>(&self.temperature_mc)?;
+        let voltage_mv = read_integer::<u32>(&self.voltage_mv)?;
+        let light_lux = read_integer(&self.light_lux)?;
         Ok(Sample {
             sequence,
-            captured_unix_ms,
+            captured_unix_ms: unix_ms()?,
             source: "configured sensor inputs".into(),
-            temperature_c: f64::from(read_integer::<i32>(&self.temperature_mc)?) / 1000.0,
-            bus_voltage_v: f64::from(read_integer::<u32>(&self.voltage_mv)?) / 1000.0,
-            light_lux: read_integer(&self.light_lux)?,
+            temperature_c: f64::from(temperature_mc) / 1000.0,
+            bus_voltage_v: f64::from(voltage_mv) / 1000.0,
+            light_lux,
         })
     }
 }
@@ -217,7 +250,7 @@ impl Sample {
         })
     }
 
-    fn age_ms(&self, now: u64) -> Result<u64> {
+    fn age_ms(&self, now: u64, freshness: Freshness) -> Result<u64> {
         // The sender and receiver can be different computers whose clocks differ a
         // little. A capture time slightly in the future counts as just captured.
         let age = match now.checked_sub(self.captured_unix_ms) {
@@ -225,14 +258,14 @@ impl Sample {
             None => {
                 let ahead = self.captured_unix_ms - now;
                 ensure!(
-                    u128::from(ahead) <= MAX_CLOCK_SKEW.as_millis(),
+                    u128::from(ahead) <= freshness.max_clock_skew.as_millis(),
                     "capture timestamp is {ahead} ms ahead of the receiver clock; check that both clocks are set"
                 );
                 0
             }
         };
         ensure!(
-            u128::from(age) <= MAX_AGE.as_millis(),
+            u128::from(age) <= freshness.max_age.as_millis(),
             "telemetry is stale ({age} ms)"
         );
         Ok(age)
@@ -248,8 +281,8 @@ enum Reading {
 }
 
 impl Reading {
-    fn format(self, sample: &Sample, now: u64) -> Result<String> {
-        let age = sample.age_ms(now)?;
+    fn format(self, sample: &Sample, now: u64, freshness: Freshness) -> Result<String> {
+        let age = sample.age_ms(now, freshness)?;
         let detail = match self {
             Self::Temperature => format!("{:.1} °C payload temperature", sample.temperature_c),
             Self::Voltage => format!("{:.3} V bus voltage", sample.bus_voltage_v),
@@ -590,6 +623,7 @@ async fn main() -> Result<()> {
             publish(link, |sequence| inputs.sample(sequence)).await?;
         }
         Command::ReadTelemetry { link, reading } => {
+            let freshness = Freshness::from_env()?;
             let object = with_broadcast(&link, async |broadcast| {
                 first_object(&broadcast, TRACK).await
             })
@@ -599,7 +633,7 @@ async fn main() -> Result<()> {
                 "telemetry object exceeds 4 KiB"
             );
             let sample: Sample = serde_json::from_slice(&object.payload)?;
-            println!("{}", reading.format(&sample, unix_ms()?)?);
+            println!("{}", reading.format(&sample, unix_ms()?, freshness)?);
         }
         Command::VerifyVideo { link, stream } => {
             with_broadcast(&link, async |broadcast| video(broadcast, stream).await).await?;
@@ -616,18 +650,49 @@ mod tests {
     fn rejects_stale_and_future_data() {
         let sample = Sample::synthetic(1).unwrap();
         let now = sample.captured_unix_ms;
-        assert!(Reading::Temperature.format(&sample, now + 5000).is_ok());
-        assert!(Reading::Temperature.format(&sample, now + 5001).is_err());
+        assert!(
+            Reading::Temperature
+                .format(&sample, now + 5000, Freshness::DEFAULT)
+                .is_ok()
+        );
+        assert!(
+            Reading::Temperature
+                .format(&sample, now + 5001, Freshness::DEFAULT)
+                .is_err()
+        );
         // A sender clock up to 2 s ahead is tolerated; further ahead is an error.
-        assert!(Reading::Temperature.format(&sample, now - 2000).is_ok());
-        assert!(Reading::Temperature.format(&sample, now - 2001).is_err());
+        assert!(
+            Reading::Temperature
+                .format(&sample, now - 2000, Freshness::DEFAULT)
+                .is_ok()
+        );
+        assert!(
+            Reading::Temperature
+                .format(&sample, now - 2001, Freshness::DEFAULT)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn applies_configured_freshness_limits() {
+        let sample = Sample::synthetic(1).unwrap();
+        let now = sample.captured_unix_ms;
+        let freshness = Freshness {
+            max_age: Duration::from_secs(8),
+            max_clock_skew: Duration::ZERO,
+        };
+        assert_eq!(sample.age_ms(now + 8000, freshness).unwrap(), 8000);
+        assert!(sample.age_ms(now + 8001, freshness).is_err());
+        assert!(sample.age_ms(now - 1, freshness).is_err());
     }
 
     #[test]
     fn uses_sensor_values_with_provenance() {
         let sample = Sample::synthetic(7).unwrap();
         let now = sample.captured_unix_ms + 100;
-        let answer = Reading::Status.format(&sample, now).unwrap();
+        let answer = Reading::Status
+            .format(&sample, now, Freshness::DEFAULT)
+            .unwrap();
         assert!(answer.contains("21.5 °C") && answer.contains("3.907 V"));
         assert!(answer.contains("simulation") && answer.contains("100 ms"));
     }
