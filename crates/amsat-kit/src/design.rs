@@ -293,7 +293,7 @@ impl Default for Design {
             min_plug_room: 20.0,
             letter_h: 0.9,
             logo_raise: 0.6,
-            mark_size: 17.0,
+            mark_size: 20.0,
             mark_at: [0.0, -7.0],
         }
     }
