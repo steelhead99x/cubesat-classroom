@@ -1,5 +1,6 @@
 [package]
 name = "amsat-kit"
+default-run = "amsat-kit"
 version = "0.1.0"
 description = "Printed Arduino payload for the AMSAT CubeSatSim frame: CAD, checks and Bambu Studio projects"
 edition.workspace = true
