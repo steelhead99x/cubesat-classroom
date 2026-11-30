@@ -30,6 +30,8 @@ The temperature and battery inputs start turned off (`USE_TMP36` and `USE_BATTER
 
 The station's `sensor-bridge` command turns those lines into the files the station already publishes. Unknown keys and out-of-range values are dropped, and a reading older than five seconds is removed so the station reports it missing instead of showing an old number. When the bridge stops, it removes all its files for the same reason.
 
+For `classroom` and `read-telemetry`, set `CUBESAT_MAX_AGE_SECS` to change the receiver's 5-second freshness limit. Set `CUBESAT_MAX_SKEW_SECS` to change the 2-second tolerance for a sender clock running ahead. Both settings take whole seconds, including zero. The bridge still expires its input files after five seconds. Separate input files can update independently, so a complete sample can include readings from different sensor update cycles.
+
 The classroom station needs all three readings: temperature, voltage and light. If one sensor is missing or fails, the station answers "A sensor input is unavailable" rather than inventing a value.
 
 ```sh
