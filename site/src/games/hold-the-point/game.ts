@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Hold the Point: drawing, input and the level loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -37,7 +38,6 @@ function init(root: HTMLElement) {
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let classroom: { status: string; callsign: string; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
-  let pointerHold = false;
 
   const announce = (t: string) => { statusLine.textContent = t; };
   const unlocked = (i: number) => i === 0 || (best[G.LEVELS[i - 1].id] ?? 0) >= 1;
@@ -59,7 +59,7 @@ function init(root: HTMLElement) {
   const idleCard = () => {
     const level = G.LEVELS[levelIndex];
     return `<div class="card">${patch('point', 'Hold the Point')}<h3>${level.name}</h3><p class="goal">${level.summary}</p>
-      <p>Hold the left or right side of the stage, or the buttons. Stay inside ${G.LIMIT_DEG}° while the contact is open. If the wheel fills, it cannot add torque that way.</p>
+      <p>Hold either side of the stage, or select Left or Right and then Coast. Stay inside ${G.LIMIT_DEG}° while the contact is open. If the wheel fills, it cannot add torque that way.</p>
       <div class="row"><button type="button" class="go" data-act="start">Start</button><button type="button" data-act="help">How to play</button></div></div>`;
   };
   const pauseCard = () => `<div class="card"><h3>Paused</h3><div class="row"><button type="button" class="go" data-act="resume">Resume</button><button type="button" data-act="restart">Start again</button></div></div>`;
@@ -68,8 +68,9 @@ function init(root: HTMLElement) {
     return `<div class="card"><h3>${g.won ? 'Point held' : 'Run over'}</h3>${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>` : ''}<p>${g.message}</p>
       <div class="row"><button type="button" class="go" data-act="${next && g.won ? 'next' : 'restart'}">${next && g.won ? 'Next level' : 'Try again'}</button></div></div>`;
   };
-  function showIdle() { running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
+  function showIdle() { clearSteering(); running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
   function start() {
+    clearSteering();
     markHowto(); helpOpen = false; paused = false;
     game = G.createGame(G.LEVELS[levelIndex]);
     running = true; last = performance.now(); wasSat = false; wasInside = false; wasContact = false; flash = null;
@@ -78,14 +79,14 @@ function init(root: HTMLElement) {
     announce(`Started ${G.LEVELS[levelIndex].name}.`);
     paintHud(); draw();
   }
-  function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); announce('Paused.'); }
-  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
+  function pause() { if (!running || !game || game.ended) return; clearSteering(); paused = true; setOverlay(pauseCard()); announce('Paused.'); paintHud(); }
+  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); paintHud(); }
+  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; clearSteering(); if (running && game && !game.ended) paused = true; setOverlay(helpCard()); paintHud(); }
   function closeHelp() {
     helpOpen = false; markHowto();
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(idleCard()); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
+    if (!game) { setOverlay(idleCard()); paintHud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); paintHud(); return; }
     resume();
   }
   function recordStars(g: Game) {
@@ -101,6 +102,11 @@ function init(root: HTMLElement) {
     btn.setAttribute('aria-pressed', String(feel.muted));
     btn.setAttribute('aria-label', feel.muted ? 'Sound is muted' : 'Sound is on');
     btn.title = btn.getAttribute('aria-label') ?? '';
+  }
+  function clearSteering() {
+    if (stageHold.holding) stageHold.release();
+    else if (keys.size) cmd(0);
+    keys.clear();
   }
   function cmd(v: number) { if (game && !game.ended) { G.setCommand(game, v); paintHud(); } }
   function paintHud() {
@@ -126,9 +132,9 @@ function init(root: HTMLElement) {
     root.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach(btn => {
       const v = Number(btn.getAttribute('data-cmd'));
       btn.setAttribute('aria-pressed', String(Math.abs(v - (g?.command ?? 0)) < 0.15 && (v !== 0 || Math.abs(g?.command ?? 0) < 0.15)));
-      btn.disabled = !g || g.ended;
+      btn.disabled = helpOpen || !g || g.ended;
     });
-    ($('[data-pause]') as HTMLButtonElement).textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
+    ($('[data-pause]') as HTMLButtonElement).textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     publish();
   }
 
@@ -192,12 +198,11 @@ function init(root: HTMLElement) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (running && !paused && game && !game.ended) {
-      if (!pointerHold) {
-        const left = keys.has('ArrowLeft') || keys.has('a') || keys.has('A');
-        const right = keys.has('ArrowRight') || keys.has('d') || keys.has('D');
-        if (left && !right) G.setCommand(game, 1);
-        else if (right && !left) G.setCommand(game, -1);
-        else if (keys.has('ArrowDown') || keys.has('s') || keys.has('S') || keys.has(' ')) G.setCommand(game, 0);
+      if (!stageHold.holding && keys.size) {
+        const left = keys.has('ArrowLeft') || keys.has('a');
+        const right = keys.has('ArrowRight') || keys.has('d');
+        const coast = keys.has('ArrowDown') || keys.has('s') || keys.has(' ');
+        G.setCommand(game, coast ? 0 : Number(left) - Number(right));
       }
       G.step(game, {}, dt);
       juice(game);
@@ -213,17 +218,18 @@ function init(root: HTMLElement) {
   }
 
   levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; showIdle(); paintLevels(); }));
-  $('[data-pause]').addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
+  $('[data-pause]').addEventListener('click', () => { if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   const muteBtn = root.querySelector('[data-mute]');
   if (muteBtn) muteBtn.addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); });
   root.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach(btn => btn.addEventListener('click', () => cmd(Number(btn.getAttribute('data-cmd')))));
   svg.style.touchAction = 'none';
-  bindStageHold(svg, window, {
+  const stageHold = bindStageHold(svg, window, {
     doc: document,
-    onHold: (ev: PointerEvent) => { pointerHold = true; stickFromEvent(ev); },
-    onRelease: () => { pointerHold = false; keys.clear(); cmd(0); },
+    canHold: () => running && !paused && !helpOpen,
+    onHold: stickFromEvent,
+    onRelease: () => { keys.clear(); cmd(0); },
   });
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
@@ -235,15 +241,18 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
-    const k = ev.key;
-    if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'a', 'A', 'd', 'D', 's', 'S', ' '].includes(k)) { keys.add(k); ev.preventDefault(); }
+    if (!useGameShortcut(ev, root) || ev.repeat) return;
+    const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (running && !paused && ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'a', 'd', 's', ' '].includes(k)) { keys.add(k); ev.preventDefault(); }
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
-    else if (k === 'p' || k === 'P' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
-    else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (k === 'm' || k === 'M') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
+    else if (k === 'p' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
+    else if (k === '?' || k === 'h') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
+    else if (k === 'm') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
   });
-  window.addEventListener('keyup', ev => { keys.delete(ev.key); });
+  window.addEventListener('keyup', ev => {
+    const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (keys.delete(key) && !keys.size && !stageHold.holding) cmd(0);
+  });
 
   // ---- The class room over MoQ ----
 
@@ -251,6 +260,7 @@ function init(root: HTMLElement) {
   type StationState = import('./net').StationState;
   let mode: 'missions' | 'live' = 'missions';
   const classStatus = root.querySelector<HTMLElement>('[data-class-status]');
+  const classPanel = root.closest('.game-page')?.querySelector<HTMLElement>('[data-class-panel]');
   const peers = new Map<string, StationState>();
   const feed: string[] = [];
   function snapshot() {
@@ -279,9 +289,9 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
-    const total = root.querySelector('[data-class-total]');
-    const feedEl = root.querySelector('[data-class-feed]');
+    const board = classPanel?.querySelector('[data-class-board]');
+    const total = classPanel?.querySelector('[data-class-total]');
+    const feedEl = classPanel?.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
@@ -290,7 +300,7 @@ function init(root: HTMLElement) {
     const first = crew.filter(s => s.command !== 0 && s.command * s.errorDeg > 0);
     const second = crew.filter(s => s.inContact && Math.abs(s.errorDeg) <= 3 && !s.saturated);
     const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
-    const result = root.querySelector('[data-crew-result]');
+    const result = classPanel?.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
       ? (paired ? 'One station is inside 8°, another still has wheel room' : `Same mission: ${crew.length} station(s). First role: ${first.length} · second role: ${second.length}`)
       : 'Join the live class to try the team goal.';
@@ -354,9 +364,8 @@ function init(root: HTMLElement) {
     root.dataset.levels = '0';
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
-    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
     if (live) live.hidden = mode !== 'live';
-    if (panel) panel.hidden = mode !== 'live';
+    if (classPanel) classPanel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 

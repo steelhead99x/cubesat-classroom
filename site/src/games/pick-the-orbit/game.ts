@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 import { flashGuard } from '../flash-guard.mjs';
 // Pick the Orbit: place a circular LEO on a globe, then launch. Rules in logic.mjs.
 import * as G from './logic.mjs';
@@ -69,7 +70,7 @@ function init(root: HTMLElement) {
   })();
 
   let levelIndex = 0, game: Game | null = null, running = false, helpOpen = false;
-  let raf = 0, lastTs = 0, drag: 'alt' | 'inc' | 'raan' | null = null, hover: 'alt' | 'inc' | 'raan' | null = null;
+  let raf = 0, lastTs = 0, drag: { kind: 'alt' | 'inc' | 'raan'; pointerId: number } | null = null, hover: 'alt' | 'inc' | 'raan' | null = null;
   let animT = 0, flashHit = 0;
   const mayFlash = flashGuard();
   /** Until the player first moves the orbit, the guidance line shows the mission brief. */
@@ -163,9 +164,13 @@ function init(root: HTMLElement) {
         return li;
       }));
     }
+    const planning = running && !!g && !g.launched && !helpOpen;
+    for (const selector of ['[data-alt-up]', '[data-alt-dn]', '[data-inc-up]', '[data-inc-dn]']) {
+      $(selector).toggleAttribute('disabled', !planning);
+    }
     const launchBtn = root.querySelector<HTMLButtonElement>('[data-launch]');
     if (launchBtn) {
-      launchBtn.disabled = !running || !g || !!g.launched;
+      launchBtn.disabled = !planning;
       launchBtn.textContent = g?.launched ? 'Launched' : 'Launch';
       launchBtn.hidden = !!g?.ended;
     }
@@ -377,6 +382,7 @@ function init(root: HTMLElement) {
   }
 
   function start() {
+    drag = null;
     const level = G.LEVELS[levelIndex];
     game = G.createGame(level, (Math.random() * 0xffff) | 0);
     running = true; helpOpen = false; lastTs = 0; animT = 0; touched = false;
@@ -389,19 +395,19 @@ function init(root: HTMLElement) {
   }
 
   function doLaunch() {
-    if (!game || game.launched || !running) return;
+    if (!game || game.launched || !running || helpOpen) return;
     G.launch(game);
     afterLaunch();
   }
 
-  function openHelp() { helpOpen = true; setOverlay(helpCard()); }
-  function closeHelp() { helpOpen = false; setOverlay(null); if (!running) start(); }
+  function openHelp() { drag = null; helpOpen = true; setOverlay(helpCard()); paintHud(); }
+  function closeHelp() { helpOpen = false; setOverlay(null); if (!running) start(); else paintHud(); }
 
   canvas.addEventListener('pointerdown', ev => {
-    if (!game || game.launched || !running || helpOpen) return;
+    if (drag || ev.button !== 0 || !game || game.launched || !running || helpOpen) return;
     const kind = hitHandle(canvasPoint(ev));
     if (!kind) return;
-    drag = kind;
+    drag = { kind, pointerId: ev.pointerId };
     canvas.setPointerCapture(ev.pointerId);
     ev.preventDefault();
   });
@@ -409,34 +415,36 @@ function init(root: HTMLElement) {
     const p = canvasPoint(ev);
     hover = hitHandle(p);
     canvas.style.cursor = hover ? (hover === 'raan' ? 'grab' : 'ns-resize') : 'default';
-    if (!drag || !game) return;
+    if (!drag || drag.pointerId !== ev.pointerId || !game) return;
     const { cy, r } = layout();
-    if (drag === 'inc') {
+    if (drag.kind === 'inc') {
       const next = Math.max(G.INC_MIN, Math.min(G.INC_MAX, 90 - ((p.y - cy) / r) * 70));
       if (Math.abs(next - game.incDeg) >= 0.4) sound.tick();
       G.setInc(game, next);
-    } else if (drag === 'alt') {
+    } else if (drag.kind === 'alt') {
       const d = Math.hypot(p.x - layout().cx, p.y - cy);
       const next = G.ALT_MIN + (d / (r * 1.5) - 0.8) * (G.ALT_MAX - G.ALT_MIN);
       G.setAlt(game, next);
-    } else if (drag === 'raan') {
+    } else if (drag.kind === 'raan') {
       const { cx } = layout();
       G.setRaan(game, Math.atan2(p.x - cx, cy - p.y) * 180 / Math.PI);
     }
     paintHud();
   });
-  canvas.addEventListener('pointerup', () => { drag = null; });
-  canvas.addEventListener('pointercancel', () => { drag = null; });
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    canvas.addEventListener(event, ev => { if (drag?.pointerId === ev.pointerId) drag = null; });
+  }
+  window.addEventListener('blur', () => { drag = null; });
 
   $('[data-pause]').addEventListener('click', () => start());
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   $('[data-mute]').addEventListener('click', () => { sound.setMuted(!sound.muted); paintMute(); if (!sound.muted) sound.tick(); });
   $('[data-launch]').addEventListener('click', () => doLaunch());
-  $('[data-inc-up]').addEventListener('click', () => { if (game && !game.launched) { G.setInc(game, game.incDeg + 2); paintHud(); } });
-  $('[data-inc-dn]').addEventListener('click', () => { if (game && !game.launched) { G.setInc(game, game.incDeg - 2); paintHud(); } });
-  $('[data-alt-up]').addEventListener('click', () => { if (game && !game.launched) { G.setAlt(game, game.altKm + 25); paintHud(); } });
-  $('[data-alt-dn]').addEventListener('click', () => { if (game && !game.launched) { G.setAlt(game, game.altKm - 25); paintHud(); } });
+  $('[data-inc-up]').addEventListener('click', () => { if (game && !game.launched && !helpOpen) { G.setInc(game, game.incDeg + 2); paintHud(); } });
+  $('[data-inc-dn]').addEventListener('click', () => { if (game && !game.launched && !helpOpen) { G.setInc(game, game.incDeg - 2); paintHud(); } });
+  $('[data-alt-up]').addEventListener('click', () => { if (game && !game.launched && !helpOpen) { G.setAlt(game, game.altKm + 25); paintHud(); } });
+  $('[data-alt-dn]').addEventListener('click', () => { if (game && !game.launched && !helpOpen) { G.setAlt(game, game.altKm - 25); paintHud(); } });
   levelButtons.forEach((b, i) => b.addEventListener('click', () => {
     if (!unlocked(i)) return;
     levelIndex = i; paintLevels(); start();
@@ -461,8 +469,9 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    if (!useGameShortcut(ev, root)) return;
     const k = ev.key;
+    if (ev.repeat && !k.startsWith('Arrow') && k !== '[' && k !== ']') return;
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!running || game?.ended) start(); else doLaunch(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
     else if (k === 'm' || k === 'M') { ev.preventDefault(); sound.setMuted(!sound.muted); paintMute(); }
@@ -482,6 +491,7 @@ function init(root: HTMLElement) {
   let mode: 'missions' | 'live' = 'missions';
   let classroom: { status: ClassStatus; callsign: string; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
   const classStatus = root.querySelector<HTMLElement>('[data-class-status]');
+  const classPanel = root.closest('.game-page')?.querySelector<HTMLElement>('[data-class-panel]');
   const peers = new Map<string, StationState>();
   const feed: string[] = [];
   function snapshot() {
@@ -512,9 +522,9 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
-    const total = root.querySelector('[data-class-total]');
-    const feedEl = root.querySelector('[data-class-feed]');
+    const board = classPanel?.querySelector('[data-class-board]');
+    const total = classPanel?.querySelector('[data-class-total]');
+    const feedEl = classPanel?.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
@@ -523,7 +533,7 @@ function init(root: HTMLElement) {
     const first = crew.filter(s => s.incDeg < 45);
     const second = crew.filter(s => s.incDeg > 80);
     const paired = first.length > 0 && second.length > 0;
-    const result = root.querySelector('[data-crew-result]');
+    const result = classPanel?.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
       ? (paired ? 'The class has both a low-inclination and a polar plan on this mission.' : `Same mission: ${crew.length} station(s).`)
       : 'Join the live class to compare plans.';
@@ -582,9 +592,8 @@ function init(root: HTMLElement) {
     mode = next;
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
-    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
     if (live) live.hidden = mode !== 'live';
-    if (panel) panel.hidden = mode !== 'live';
+    if (classPanel) classPanel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 

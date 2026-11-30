@@ -75,8 +75,8 @@ function init(root: HTMLElement) {
     key(ev, g) {
       const k = ev.key;
       if ((k === ' ' || k === 'o' || k === 'O') && g) { tryOpen(); return true; }
-      if ((k === 'c' || k === 'C') && !kit.running) { cycle('chute'); return true; }
-      if ((k === 't' || k === 'T') && !kit.running) { cycle('tilt'); return true; }
+      if ((k === 'c' || k === 'C') && (!kit.game || kit.game.ended)) { cycle('chute'); return true; }
+      if ((k === 't' || k === 'T') && (!kit.game || kit.game.ended)) { cycle('tilt'); return true; }
       return false;
     },
     juice(g, feel, k) {
@@ -95,7 +95,7 @@ function init(root: HTMLElement) {
         trail.push({ x: g.x, h: g.h }); if (trail.length > 220) trail.shift();
       }
     },
-    hud(g, level) {
+    hud(g, level, active) {
       levelNow = level;
       const set = (sel: string, t: string) => { const el = $(sel); if (el) el.textContent = t; };
       set('[data-alt]', g ? `${Math.max(0, Math.round(g.h))} m` : '0 m');
@@ -104,7 +104,7 @@ function init(root: HTMLElement) {
       set('[data-flight]', g ? `${g.flightT.toFixed(1)} s` : '0.0 s');
       const deploy = $<HTMLButtonElement>('[data-deploy]');
       if (deploy) {
-        deploy.disabled = !g || g.ended || g.phase !== 'falling';
+        deploy.disabled = !active || !g || g.ended || g.phase !== 'falling';
         deploy.textContent = !g || g.ended ? 'Open chute' : g.phase === 'falling' ? 'Open chute!' : g.phase === 'canopy' ? 'Chute open' : 'Wait for the chute';
         deploy.classList.toggle('hot', !!g && g.phase === 'falling');
       }
@@ -127,12 +127,12 @@ function init(root: HTMLElement) {
   }
   function tryOpen() {
     const g = kit.game;
-    if (g && R.openChute(g)) kit.refresh();
+    if (kit.running && g && R.openChute(g)) kit.refresh();
   }
   root.querySelectorAll<HTMLButtonElement>('[data-chute]').forEach(b => b.addEventListener('click', () => { pick.chute = Number(b.dataset.chute); syncPicks(levelNow); kit.feel.tap(); kit.refresh(); }));
   root.querySelectorAll<HTMLButtonElement>('[data-tilt]').forEach(b => b.addEventListener('click', () => { pick.tilt = Number(b.dataset.tilt); syncPicks(levelNow); kit.feel.tap(); kit.refresh(); }));
   $('[data-deploy]')?.addEventListener('click', tryOpen);
-  kit.canvas.addEventListener('pointerdown', ev => { if (kit.game && !kit.game.ended && kit.running) { ev.preventDefault(); tryOpen(); } });
+  kit.canvas.addEventListener('pointerdown', ev => { if (ev.button === 0 && ev.isPrimary && kit.game && !kit.game.ended && kit.running) { ev.preventDefault(); tryOpen(); } });
 
   // ---- Drawing ----
   function drawScene(ctx: CanvasRenderingContext2D, g: Game | null, level: Level, now: number, reduced: boolean, big: number) {

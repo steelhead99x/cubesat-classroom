@@ -107,6 +107,7 @@ function start(root: HTMLElement) {
     const active = document.fullscreenElement === root;
     fullBtn.setAttribute('aria-pressed', String(active));
     fullBtn.title = active ? 'Exit full screen' : 'Full screen';
+    fullBtn.setAttribute('aria-label', fullBtn.title);
   });
 
   // ---- sound (off until asked for) ----
@@ -146,8 +147,6 @@ function start(root: HTMLElement) {
     // Online, the match runs on everyone's screens, so one player cannot pause it.
     if (mode === 'menu' || (mode === 'online' && !paused)) return;
     paused = !paused;
-    pauseBtn.innerHTML = icon(paused ? 'play' : 'pause');
-    pauseBtn.setAttribute('aria-pressed', String(paused));
     say(paused ? 'Paused.' : 'Playing again.');
     render();
   }
@@ -368,8 +367,9 @@ function start(root: HTMLElement) {
     const frameMs = now - last;
     const dt = Math.min(0.05, frameMs / 1000);
     last = now;
-    if (anim && !paused) advance(dt);
-    if (ascent && !paused && ascent.elapsed < LIFT_TIME) {
+    const frozen = paused || (mode === 'local' && howto);
+    if (anim && !frozen) advance(dt);
+    if (ascent && !frozen && ascent.elapsed < LIFT_TIME) {
       ascent.elapsed = Math.min(LIFT_TIME, ascent.elapsed + dt);
       if (ascent.elapsed === LIFT_TIME) {
         say('Balloon ready. Release rocket.', true);
@@ -387,16 +387,16 @@ function start(root: HTMLElement) {
         publish();
       }
       const clock = turnClock();
-      if (clock && paused && mode === 'local') clock.until += frameMs;
+      if (clock && frozen && mode === 'local') clock.until += frameMs;
       const remaining = Math.max(0, Math.ceil(((clock?.until ?? turnNow() + TURN_MS) - turnNow()) / 1000));
       if (timeDisplay.textContent !== `${remaining} s`) timeDisplay.textContent = `${remaining} s`;
       timeDisplay.hidden = !clock;
-      if (clock && remaining === 0 && mine.includes(committer) && !paused && !banner) {
+      if (clock && remaining === 0 && mine.includes(committer) && !frozen && !banner) {
         say('Time expired. Turn passed to the next crew.', true);
         step();
       }
     } else timeDisplay.hidden = true;
-    view.draw(scene(), paused ? 0 : dt, sceneSeed());
+    view.draw(scene(), frozen ? 0 : dt, sceneSeed());
   }
   requestAnimationFrame(frame);
 
@@ -513,7 +513,12 @@ function start(root: HTMLElement) {
     root.dataset.fp = match && !anim ? G.fingerprint(match) : '';
     root.dataset.mode = mode;
     pauseBtn.disabled = mode === 'online';
-    pauseBtn.title = mode === 'online' ? 'An online match cannot be paused' : 'Pause';
+    if (pauseBtn.getAttribute('aria-pressed') !== String(paused)) {
+      pauseBtn.innerHTML = icon(paused ? 'play' : 'pause');
+      pauseBtn.setAttribute('aria-pressed', String(paused));
+    }
+    pauseBtn.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    pauseBtn.title = mode === 'online' ? 'An online match cannot be paused' : paused ? 'Resume (P)' : 'Pause (P)';
     renderHud();
     renderOverlay();
     turnToast();
@@ -999,7 +1004,6 @@ function start(root: HTMLElement) {
     try { sessionStorage.removeItem('rockoon-room'); } catch { /* storage blocked */ }
     mode = 'menu'; menuStep = 'home'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
     snaps.clear(); seen.clear(); mine = []; me = ''; lastTurnKey = '';
-    pauseBtn.setAttribute('aria-pressed', 'false');
     net.textContent = '';
     if (location.hash) history.replaceState(null, '', location.pathname);
     render();
@@ -1072,11 +1076,11 @@ function start(root: HTMLElement) {
   // The buttons: hold to keep turning.
   const parseAdj = (b: HTMLElement) => { const [k, d] = (b.dataset.adj ?? '').split(':'); return [k as 'angle' | 'power' | 'weapon', Number(d)] as const; };
   let hold: ReturnType<typeof setTimeout> | undefined;
-  const stopHold = () => { clearTimeout(hold); hold = undefined; };
+  let holdPointer: number | undefined;
+  const stopHold = () => { clearTimeout(hold); hold = undefined; holdPointer = undefined; };
   hud.controls.addEventListener('pointerdown', e => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-adj]');
-    if (!btn || btn.disabled || e.button !== 0 || !e.isPrimary) return;
-    stopHold();
+    if (!btn || btn.disabled || e.button !== 0 || !e.isPrimary || holdPointer !== undefined) return;
     const [kind, d] = parseAdj(btn);
     adjust(kind, d);
     if (kind === 'weapon') return;
@@ -1087,9 +1091,12 @@ function start(root: HTMLElement) {
       hold = setTimeout(again, 60);
     };
     btn.setPointerCapture(e.pointerId);
+    holdPointer = e.pointerId;
     hold = setTimeout(again, 350);
   });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) hud.controls.addEventListener(ev, stopHold);
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    hud.controls.addEventListener(event, e => { if (e.pointerId === holdPointer) stopHold(); });
+  }
   window.addEventListener('blur', stopHold);
   hud.controls.addEventListener('click', e => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
@@ -1117,9 +1124,15 @@ function start(root: HTMLElement) {
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
     if (t.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (mode === 'menu' || howto) return;
+    if (howto) {
+      if (e.key === 'Escape' && !document.fullscreenElement) { e.preventDefault(); closeHowto(); }
+      return;
+    }
+    if (mode === 'menu') return;
     const big = e.shiftKey ? 5 : 1;
     let handled = true;
+    // Enter auto-repeat on a focused Launch button must not also release the rocket.
+    if (e.repeat && e.key === 'Enter' && t.closest('[data-fire]')) { e.preventDefault(); return; }
     switch (e.key) {
       case 'ArrowLeft': adjust('angle', big); break;
       case 'ArrowRight': adjust('angle', -big); break;
@@ -1147,7 +1160,6 @@ function start(root: HTMLElement) {
     if (mode === 'local') {
       mode = 'menu'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
       snaps.clear(); seen.clear(); mine = []; lastTurnKey = '';
-      pauseBtn.setAttribute('aria-pressed', 'false');
     }
     joinCode = code;
     menuStep = 'join';

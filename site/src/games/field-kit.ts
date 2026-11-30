@@ -1,3 +1,4 @@
+import { useGameShortcut } from './keyboard';
 // Shared frame for the field games (Recovery Clock, Balloon Watch, Swarm Count).
 //
 // Each game brings its own rules (logic.mjs, pure and tested) and drawing. This file runs the
@@ -98,7 +99,7 @@ export interface KitConfig<L extends { id: string; name: string; summary: string
   create(level: L, index: number): G;
   step(game: G, dt: number): void;
   draw(ctx: CanvasRenderingContext2D, game: G | null, level: L, now: number, reduced: boolean, big: number): void;
-  hud(game: G | null, level: L): void;
+  hud(game: G | null, level: L, active: boolean): void;
   juice?(game: G, feel: Feel, kit: Kit<G>): void;
   idleHtml(level: L): string;
   helpHtml: string;
@@ -217,7 +218,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next level' : 'Try again'}</button>${next ? '<button type="button" data-act="restart">Replay</button>' : ''}</div></div>`;
   };
 
-  function hud() { cfg.hud(game, cfg.levels[levelIndex]); const p = $<HTMLButtonElement>('[data-pause]'); if (p) p.textContent = running && !paused ? 'Pause' : 'Start'; }
+  function hud() { cfg.hud(game, cfg.levels[levelIndex], running && !paused); const p = $<HTMLButtonElement>('[data-pause]'); if (p) p.textContent = helpOpen ? 'Close help' : !running ? 'Start' : paused ? 'Resume' : 'Pause'; }
   function showIdle() {
     running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0';
     setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); hud(); paint();
@@ -232,12 +233,12 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   }
   function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); announce('Paused.'); hud(); }
   function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); hud(); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
+  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); hud(); }
   function closeHelp() {
     helpOpen = false;
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; hud(); return; }
+    if (!game) { setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); hud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); hud(); return; }
     resume();
   }
   function finish(g: G) {
@@ -279,7 +280,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   };
 
   levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; paintLevels(); showIdle(); }));
-  $('[data-pause]')?.addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
+  $('[data-pause]')?.addEventListener('click', () => { if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]')?.addEventListener('click', () => start());
   $('[data-help]')?.addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   const muteBtn = $<HTMLButtonElement>('[data-mute]');
@@ -300,8 +301,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     else if (act === 'next') { if (levelIndex + 1 < cfg.levels.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (!useGameShortcut(ev, root) || ev.repeat) return;
     if (cfg.key?.(ev, running && !paused ? game : null)) { ev.preventDefault(); return; }
     const k = ev.key;
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
@@ -316,8 +316,9 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   let room: Room | null = null;
   const classStatus = $('[data-class-status]');
   const retryCrew = $<HTMLButtonElement>('[data-retry-crew]');
-  const feedEl = $('[data-class-feed]');
-  const peersEl = $('[data-class-total]');
+  const classPanel = root.closest('.game-page')?.querySelector<HTMLElement>('[data-class-panel]');
+  const feedEl = classPanel?.querySelector('[data-class-feed]');
+  const peersEl = classPanel?.querySelector('[data-class-total]');
   const feed: string[] = [];
   const peers = new Map<string, number>();
   const privateCrew = new URL(location.href).searchParams.has('crew');
@@ -459,13 +460,14 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       station: () => {},
       event: (id: string, note: { kind: string; text: string }) => {
         const first = !peers.size;
+        const newPeer = !peers.has(id);
         peers.set(id, performance.now());
         if (first) {
           if (retryCrew) retryCrew.hidden = true;
           clearTimeout(peerPrompt);
           if (classStatus) classStatus.textContent = 'Receiving crew updates.';
-          paintFeed();
         }
+        if (newPeer) paintFeed();
         if (note.kind === 'score') { hear(note.text); return; }
         const [key, reading, timestamp] = note.text.split('/');
         if (!/^[a-f0-9-]{36}$/.test(key)) return;
@@ -521,7 +523,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     mode = next;
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = $('[data-live]'); if (live) live.hidden = mode !== 'live';
-    const panel = root.parentElement?.querySelector<HTMLElement>('[data-class-panel]'); if (panel) panel.hidden = mode !== 'live';
+    if (classPanel) classPanel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
   window.addEventListener('pagehide', () => {

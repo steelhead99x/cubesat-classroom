@@ -55,6 +55,9 @@ function init(root: HTMLElement) {
   let liveSlot = -1;
   let last = performance.now();
   const keys = new Set<string>();
+  const padKeys = new Map<string, { sampled: boolean }>();
+  const padPointers = new Map<string, { id: number; sampled: boolean }>();
+  const padTaps = new Set<string>();
   let pointer: { az: number; el: number } | null = null;
   let pointerId: number | null = null;
   const pops: { x: number; y: number; text: string; age: number; kind: 'ok' | 'miss' }[] = [];
@@ -370,31 +373,52 @@ function init(root: HTMLElement) {
     const aimFrom = inCanvas || (target.matches('button') && !target.matches('[data-level], [data-mode], [data-rx-engage]'));
     if (aimKeys.includes(k) && aimFrom) { keys.add(k); pointer = null; e.preventDefault(); }
     else if (k === '1' || k === '2' || k === '3') { if (game) G.setSf(game, G.SF_ORDER[Number(k) - 1]); hud(); }
-    else if (k === ' ' && inCanvas) { if (game) G.setTransmit(game, !game.transmit); hud(); e.preventDefault(); }
+    else if (k === ' ' && inCanvas) { if (!e.repeat && game) G.setTransmit(game, !game.transmit); hud(); e.preventDefault(); }
     else if (!e.repeat && (k === 'p' || k === 'Escape') && running && mode === 'missions') { e.preventDefault(); setPaused(!paused); }
     else if (k === 'Enter' && inCanvas && !running && mode === 'missions') { e.preventDefault(); start(); }
   });
-  root.addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  window.addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
   canvas.addEventListener('blur', () => keys.clear());
   window.addEventListener('blur', clearAim);
 
   // ---- The big arrow buttons: hold one to keep turning (they work like the arrow keys). ----
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-aim]')) {
     const key = b.dataset.aim!;
-    const down = (e: PointerEvent) => {
-      if (e.button !== 0 || helpOpen) return;
+    b.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || helpOpen || paused || padPointers.has(key)) return;
       e.preventDefault();
       if (!running && mode === 'missions' && overlay.hidden) start();
-      keys.add(key); pointer = null; b.dataset.held = 'true';
+      padPointers.set(key, { id: e.pointerId, sampled: false });
+      pointer = null;
+      b.dataset.held = 'true';
       b.setPointerCapture(e.pointerId);
+    });
+    const endHold = (e: PointerEvent) => {
+      const press = padPointers.get(key);
+      if (press?.id !== e.pointerId) return;
+      if (e.type === 'pointerup' && !press.sampled) padTaps.add(key);
+      padPointers.delete(key);
+      b.dataset.held = 'false';
     };
-    const up = () => { keys.delete(key); b.dataset.held = 'false'; };
-    b.addEventListener('pointerdown', down);
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
-    // Keyboard users: Enter or Space on a focused arrow button nudges the antenna.
-    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); keys.add(key); } });
-    b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') up(); });
-    b.addEventListener('blur', up);
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(ev, endHold);
+    // Keep the pad and the arrow-key shortcuts independent when both are held.
+    b.addEventListener('keydown', e => {
+      if ((e.key !== 'Enter' && e.key !== ' ') || e.altKey || e.ctrlKey || e.metaKey || helpOpen || paused) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) { padKeys.set(key, { sampled: false }); pointer = null; }
+    });
+    b.addEventListener('keyup', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const press = padKeys.get(key);
+      if (press && !press.sampled) padTaps.add(key);
+      padKeys.delete(key);
+    });
+    // Assistive technology can activate a button without a pointer or key event.
+    b.addEventListener('click', e => {
+      if (e.detail === 0 && !paused && !helpOpen) { padTaps.add(key); pointer = null; }
+    });
+    b.addEventListener('blur', () => padKeys.delete(key));
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
 
@@ -419,6 +443,9 @@ function init(root: HTMLElement) {
 
   function clearAim() {
     keys.clear();
+    padKeys.clear();
+    padPointers.clear();
+    padTaps.clear();
     pointerId = null;
     pointer = null;
     for (const b of root.querySelectorAll<HTMLElement>('[data-held="true"]')) b.dataset.held = 'false';
@@ -426,10 +453,18 @@ function init(root: HTMLElement) {
 
   function input() {
     const r = { az: 0, el: 0 };
-    if (keys.has('ArrowLeft') || keys.has('a')) r.az -= 1;
-    if (keys.has('ArrowRight') || keys.has('d')) r.az += 1;
-    if (keys.has('ArrowUp') || keys.has('w')) r.el += 1;
-    if (keys.has('ArrowDown') || keys.has('s')) r.el -= 1;
+    const aimed = (key: string) => {
+      const keyboard = padKeys.get(key);
+      const touch = padPointers.get(key);
+      if (keyboard) keyboard.sampled = true;
+      if (touch) touch.sampled = true;
+      const tapped = padTaps.delete(key);
+      return keys.has(key) || !!keyboard || !!touch || tapped;
+    };
+    if (aimed('ArrowLeft') || keys.has('a')) r.az -= 1;
+    if (aimed('ArrowRight') || keys.has('d')) r.az += 1;
+    if (aimed('ArrowUp') || keys.has('w')) r.el += 1;
+    if (aimed('ArrowDown') || keys.has('s')) r.el -= 1;
     if (r.az || r.el) return { rate: r };
     return pointer ? { target: pointer } : {};
   }

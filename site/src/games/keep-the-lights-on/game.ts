@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Keep the Lights On: drawing, input and the level loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -107,23 +108,23 @@ function init(root: HTMLElement) {
   }
   function pause() {
     if (!running || !game || game.ended) return;
-    paused = true; setOverlay(pauseCard()); announce('Paused.');
+    paused = true; setOverlay(pauseCard()); announce('Paused.'); paintHud();
   }
   function resume() {
     if (!game || game.ended) return;
-    paused = false; last = performance.now(); setOverlay(null); announce('Resumed.');
+    paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); paintHud();
   }
   function openHelp() {
     afterHelp = overlay.hidden ? null : overlay.innerHTML;
     helpOpen = true;
     if (running && game && !game.ended) paused = true;
-    setOverlay(helpCard());
+    setOverlay(helpCard()); paintHud();
   }
   function closeHelp() {
     helpOpen = false; markHowto();
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(idleCard()); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
+    if (!game) { setOverlay(idleCard()); paintHud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); paintHud(); return; }
     resume();
   }
   function recordStars(g: Game) {
@@ -170,12 +171,12 @@ function init(root: HTMLElement) {
       if (!btn) continue;
       const on = !!(g && !g.safeMode && g.loads[id]);
       btn.setAttribute('aria-pressed', String(on));
-      btn.disabled = !g || g.ended || g.safeMode;
+      btn.disabled = helpOpen || !g || g.ended || g.safeMode;
     }
     const rec = $('[data-recover]') as HTMLButtonElement;
-    rec.disabled = !g || !g.safeMode || g.ended || g.batteryWh / G.BATTERY_WH < G.SAFE_FRACTION + G.RECOVER_MARGIN;
+    rec.disabled = helpOpen || !g || !g.safeMode || g.ended || g.batteryWh / G.BATTERY_WH < G.SAFE_FRACTION + G.RECOVER_MARGIN;
     const pauseBtn = $('[data-pause]') as HTMLButtonElement;
-    pauseBtn.textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
+    pauseBtn.textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     pauseBtn.disabled = false;
     publish();
   }
@@ -280,7 +281,8 @@ function init(root: HTMLElement) {
     levelIndex = i; showIdle(); paintLevels();
   }));
   $('[data-pause]').addEventListener('click', () => {
-    if (!game || game.ended || !running) start();
+    if (helpOpen) closeHelp();
+    else if (!game || game.ended || !running) start();
     else if (paused) resume();
     else pause();
   });
@@ -313,7 +315,7 @@ function init(root: HTMLElement) {
     }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    if (!useGameShortcut(ev, root) || ev.repeat) return;
     const key = ev.key;
     if (key === 'Enter') {
       ev.preventDefault();
@@ -333,10 +335,10 @@ function init(root: HTMLElement) {
       feel.setMuted(!feel.muted);
       paintMute();
     } else if (game && !game.ended) {
-      if (key === '1') { G.setLoad(game, 'beacon', !game.loads.beacon); feel.tap(); paintHud(); }
-      else if (key === '2') { G.setLoad(game, 'radio', !game.loads.radio); feel.tap(); paintHud(); }
-      else if (key === '3') { G.setLoad(game, 'camera', !game.loads.camera); feel.tap(); paintHud(); }
-      else if (key === 'r' || key === 'R') { G.recover(game); paintHud(); }
+      if (key === '1') $<HTMLButtonElement>('[data-load="beacon"]').click();
+      else if (key === '2') $<HTMLButtonElement>('[data-load="radio"]').click();
+      else if (key === '3') $<HTMLButtonElement>('[data-load="camera"]').click();
+      else if (key === 'r' || key === 'R') $<HTMLButtonElement>('[data-recover]').click();
     }
   });
 
@@ -345,6 +347,7 @@ function init(root: HTMLElement) {
   type StationState = import('./net').StationState;
   let mode: 'missions' | 'live' = 'missions';
   const classStatus = root.querySelector<HTMLElement>('[data-class-status]');
+  const classPanel = root.closest('.game-page')?.querySelector<HTMLElement>('[data-class-panel]');
   const peers = new Map<string, StationState>();
   const feed: string[] = [];
   function snapshot() {
@@ -378,16 +381,16 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
-    const total = root.querySelector('[data-class-total]');
-    const feedEl = root.querySelector('[data-class-feed]');
+    const board = classPanel?.querySelector('[data-class-board]');
+    const total = classPanel?.querySelector('[data-class-total]');
+    const feedEl = classPanel?.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
     const local = snapshot();
     const crew = [local, ...peers.values()].filter(s => s.level === local.level);
     const { shooting: first, relaying: second, paired } = G.crewGoal(crew);
-    const result = root.querySelector('[data-crew-result]');
+    const result = classPanel?.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
       ? (paired ? 'One station is shooting, another is relaying over a ground station.' : `Same mission: ${crew.length} station${crew.length === 1 ? '' : 's'}. Camera in sunlight: ${first.length}. Radio on in a contact window: ${second.length}.`)
       : 'Join the live class to try the team goal.';
@@ -453,9 +456,8 @@ function init(root: HTMLElement) {
     root.dataset.levels = next === 'missions' ? '0' : '0';
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
-    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
     if (live) live.hidden = mode !== 'live';
-    if (panel) panel.hidden = mode !== 'live';
+    if (classPanel) classPanel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 

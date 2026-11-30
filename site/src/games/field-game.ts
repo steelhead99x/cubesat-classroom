@@ -26,12 +26,16 @@ if (clock) clock.onclick = () => {
 root.querySelector('[data-count]')?.addEventListener('click', () => {
   observed.value = String(Math.min(game.max, Number(observed.value) + 1));
 });
+let readingRevision = 0;
+observed.addEventListener('input', () => { readingRevision++; });
 root.querySelector<HTMLInputElement>('[data-csv]')?.addEventListener('change', async event => {
+  const revision = ++readingRevision;
   const file = (event.currentTarget as HTMLInputElement).files?.[0];
   if (!file) return;
   const sampleRound = round;
-  const rows = file.size <= 2_000_000 ? (await file.text()).trim().split(/\r?\n/) : [];
-  if (sampleRound !== round || completed) return;
+  const sample = file.size <= 2_000_000 ? await file.text().catch(() => '') : '';
+  if (revision !== readingRevision || sampleRound !== round || completed) return;
+  const rows = sample.trim().split(/\r?\n/);
   const columns = rows.shift()?.split(',') ?? [];
   const last = rows.pop()?.split(',') ?? [];
   const pa = Number(last[columns.indexOf('pressure_pa')]);

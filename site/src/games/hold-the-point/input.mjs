@@ -11,9 +11,9 @@ export const RELEASE_EVENTS = ['pointerup', 'pointercancel', 'lostpointercapture
 /**
  * @param {EventTarget & { setPointerCapture?: (id: number) => void, releasePointerCapture?: (id: number) => void, hasPointerCapture?: (id: number) => boolean }} stage
  * @param {EventTarget} win  window (blur) — and, if it has one, its document (visibilitychange)
- * @param {{ onHold: (ev: any) => void, onRelease: () => void, doc?: EventTarget & { visibilityState?: string } }} handlers
+ * @param {{ onHold: (ev: any) => void, onRelease: () => void, canHold?: () => boolean, doc?: EventTarget & { visibilityState?: string } }} handlers
  */
-export function bindStageHold(stage, win, { onHold, onRelease, doc }) {
+export function bindStageHold(stage, win, { onHold, onRelease, canHold, doc }) {
   let holding = false;
   let pointerId = null;
   const release = () => {
@@ -26,14 +26,17 @@ export function bindStageHold(stage, win, { onHold, onRelease, doc }) {
     onRelease();
   };
   stage.addEventListener('pointerdown', (ev) => {
+    if (holding || (ev.button ?? 0) !== 0 || canHold?.() === false) return;
     ev.preventDefault?.();
     holding = true;
     pointerId = ev.pointerId;
     try { stage.setPointerCapture?.(ev.pointerId); } catch { /* pointer already gone */ }
     onHold(ev);
   });
-  stage.addEventListener('pointermove', (ev) => { if (holding) onHold(ev); });
-  for (const type of RELEASE_EVENTS) stage.addEventListener(type, release);
+  stage.addEventListener('pointermove', (ev) => { if (holding && ev.pointerId === pointerId) onHold(ev); });
+  for (const type of RELEASE_EVENTS) {
+    stage.addEventListener(type, ev => { if (holding && ev.pointerId === pointerId) release(); });
+  }
   win.addEventListener('blur', release);
   doc?.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'hidden') release(); });
   return { get holding() { return holding; }, release };
