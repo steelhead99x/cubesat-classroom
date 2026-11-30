@@ -15,7 +15,7 @@ use moq_net::{Pattern, Patterns, Timestamp, origin, track};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, watch};
 
-use super::{Link, Sample, SensorInputs, connect, moq_net, start_relay, unix_ms};
+use super::{Freshness, Link, Sample, SensorInputs, connect, moq_net, start_relay, unix_ms};
 
 const COMMANDS: &str = "classroom/commands";
 const REPLIES: &str = "classroom/payload";
@@ -66,6 +66,7 @@ struct Station {
     origin: origin::Consumer,
     contact: watch::Sender<bool>,
     sequence: Mutex<u64>,
+    freshness: Freshness,
     display: RwLock<Display>,
 }
 
@@ -75,6 +76,15 @@ fn endpoint(relay: &super::LocalRelay) -> Link {
         fingerprint: Some(relay.pin.clone()),
         broadcast: String::new(),
     }
+}
+
+fn validate_jpeg(frame: &[u8]) -> Result<()> {
+    bounded(frame, 64 * 1024)?;
+    ensure!(
+        frame.starts_with(&[0xff, 0xd8]) && frame.ends_with(&[0xff, 0xd9]),
+        "invalid JPEG"
+    );
+    Ok(())
 }
 
 fn bounded(value: &[u8], size: usize) -> Result<()> {
@@ -280,14 +290,13 @@ impl Station {
             match command.action {
                 Action::Sensors => {
                     let sample = reply.sample.context("missing sensor readings")?;
-                    sample.age_ms(unix_ms()?)?;
+                    sample.age_ms(unix_ms()?, self.freshness)?;
                     self.display().sample = Some(sample);
                 }
                 Action::Video => {
                     for index in 1..=FRAME_COUNT {
                         let frame = group.read_frame().await?.context("video ended early")?;
-                        bounded(&frame.payload, 64 * 1024)?;
-                        ensure!(frame.payload.starts_with(&[0xff, 0xd8]), "invalid JPEG");
+                        validate_jpeg(&frame.payload)?;
                         let mut display = self.display();
                         display.jpeg = frame.payload;
                         display.frame_id += 1;
@@ -382,10 +391,11 @@ async fn status(State(station): State<Arc<Station>>) -> impl IntoResponse {
     let display = station.display_snapshot();
     let online = *station.contact.borrow();
     let fresh = online
-        && display
-            .sample
-            .as_ref()
-            .is_some_and(|sample| unix_ms().and_then(|now| sample.age_ms(now)).is_ok());
+        && display.sample.as_ref().is_some_and(|sample| {
+            unix_ms()
+                .and_then(|now| sample.age_ms(now, station.freshness))
+                .is_ok()
+        });
     Json(serde_json::json!({"online": online, "fresh": fresh, "display": display}))
 }
 
@@ -455,6 +465,7 @@ async fn report(name: &str, task: impl Future<Output = Result<()>>) {
 }
 
 pub(crate) async fn run(port: u16, sensor_dir: Option<PathBuf>) -> Result<()> {
+    let freshness = Freshness::from_env()?;
     let ground = start_relay(0).await?;
     let spacecraft = start_relay(0).await?;
     let ground_link = endpoint(&ground);
@@ -492,7 +503,13 @@ pub(crate) async fn run(port: u16, sensor_dir: Option<PathBuf>) -> Result<()> {
         commands,
         origin: origin.consume(),
         contact: control,
-        sequence: Mutex::new(unix_ms()?),
+        // Use microseconds to reduce command ID collisions across quick restarts.
+        sequence: Mutex::new(u64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_micros(),
+        )?),
+        freshness,
         display: RwLock::new(Display {
             event: "Ready for your first request.".into(),
             ..Display::default()
@@ -559,8 +576,9 @@ mod tests {
     fn test_frames_are_jpeg_and_bounded() {
         for frame in 0..FRAME_COUNT {
             let jpeg = test_frame(frame).unwrap();
-            assert!(jpeg.starts_with(&[0xff, 0xd8]));
-            assert!(bounded(&jpeg, 64 * 1024).is_ok());
+            validate_jpeg(&jpeg).unwrap();
+            assert!(validate_jpeg(&jpeg[..jpeg.len() - 2]).is_err());
+            assert!(validate_jpeg(&jpeg[2..]).is_err());
         }
     }
 }
