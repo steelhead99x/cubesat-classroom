@@ -60,9 +60,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
             <span data-window class="flag">—</span>
           </div>
           <div class="meter">
-            <span class="t-label">Inside {LIMIT_DEG}°</span>
+            <span class="t-label">On target ±{LIMIT_DEG}°</span>
             <div class="bar" aria-hidden="true"><i data-error-bar></i></div>
-            <span class="t-label">Wheel</span>
+            <span class="t-label">Wheel <strong data-wheel-load>0%</strong></span>
             <div class="bar mid" aria-hidden="true"><i data-wheel-bar></i></div>
           </div>
         </div>
@@ -76,9 +76,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <div class="group" role="group" aria-label="Wheel torque">
           <span class="t-label"><Fragment set:html={icon('aim', 15)} /> Reaction wheel</span>
           <div>
-            <button type="button" data-cmd="1" aria-pressed="false">Left</button>
+            <button type="button" data-cmd="1" aria-pressed="false"><span aria-hidden="true">←</span> Left</button>
             <button type="button" data-cmd="0" aria-pressed="true">Coast</button>
-            <button type="button" data-cmd="-1" aria-pressed="false">Right</button>
+            <button type="button" data-cmd="-1" aria-pressed="false">Right <span aria-hidden="true">→</span></button>
           </div>
         </div>
       </div>
@@ -112,7 +112,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <style>
 
-  .htp { --line: #2b3a85; --panel: #121a46; --gold: #ffd23f; background: #0b1240; color: #e8ecff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
+  .htp { --line: #385576; --panel: #17334e; --gold: #ffce6b; background: #10253f; color: #edf5ff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
   .htp button { min-height: 44px; padding: .45rem .85rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; font: 700 .95rem var(--font-sans); touch-action: manipulation; }
   .htp button:hover:not(:disabled) { filter: brightness(1.15); }
   .htp button[aria-pressed="true"] { background: var(--gold); color: #0b1240; border-color: var(--gold); }
@@ -156,7 +156,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .deck { display: grid; gap: .7rem; margin-top: .7rem; }
   .group { display: grid; gap: .3rem; }
   .group .t-label { font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; opacity: .8; }
-  .group div { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .group div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+  .group button { padding-inline: .4rem; white-space: nowrap; }
+  .overlay :global(.hold-result) { font: 700 1rem var(--font-mono); color: #fff; }
   .group small { display: block; font: 600 .72rem var(--font-mono); opacity: .8; }
   .note { color: var(--color-muted); max-width: 48rem; }
   .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; font-size: .9rem; color: var(--color-muted); }
@@ -166,7 +168,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   @media (max-width: 520px) {
     .dash { grid-template-columns: minmax(0, 1fr); }
     .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .group div button { flex: 1 1 6.5rem; }
   }
 
   .tabs { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }

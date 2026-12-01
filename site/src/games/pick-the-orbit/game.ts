@@ -105,7 +105,8 @@ function init(root: HTMLElement) {
     const s = G.starsFor(g), next = levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1);
     return `<div class="head"><h3>${g.won ? 'Orbit holds' : 'Mission missed'}</h3>
       ${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p><p class="score">${g.score} points</p>` : ''}</div><p>${g.message}</p>
-      <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next mission' : 'Replan'}</button><button type="button" data-act="restart">Same mission</button></div>`;
+      <div class="row">${next ? '<button type="button" class="go" data-act="next">Next mission</button>' : ''}
+        <button type="button" ${next ? '' : 'class="go" '}data-act="restart">Replan this mission</button></div>`;
   };
 
   function paintMute() {
@@ -117,61 +118,63 @@ function init(root: HTMLElement) {
     btn.innerHTML = icon(sound.muted ? 'sound-off' : 'sound-on', 18);
   }
 
-  function preview() {
-    const g = game ?? G.createGame(G.LEVELS[levelIndex], 1);
-    return G.evaluate(g.level, g.altKm, g.incDeg, g.raanDeg);
+  let orbitReadout: { key: string; evaluation: ReturnType<typeof G.evaluate> } | null = null;
+  function evaluateOrbit(g: Game) {
+    if (g.launched && g.sim) return g.sim;
+    const key = `${g.level.id}/${g.altKm}/${g.incDeg}/${g.raanDeg}`;
+    if (orbitReadout?.key !== key) {
+      orbitReadout = { key, evaluation: G.evaluate(g.level, g.altKm, g.incDeg, g.raanDeg) };
+    }
+    return orbitReadout.evaluation;
+  }
+
+  const displayGame = () => game ?? G.createGame(G.LEVELS[levelIndex], 1);
+  function text(sel: string, value: string) {
+    const el = root.querySelector(sel);
+    if (el && el.textContent !== value) el.textContent = value;
   }
 
   function paintHud() {
     const g = game;
     if (g && !touched && (g.altKm !== startOrbit.alt || g.incDeg !== startOrbit.inc || g.raanDeg !== startOrbit.raan)) touched = true;
-    const ev = preview();
-    const set = (sel: string, v: string) => { const el = root.querySelector(sel); if (el) el.textContent = v; };
-    set('[data-alt-read]', `${Math.round(g?.altKm ?? 500)} km`);
-    set('[data-inc-read]', `${(g?.incDeg ?? 55).toFixed(1)}°`);
-    set('[data-period]', `${ev.periodMin.toFixed(1)} min`);
-    set('[data-passes]', ev.passes.toFixed(1));
-    set('[data-eclipse]', `${(ev.eclipse * 100).toFixed(1)}%`);
-    set('[data-lat]', `${ev.maxLat.toFixed(1)}°`);
-    const fit = root.querySelector('[data-fit]');
-    if (fit) {
-      const hitCount = ev.hits.filter(h => h.ok).length;
-      fit.textContent = ev.ok ? 'All on target' : `${hitCount} of ${ev.hits.length} hit`;
-      fit.className = ev.ok ? 'ok' : '';
-    }
+    const ev = evaluateOrbit(displayGame());
+    text('[data-alt-read]', `${Math.round(g?.altKm ?? 500)} km`);
+    text('[data-inc-read]', `${(g?.incDeg ?? 55).toFixed(1)}°`);
+    text('[data-period]', `${ev.periodMin.toFixed(1)} min`);
+    text('[data-passes]', ev.passes.toFixed(1));
+    text('[data-eclipse]', `${(ev.eclipse * 100).toFixed(1)}%`);
+    text('[data-lat]', `${ev.maxLat.toFixed(1)}°`);
+    const hitCount = ev.hits.filter(h => h.ok).length;
+    const fit = root.querySelector<HTMLElement>('[data-fit]');
+    text('[data-fit]', `${hitCount}/${ev.hits.length} covered`);
+    fit?.classList.toggle('ok', ev.hits.length > 0 && hitCount === ev.hits.length);
     const bar = root.querySelector<HTMLElement>('[data-fit-bar]');
-    if (bar) bar.style.width = ev.ok ? '100%' : `${Math.max(8, 40 + ev.hits.filter(h => h.ok).length * 20)}%`;
-    const clock = root.querySelector('[data-window]');
-    if (clock) {
-      const left = g && running && !g.launched ? G.windowLeft(g) : null;
-      clock.textContent = left == null ? (g?.level.windowMs ? (g.launched ? 'Closed' : 'Open') : 'No limit') : `${Math.ceil(left / 1000)} s left`;
-    }
-    const now = root.querySelector('[data-now]');
-    if (now) {
-      if (!running) now.textContent = 'Drag the orbit on the globe, then launch.';
-      else if (g?.ended) now.textContent = 'Mission flown. Pick Same mission to plan it again, or try the next one.';
-      else if (!touched) now.textContent = `${g!.level.summary} Drag the gold handle or use + and −.`;
-      else if (ev.ok) now.textContent = 'The track crosses every target. Launch when you are ready.';
-      else now.textContent = ev.reasons[0] ?? 'Adjust the orbit until the track hits each target.';
-    }
-    const list = root.querySelector('[data-targets]');
-    if (list) {
+    if (bar) bar.style.width = `${ev.hits.length ? hitCount / ev.hits.length * 100 : 0}%`;
+    const left = g && running && !g.launched ? G.windowLeft(g) : null;
+    text('[data-window]', left == null ? (g?.level.windowMs ? (g.launched ? 'Closed' : 'Open') : 'No limit') : `${Math.ceil(left / 1000)} s left`);
+    text('[data-now]', !running ? 'Drag the orbit on the globe, then launch.'
+      : g?.ended ? 'The result shows what the orbit achieved.'
+      : !touched ? `${g!.level.summary} Drag the gold handle or use + and −.`
+      : ev.ok ? 'All mission checks pass. Launch when you are ready.'
+      : ev.reasons[0] ?? 'Adjust the orbit until the track reaches each target.');
+    const list = root.querySelector<HTMLElement>('[data-targets]');
+    const targetsKey = JSON.stringify(ev.hits.map(h => [h.name, h.passes, h.need, h.ok]));
+    if (list && list.dataset.targetsKey !== targetsKey) {
+      list.dataset.targetsKey = targetsKey;
       list.replaceChildren(...ev.hits.map(h => {
         const li = document.createElement('li');
-        li.className = h.ok ? 'ok' : '';
-        li.textContent = `${h.name}: ${h.passes} pass${h.passes === 1 ? '' : 'es'} (need ${h.need})`;
+        li.dataset.covered = String(h.ok);
+        li.textContent = `${h.name} · ${h.passes}/${h.need} passes`;
         return li;
       }));
     }
     const launchBtn = root.querySelector<HTMLButtonElement>('[data-launch]');
     if (launchBtn) {
       launchBtn.disabled = !running || !g || !!g.launched;
-      launchBtn.textContent = g?.launched ? 'Launched' : 'Launch';
+      text('[data-launch]', g?.launched ? 'Launched' : 'Launch');
       launchBtn.hidden = !!g?.ended;
     }
-    const startBtn = root.querySelector<HTMLButtonElement>('[data-pause]');
-    if (startBtn) startBtn.textContent = !running || (g && g.ended) ? 'Start' : 'Replan';
-    paintMute();
+    text('[data-pause]', !running || g?.ended ? 'Start' : 'Replan');
   }
 
   function sizeCanvas() {
@@ -202,36 +205,36 @@ function init(root: HTMLElement) {
     sizeCanvas();
     const { w, h, cx, cy, r } = layout();
     const k = pxScale(), cssW = w / k;
-    const g = game ?? G.createGame(G.LEVELS[levelIndex], 1);
-    const ev = game?.sim && game.launched ? game.sim : G.evaluate(g.level, g.altKm, g.incDeg, g.raanDeg);
+    const g = displayGame();
+    const ev = evaluateOrbit(g);
     ctx.clearRect(0, 0, w, h);
     const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#02010c'); bg.addColorStop(1, '#0a1638');
+    bg.addColorStop(0, '#081524'); bg.addColorStop(1, '#1b3353');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = 'rgba(255,255,255,.7)';
     for (let i = 0; i < 50; i++) ctx.fillRect(((i * 89) % 200) / 200 * w, ((i * 47) % 160) / 200 * h, 1.2, 1.2);
 
     // Earth
     const earth = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.2, cx, cy, r);
-    earth.addColorStop(0, '#4aa3ff'); earth.addColorStop(0.55, '#1a5fbf'); earth.addColorStop(1, '#06214a');
+    earth.addColorStop(0, '#5295c9'); earth.addColorStop(0.55, '#2c6090'); earth.addColorStop(1, '#0b2542');
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = earth; ctx.fill();
-    // simple land blobs (not a map, just a globe cue)
-    const lands = [
-      [15, -90, 28, 40], [40, 10, 22, 18], [0, 20, 30, 22], [10, 80, 22, 18],
-      [-20, 130, 26, 20], [-40, -70, 18, 14], [70, 40, 16, 20],
-    ];
-    for (const [lat, lon, a, b] of lands) {
-      const p = project(lat, lon, cx, cy, r);
-      if (!p.front) continue;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y, a * r / 140, b * r / 140, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(40,140,80,.55)'; ctx.fill();
+    // Reference grid for locating targets and comparing track tilt.
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(195,223,248,.28)';
+    ctx.lineWidth = Math.max(1, k * 0.75);
+    for (const lon of [0, 30, 60, 90]) {
+      const x = r * Math.sin(lon * Math.PI / 180);
+      ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(x, .5), r, 0, 0, Math.PI * 2); ctx.stroke();
     }
-    // night cap
-    ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2);
-    ctx.fillStyle = 'rgba(0,0,20,.28)'; ctx.fill();
+    for (const lat of [-60, -30, 0, 30, 60]) {
+      const p = project(lat, 0, cx, cy, r);
+      const extent = r * Math.cos(lat * Math.PI / 180);
+      ctx.beginPath(); ctx.moveTo(cx - extent, p.y); ctx.lineTo(cx + extent, p.y); ctx.stroke();
+    }
+    ctx.restore();
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(200,220,255,.35)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,225,255,.65)'; ctx.lineWidth = 2 * k; ctx.stroke();
 
     // ground track
     ctx.beginPath();
@@ -241,8 +244,8 @@ function init(root: HTMLElement) {
       if (!q.front) { started = false; continue; }
       if (!started) { ctx.moveTo(q.x, q.y); started = true; } else ctx.lineTo(q.x, q.y);
     }
-    ctx.strokeStyle = ev.ok ? 'rgba(140,255,190,.9)' : 'rgba(255,210,63,.85)';
-    ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = ev.hits.every(h => h.ok) ? '#99e6b4' : '#b9dbff';
+    ctx.lineWidth = 1.5 * k; ctx.setLineDash([3 * k, 4 * k]); ctx.stroke(); ctx.setLineDash([]);
 
     // targets
     for (const t of g.level.targets) {
@@ -278,8 +281,10 @@ function init(root: HTMLElement) {
     // satellite (planning: fixed; after launch: moving)
     const u = game?.launched ? animT * 0.0008 : 0.15;
     const satAng = u * Math.PI * 2;
-    const sx = cx + Math.cos(satAng + rot) * rx;
-    const sy = cy + Math.sin(satAng + rot) * ry;
+    const localX = Math.cos(satAng) * rx;
+    const localY = Math.sin(satAng) * Math.max(8, ry);
+    const sx = cx + localX * Math.cos(rot) - localY * Math.sin(rot);
+    const sy = cy + localX * Math.sin(rot) + localY * Math.cos(rot);
     ctx.fillStyle = '#e8f0ff';
     ctx.fillRect(sx - 7 * k, sy - 4 * k, 14 * k, 8 * k);
     ctx.fillStyle = '#7ec8ff';
@@ -463,7 +468,9 @@ function init(root: HTMLElement) {
   window.addEventListener('keydown', ev => {
     if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
     const k = ev.key;
-    if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!running || game?.ended) start(); else doLaunch(); }
+    if (k === 'Enter') {
+      if (ev.target instanceof HTMLElement && ev.target.closest('button, a, summary')) return;
+      ev.preventDefault(); if (helpOpen) closeHelp(); else if (!running || game?.ended) start(); else doLaunch(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
     else if (k === 'm' || k === 'M') { ev.preventDefault(); sound.setMuted(!sound.muted); paintMute(); }
     else if (k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); }
@@ -487,7 +494,7 @@ function init(root: HTMLElement) {
   function snapshot() {
     const g = game;
     const level = g?.level ?? G.LEVELS[levelIndex];
-    const ev = g ? G.evaluate(level, g.altKm, g.incDeg, g.raanDeg) : G.evaluate(level, 500, 55, 0);
+    const ev = evaluateOrbit(displayGame());
     return {
       level: level.id ?? level.name,
       altKm: g?.altKm ?? 500,

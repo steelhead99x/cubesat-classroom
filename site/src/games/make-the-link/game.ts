@@ -10,11 +10,11 @@ if (root) init(root);
 
 function init(root: HTMLElement) {
   const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+  const page = root.closest('.game-page') ?? root;
   const overlay = $('[data-overlay]');
   const statusLine = $('[data-status]');
   const svg = $<SVGSVGElement>('svg[data-stage]');
   const bestKey = 'make-the-link:best';
-  const howtoKey = 'make-the-link:how-to-seen';
   const feel = createFeel('make-the-link:muted');
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
@@ -48,8 +48,6 @@ function init(root: HTMLElement) {
       b.setAttribute('aria-label', `Level ${i + 1}, ${G.LEVELS[i].name}, ${lock ? 'locked' : s + ' of 3 stars'}`);
     });
   }
-  const seenHowto = () => { try { return localStorage.getItem(howtoKey) === '1'; } catch { return false; } };
-  const markHowto = () => { try { localStorage.setItem(howtoKey, '1'); } catch { /* private mode */ } };
   function setOverlay(html: string | null) {
     if (!html) { overlay.innerHTML = ''; overlay.hidden = true; return; }
     overlay.hidden = false; overlay.innerHTML = html;
@@ -58,18 +56,20 @@ function init(root: HTMLElement) {
   const idleCard = () => {
     const level = G.LEVELS[levelIndex];
     return `<div class="card">${patch('link', 'Make the Link')}<h3>${level.name}</h3><p class="goal">${level.summary}</p>
-      <p>Drag the sky or use the arrow keys to track the satellite. The dish is a 12° beam; the dipole is wide and weaker.</p>
+      <p>Follow the satellite with the antenna beam. Keep the signal margin above zero to receive packets.</p>
       <div class="row"><button type="button" class="go" data-act="start">Start</button><button type="button" data-act="help">How to play</button></div></div>`;
   };
   const pauseCard = () => `<div class="card"><h3>Paused</h3><div class="row"><button type="button" class="go" data-act="resume">Resume</button><button type="button" data-act="restart">Start again</button></div></div>`;
   const endCard = (g: Game) => {
     const s = G.starsFor(g), next = levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1);
-    return `<div class="card"><h3>${g.won ? 'Pass complete' : 'Pass over'}</h3>${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>` : ''}<p>${g.message}</p>
+    return `<div class="card"><h3>${g.won ? 'Pass complete' : 'Pass over'}</h3>${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>` : ''}
+      <dl class="result-strip"><div><dt>Packets</dt><dd>${g.packets} / ${g.level.packets}</dd></div><div><dt>Avg. power</dt><dd>${Math.round(g.energy / g.t)} mW</dd></div><div><dt>Interrupted</dt><dd>${g.missed}</dd></div></dl>
+      <p>${g.won ? 'Packet goal met.' : g.message}</p>
       <div class="row"><button type="button" class="go" data-act="${next && g.won ? 'next' : 'restart'}">${next && g.won ? 'Next level' : 'Try again'}</button></div></div>`;
   };
   function showIdle() { running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
   function start() {
-    markHowto(); helpOpen = false; paused = false;
+    afterHelp = null; helpOpen = false; paused = false;
     game = G.createGame(G.LEVELS[levelIndex]);
     running = true; last = performance.now(); lastPackets = 0; wasLinked = false; flash = null;
     root.dataset.playing = '1'; root.dataset.levels = '0';
@@ -77,12 +77,12 @@ function init(root: HTMLElement) {
     announce(`Started ${G.LEVELS[levelIndex].name}. Track the satellite as it rises.`);
     paintHud(); draw();
   }
-  function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); announce('Paused.'); }
-  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
+  function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); paintHud(); announce('Paused.'); }
+  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); paintHud(); announce('Resumed.'); }
+  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); paintHud(); }
   function closeHelp() {
-    helpOpen = false; markHowto();
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
+    helpOpen = false;
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
     if (!game) { setOverlay(idleCard()); return; }
     if (game.ended) { setOverlay(endCard(game)); return; }
     resume();
@@ -102,22 +102,34 @@ function init(root: HTMLElement) {
     btn.title = btn.getAttribute('aria-label') ?? '';
   }
   function fmt(n: number, digits = 1) { return (Math.round(n * 10 ** digits) / 10 ** digits).toFixed(digits); }
+  const canAdjust = () => !!game && running && !game.ended && !paused && !helpOpen;
   function paintHud() {
     const g = game, level = g?.level ?? G.LEVELS[levelIndex];
-    $('[data-range]').textContent = g ? `${Math.round(g.rangeKm)} km` : '—';
-    $('[data-snr]').textContent = g ? `${fmt(g.snrDb, 1)} dB` : '—';
-    $('[data-packets]').textContent = g ? `${g.packets}/${level.packets}` : `0/${level.packets}`;
-    $('[data-link]').textContent = !g ? '—' : g.linked ? 'Link closed' : 'No link';
-    $('[data-now]').textContent = g && !g.ended
-      ? (g.linked
-        ? `Link closed at ${fmt(g.snrDb, 1)} dB SNR. Off boresight ${fmt(g.offDeg, 0)}°.`
-        : `No link. Off boresight ${fmt(g.offDeg, 0)}°. Drag the sky to track, or try more power or a slower rate.`)
-      : level.summary;
+    const need = G.RATES[g?.rate ?? 9600].requiredSnr;
+    const hasSample = !!g && g.t > 0;
+    const margin = hasSample ? g.snrDb - need : 0;
+    const off = hasSample ? Math.round(Math.abs(g.offDeg)) : 0;
+    const beam = G.ANTENNAS[g?.antenna ?? level.antenna].beamDeg;
+    $('[data-range]').textContent = hasSample ? `${Math.round(g.rangeKm)} km` : '—';
+    $('[data-snr]').textContent = hasSample ? `${fmt(g.snrDb)} / ${need} dB` : '—';
+    $('[data-margin]').textContent = hasSample ? `${margin >= 0 ? '+' : ''}${fmt(margin)} dB` : '—';
+    $('[data-packets]').textContent = `${g?.packets ?? 0} / ${level.packets}`;
+    $('[data-pass-time]').textContent = `${Math.ceil(G.PASS_S - (g?.t ?? 0))} s left`;
+    $('[data-avg-power]').textContent = hasSample ? `${Math.round(g.energy / g.t)} mW${level.carePower ? ' / 200 mW' : ''}` : '—';
+    const link = $('[data-link]');
+    link.dataset.signal = hasSample ? g.linked ? 'locked' : 'weak' : 'standby';
+    link.textContent = hasSample ? g.linked ? 'Receiving' : 'No link' : 'Standby';
+    $('[data-pointing]').textContent = !hasSample ? 'Drag the sky or use arrows' : off < 2 ? 'Antenna on target' : `Aim ${off}° ${g.offDeg < 0 ? 'left' : 'right'}`;
+    $('[data-now]').textContent = !hasSample || g.ended ? level.summary : paused ? 'Pass paused.' :
+      off > beam / 2 ? 'Follow the satellite with the beam.' :
+      !g.linked ? (g.rate !== 1200 ? 'Signal below target. Try a slower bitrate.' : 'Signal below target. Try more power.') :
+      level.carePower && g.energy / g.t > 200 ? 'Receiving. Try less power to meet the 200 mW limit.' :
+      'Receiving. A faster rate can deliver more packets if the signal holds.';
     const bar = $('[data-snr-bar]');
-    const need = G.RATES[(g?.rate ?? 9600)].requiredSnr;
-    const frac = g ? Math.max(0, Math.min(1, (g.snrDb + 5) / (need + 15))) : 0;
+    const frac = hasSample ? Math.max(0, Math.min(1, (margin + 20) / 40)) : 0;
     bar.style.width = `${Math.round(frac * 100)}%`;
-    bar.classList.toggle('ok', !!(g && g.linked));
+    bar.classList.toggle('ok', !!(hasSample && g.linked));
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-slew]')) btn.disabled = !canAdjust();
     for (const [sel, key, value] of [
       ['[data-power]', 'power', g?.power ?? 20],
       ['[data-rate]', 'rate', g?.rate ?? 9600],
@@ -127,10 +139,10 @@ function init(root: HTMLElement) {
         const raw = btn.getAttribute('data-power') ?? btn.getAttribute('data-rate') ?? btn.getAttribute('data-antenna');
         const pressed = key === 'antenna' ? raw === String(value) : Number(raw) === Number(value);
         btn.setAttribute('aria-pressed', String(pressed));
-        if (key === 'antenna') btn.disabled = level.antennaLocked && !pressed;
+        btn.disabled = !canAdjust() || (key === 'antenna' && level.antennaLocked && !pressed);
       });
     }
-    ($('[data-pause]') as HTMLButtonElement).textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
+    ($('[data-pause]') as HTMLButtonElement).textContent = !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     publish();
   }
 
@@ -158,21 +170,23 @@ function init(root: HTMLElement) {
     const rLift = 1 - (Math.max(-90, Math.min(90, right)) / 90) ** 2;
     const ly = 300 - 190 * Math.max(0, lLift);
     const ry = 300 - 190 * Math.max(0, rLift);
-    const beamColor = linked ? '#76e7a2' : '#ffd23f';
+    const beamColor = linked ? '#76e7a2' : '#c2d9f6';
     svg.innerHTML = `
       <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#1a2a6e"/>
-          <stop offset="1" stop-color="#070b28"/>
-        </linearGradient>
+        <pattern id="mtl-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#5680af" stroke-opacity=".22"/></pattern>
       </defs>
-      <rect width="640" height="400" fill="url(#sky)"/>
+      <rect width="640" height="400" fill="#0a1c32"/>
+      <rect width="640" height="400" fill="url(#mtl-grid)"/>
       ${flashOn ? `<rect width="640" height="400" fill="${linked ? '#76e7a2' : '#ffd23f'}" opacity=".14"/>` : ''}
-      <path d="M20 300 Q320 70 620 300" fill="none" stroke="#2b3a85" stroke-width="2" stroke-dasharray="5 8"/>
+      <path d="M40 300 Q320 -80 600 300" fill="none" stroke="#8eadd2" stroke-width="2" stroke-dasharray="5 8"/>
       <polygon points="${gx},${gy} ${lx.toFixed(1)},${ly.toFixed(1)} ${rx.toFixed(1)},${ry.toFixed(1)}" fill="${beamColor}" opacity="${linked ? 0.22 : 0.12}"/>
       <line x1="${gx}" y1="${gy}" x2="${aimX.toFixed(1)}" y2="${aimY.toFixed(1)}" stroke="${beamColor}" stroke-width="2"/>
       <ellipse cx="320" cy="430" rx="340" ry="110" fill="#14233f"/>
-      <path d="M0 300h640" stroke="#ea0303" stroke-width="2"/>
+      <path d="M0 300h640" stroke="#b73546" stroke-width="2"/>
+      <g fill="#aac6e9" font-family="ui-monospace, monospace" font-size="16" text-anchor="middle">
+        <text x="45" y="327">RISE</text><text x="320" y="96">OVERHEAD</text><text x="595" y="327">SET</text>
+      </g>
+      <circle cx="${aimX.toFixed(1)}" cy="${aimY.toFixed(1)}" r="19" fill="none" stroke="${beamColor}" stroke-width="2"/>
       <g transform="translate(${gx} ${gy})">
         <path d="M-16 8 L16 8 L4 -14 L-4 -14 Z" fill="#fff"/>
         <rect x="-3" y="8" width="6" height="16" fill="#c8d0f0"/>
@@ -182,12 +196,12 @@ function init(root: HTMLElement) {
         <rect x="-22" y="-6" width="10" height="12" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
         <rect x="12" y="-6" width="10" height="12" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
       </g>
-      ${g?.linked ? `<text x="320" y="36" text-anchor="middle" fill="#76e7a2" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Link closed</text>` : ''}
+      ${g?.linked ? `<text x="320" y="36" text-anchor="middle" fill="#76e7a2" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Receiving</text>` : ''}
     `;
   }
 
   function aimFromEvent(ev: PointerEvent) {
-    if (!game || game.ended) return;
+    if (!game || !canAdjust()) return;
     // Client px -> SVG units (inverse screen CTM), then the inverse of the drawing transform.
     const ctm = svg.getScreenCTM();
     const inv = ctm && G.invertMatrix(ctm);
@@ -200,7 +214,7 @@ function init(root: HTMLElement) {
   function juice(g: Game) {
     if (g.packets > lastPackets) { feel.contact(); flash = { kind: 'ok', t: performance.now() }; classroom?.sendEvent({ kind: 'packet', text: `Packet ${g.packets}` }); }
     lastPackets = g.packets;
-    if (g.linked && !wasLinked) { feel.sunlight(); announce('Link closed.'); }
+    if (g.linked && !wasLinked) { feel.sunlight(); announce('Receiving packets.'); }
     if (!g.linked && wasLinked) { feel.warn(); }
     wasLinked = g.linked;
   }
@@ -230,9 +244,16 @@ function init(root: HTMLElement) {
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   const muteBtn = root.querySelector('[data-mute]');
   if (muteBtn) muteBtn.addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); });
-  root.querySelectorAll<HTMLButtonElement>('[data-power]').forEach(btn => btn.addEventListener('click', () => { if (!game || game.ended) return; G.setPower(game, Number(btn.getAttribute('data-power'))); feel.tap(); paintHud(); }));
-  root.querySelectorAll<HTMLButtonElement>('[data-rate]').forEach(btn => btn.addEventListener('click', () => { if (!game || game.ended) return; G.setRate(game, Number(btn.getAttribute('data-rate'))); feel.tap(); paintHud(); }));
-  root.querySelectorAll<HTMLButtonElement>('[data-antenna]').forEach(btn => btn.addEventListener('click', () => { if (!game || game.ended) return; G.setAntenna(game, btn.getAttribute('data-antenna') ?? ''); feel.tap(); paintHud(); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-power]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setPower(game, Number(btn.getAttribute('data-power'))); feel.tap(); paintHud(); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-rate]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setRate(game, Number(btn.getAttribute('data-rate'))); feel.tap(); paintHud(); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-antenna]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setAntenna(game, btn.getAttribute('data-antenna') ?? ''); feel.tap(); paintHud(); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-slew]').forEach(btn => btn.addEventListener('click', () => {
+    if (!game || !canAdjust()) return;
+    G.setAim(game, game.aim + 6 * Number(btn.dataset.slew));
+    feel.tap();
+    draw();
+  }));
+  window.addEventListener('blur', () => keys.clear());
   svg.style.touchAction = 'none';
   svg.addEventListener('pointerdown', ev => { ev.preventDefault(); try { svg.setPointerCapture(ev.pointerId); } catch { /* pointer already gone */ } aimFromEvent(ev); });
   svg.addEventListener('pointermove', ev => { if (ev.buttons) aimFromEvent(ev); });
@@ -246,14 +267,16 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    const target = ev.target;
+    if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable]') || (target !== document.body && !root.contains(target)))) return;
     const key = ev.key;
+    if (key === 'Enter' && target instanceof Element && target.closest('button, a, summary')) return;
     if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(key)) { keys.add(key); ev.preventDefault(); }
     if (key === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (key === 'p' || key === 'P' || key === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
     else if (key === '?' || key === 'h' || key === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
     else if (key === 'm' || key === 'M') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
-    else if (game && !game.ended) {
+    else if (game && canAdjust()) {
       if (key === '1') { G.setPower(game, 10); paintHud(); }
       else if (key === '2') { G.setPower(game, 20); paintHud(); }
       else if (key === '3') { G.setPower(game, 30); paintHud(); }
@@ -306,9 +329,9 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
-    const total = root.querySelector('[data-class-total]');
-    const feedEl = root.querySelector('[data-class-feed]');
+    const board = page.querySelector('[data-class-board]');
+    const total = page.querySelector('[data-class-total]');
+    const feedEl = page.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
@@ -317,7 +340,7 @@ function init(root: HTMLElement) {
     const first = crew.filter(s => s.linked && s.rate < 9600);
     const second = crew.filter(s => s.linked && s.rate === 9600);
     const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
-    const result = root.querySelector('[data-crew-result]');
+    const result = page.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
       ? (paired ? 'Two links are up on the same pass: one slower than 9600 bit/s, one at 9600.' : `Same mission: ${crew.length} station${crew.length === 1 ? '' : 's'}. Slower than 9600: ${first.length}. At 9600: ${second.length}.`)
       : 'Join the live class to try the team goal.';
@@ -381,7 +404,7 @@ function init(root: HTMLElement) {
     root.dataset.levels = '0';
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
-    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
+    const panel = page.querySelector<HTMLElement>('[data-class-panel]');
     if (live) live.hidden = mode !== 'live';
     if (panel) panel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();

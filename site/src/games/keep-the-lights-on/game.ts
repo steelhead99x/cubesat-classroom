@@ -82,6 +82,7 @@ function init(root: HTMLElement) {
     return `<div class="card">
       <h3>${g.won ? 'Orbit complete' : 'Run over'}</h3>
       ${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>` : ''}
+      <p class="run-charge">Lowest battery ${Math.round(g.minBattery * 100)}% · Finish ${Math.round(g.batteryWh / G.BATTERY_WH * 100)}%</p>
       <p>${g.message}</p>
       <div class="row">
         <button type="button" class="go" data-act="${next && g.won ? 'next' : 'restart'}">${next && g.won ? 'Next level' : 'Try again'}</button>
@@ -107,17 +108,18 @@ function init(root: HTMLElement) {
   }
   function pause() {
     if (!running || !game || game.ended) return;
-    paused = true; setOverlay(pauseCard()); announce('Paused.');
+    paused = true; setOverlay(pauseCard()); paintHud(); announce('Paused.');
   }
   function resume() {
     if (!game || game.ended) return;
-    paused = false; last = performance.now(); setOverlay(null); announce('Resumed.');
+    paused = false; last = performance.now(); setOverlay(null); paintHud(); announce('Resumed.');
   }
   function openHelp() {
     afterHelp = overlay.hidden ? null : overlay.innerHTML;
     helpOpen = true;
     if (running && game && !game.ended) paused = true;
     setOverlay(helpCard());
+    paintHud();
   }
   function closeHelp() {
     helpOpen = false; markHowto();
@@ -146,6 +148,14 @@ function init(root: HTMLElement) {
     const g = game;
     const level = g?.level ?? G.LEVELS[levelIndex];
     const charge = g ? g.batteryWh / G.BATTERY_WH : G.START_FRACTION;
+    const solar = g ? G.solarWatts(g) : G.SOLAR_W;
+    const used = g ? G.loadWatts(g) : G.COMPUTER_W + G.LOADS.beacon.watts;
+    const delta = solar - used;
+    $('[data-solar]').textContent = `${solar.toFixed(1)} W`;
+    $('[data-draw]').textContent = `${used.toFixed(1)} W`;
+    const power = $('[data-net-power]');
+    power.textContent = `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${Math.abs(delta).toFixed(1)} W`;
+    power.dataset.flow = delta > 0 ? 'charging' : delta < 0 ? 'drawing' : 'steady';
     $('[data-orbit]').textContent = g ? String(g.orbit) : '—';
     $('[data-orbits]').textContent = String(level.orbits);
     $('[data-battery]').textContent = g ? `${Math.round(charge * 100)}%` : `${Math.round(G.START_FRACTION * 100)}%`;
@@ -157,12 +167,12 @@ function init(root: HTMLElement) {
     bar.classList.toggle('low', charge < G.SAFE_FRACTION + 0.08);
     bar.classList.toggle('safe', !!(g && g.safeMode));
     $('[data-now]').textContent = g?.safeMode
-      ? 'Safe mode. Wait until the pack is 25%, then press Recover.'
+      ? (charge >= G.SAFE_FRACTION + G.RECOVER_MARGIN ? 'Battery ready. Press Recover.' : 'Safe mode. Wait for sunlight to charge back to 25%.')
       : g && !g.ended
         ? (g.inContactWindow
           ? 'A ground station is in view. Hold the radio on until the contact counts.'
           : g.sunlit
-            ? 'Sun on the 2.4 W face. A good time for the radio or camera.'
+            ? 'Sunlight. Use the camera for photos. Save the radio for contact.'
             : 'Eclipse. The panels are dark. Shed the 3 W radio.')
         : level.summary;
     for (const id of Object.keys(G.LOADS) as (keyof typeof G.LOADS)[]) {
@@ -170,10 +180,11 @@ function init(root: HTMLElement) {
       if (!btn) continue;
       const on = !!(g && !g.safeMode && g.loads[id]);
       btn.setAttribute('aria-pressed', String(on));
-      btn.disabled = !g || g.ended || g.safeMode;
+      btn.disabled = !g || g.ended || g.safeMode || paused;
     }
     const rec = $('[data-recover]') as HTMLButtonElement;
-    rec.disabled = !g || !g.safeMode || g.ended || g.batteryWh / G.BATTERY_WH < G.SAFE_FRACTION + G.RECOVER_MARGIN;
+    rec.hidden = !g?.safeMode || g.ended;
+    rec.disabled = !g || !g.safeMode || g.ended || paused || g.batteryWh / G.BATTERY_WH < G.SAFE_FRACTION + G.RECOVER_MARGIN;
     const pauseBtn = $('[data-pause]') as HTMLButtonElement;
     pauseBtn.textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
     pauseBtn.disabled = false;
@@ -191,7 +202,13 @@ function init(root: HTMLElement) {
     const sx = cx + Math.cos(ang) * orbitR;
     const sy = cy + Math.sin(ang) * orbitR;
     const dayFrac = 1 - level.eclipse;
-    const term = -Math.PI / 2 + dayFrac * Math.PI * 2;
+    const arc = (start: number, end: number, radius: number) => {
+      const point = (fraction: number) => {
+        const a = -Math.PI / 2 + fraction * Math.PI * 2;
+        return `${(cx + Math.cos(a) * radius).toFixed(1)},${(cy + Math.sin(a) * radius).toFixed(1)}`;
+      };
+      return `M${point(start)} A${radius} ${radius} 0 ${end - start > .5 ? 1 : 0} 1 ${point(end)}`;
+    };
     const flashOn = flash && (performance.now() - flash.t) < 280 && !reduced.matches;
     const flashFill = flash?.kind === 'ok' ? '#76e7a2' : flash?.kind === 'bad' ? '#ff7979' : '#ffd23f';
     const batColor = charge < G.SAFE_FRACTION ? '#ff7979' : charge < G.SAFE_FRACTION + 0.08 ? '#ffd23f' : '#76e7a2';
@@ -209,23 +226,35 @@ function init(root: HTMLElement) {
     const stars = [[40, 36], [90, 80], [130, 24], [200, 48], [510, 30], [560, 70], [600, 40], [80, 340], [540, 350], [480, 20], [20, 200], [620, 220]]
       .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.2" fill="#d6dcff" opacity=".55"/>`).join('');
     svg.innerHTML = `
-      <rect width="640" height="400" fill="#070b28"/>
-      ${stars}
-      ${flashOn ? `<rect width="640" height="400" fill="${flashFill}" opacity=".16"/>` : ''}
-      <circle cx="${cx}" cy="${cy}" r="${orbitR}" fill="none" stroke="#2b3a85" stroke-width="2" stroke-dasharray="4 8"/>
-      ${windows}
       <defs>
-        <clipPath id="earth"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath>
+        <radialGradient id="ktlo-skylight">
+          <stop stop-color="#1d3f60"/><stop offset="1" stop-color="#071627"/>
+        </radialGradient>
+        <linearGradient id="ktlo-earth">
+          <stop stop-color="#397cb1"/><stop offset=".62" stop-color="#214f7d"/><stop offset="1" stop-color="#112b46"/>
+        </linearGradient>
+        <clipPath id="ktlo-earth-limb"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath>
       </defs>
-      <circle cx="${cx}" cy="${cy}" r="${R}" fill="#12325f"/>
-      <g clip-path="url(#earth)">
-        <rect x="${cx - R}" y="${cy - R}" width="${R * 2}" height="${R * 2}" fill="#0a1630"/>
-        <path d="M${cx},${cy} L${cx + Math.cos(term - Math.PI / 2) * 200},${cy + Math.sin(term - Math.PI / 2) * 200}
-          A 200 200 0 0 0 ${cx + Math.cos(term + Math.PI / 2) * 200},${cy + Math.sin(term + Math.PI / 2) * 200} Z" fill="#3d7a46"/>
+      <rect width="640" height="400" fill="url(#ktlo-skylight)"/>
+      ${stars}
+      ${flashOn ? `<rect width="640" height="400" fill="${flashFill}" opacity=".12"/>` : ''}
+      <path d="${arc(0, dayFrac, orbitR)}" fill="none" stroke="#ffce6b" stroke-width="3"/>
+      <path d="${arc(dayFrac, 1, orbitR)}" fill="none" stroke="#9eb6d7" stroke-width="3" stroke-dasharray="5 6"/>
+      ${windows}
+      <circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#ktlo-earth)" />
+      <g clip-path="url(#ktlo-earth-limb)" fill="none" stroke="#b6d9f8" opacity=".35" stroke-width="1">
+        <ellipse cx="${cx}" cy="${cy}" rx="45" ry="${R}"/>
+        <ellipse cx="${cx}" cy="${cy}" rx="70" ry="${R}"/>
+        <ellipse cx="${cx}" cy="${cy}" rx="${R}" ry="33"/>
+        <ellipse cx="${cx}" cy="${cy}" rx="${R}" ry="63"/>
+        <line x1="${cx-86}" y1="${cy}" x2="${cx+86}" y2="${cy}"/>
       </g>
-      <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#a4c9ff" stroke-width="1.5" opacity=".5"/>
-      <circle cx="${(cx - 40).toFixed(1)}" cy="${(cy - 80).toFixed(1)}" r="28" fill="#ffd23f" opacity="${sunlit ? 0.95 : 0.35}"/>
-      <circle cx="${(cx - 40).toFixed(1)}" cy="${(cy - 80).toFixed(1)}" r="48" fill="#ffd23f" opacity="${sunlit ? 0.12 : 0.03}"/>
+      <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#a4c9ff" stroke-width="1.5" opacity=".7"/>
+      <g font-size="16" font-family="IBM Plex Mono, monospace" fill="#e9f2ff">
+        <path d="M24 344h24" stroke="#ffce6b" stroke-width="3"/><text x="56" y="349">Sunlight</text>
+        <path d="M24 367h24" stroke="#9eb6d7" stroke-width="3" stroke-dasharray="5 4"/><text x="56" y="372">Eclipse</text>
+        ${level.contactWindows?.length ? '<path d="M454 367h24" stroke="#a4c9ff" stroke-width="5" stroke-linecap="round"/><text x="486" y="372">Contact</text>' : ''}
+      </g>
       <g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)}) rotate(${(phase * 360).toFixed(1)})">
         <rect x="-11" y="-9" width="22" height="18" rx="2" fill="${sunlit ? '#fff' : '#9aa6d4'}"/>
         <rect x="-24" y="-7" width="12" height="14" fill="${sunlit ? '#ffd23f' : '#3a4a8a'}" stroke="#fff" stroke-width="1"/>
@@ -288,14 +317,14 @@ function init(root: HTMLElement) {
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   $('[data-mute]').addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); });
   root.querySelectorAll<HTMLButtonElement>('[data-load]').forEach(btn => btn.addEventListener('click', () => {
-    if (!game || game.ended) return;
+    if (!game || game.ended || paused) return;
     const id = btn.getAttribute('data-load') as keyof typeof G.LOADS;
     G.setLoad(game, id, !game.loads[id]);
     feel.tap();
     paintHud();
   }));
   $('[data-recover]').addEventListener('click', () => {
-    if (!game) return;
+    if (!game || paused) return;
     G.recover(game);
     paintHud();
   });
@@ -316,6 +345,7 @@ function init(root: HTMLElement) {
     if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
     const key = ev.key;
     if (key === 'Enter') {
+      if (ev.target instanceof HTMLElement && ev.target.closest('button, a, summary')) return;
       ev.preventDefault();
       if (helpOpen) closeHelp();
       else if (!game || game.ended || !running) start();
@@ -332,7 +362,7 @@ function init(root: HTMLElement) {
       ev.preventDefault();
       feel.setMuted(!feel.muted);
       paintMute();
-    } else if (game && !game.ended) {
+    } else if (game && !game.ended && !paused) {
       if (key === '1') { G.setLoad(game, 'beacon', !game.loads.beacon); feel.tap(); paintHud(); }
       else if (key === '2') { G.setLoad(game, 'radio', !game.loads.radio); feel.tap(); paintHud(); }
       else if (key === '3') { G.setLoad(game, 'camera', !game.loads.camera); feel.tap(); paintHud(); }

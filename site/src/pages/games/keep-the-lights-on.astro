@@ -60,13 +60,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           </div>
           <div class="meter">
             <span class="t-label"><Fragment set:html={icon('battery', 15)} /> Battery <span data-battery>—</span></span>
-            <div class="bar" aria-hidden="true"><i data-battery-bar></i></div>
+            <div class="bar" aria-hidden="true"><i data-battery-bar></i><i class="safe-mark"></i></div>
           </div>
         </div>
         <div class="overlay" data-overlay></div>
       </div>
         <div class="play-controls">
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
+      <dl class="power-flow" aria-label="Power budget">
+        <div><dt>Solar in</dt><dd data-solar>2.4 W</dd></div>
+        <div><dt>Loads out</dt><dd data-draw>0.8 W</dd></div>
+        <div><dt>Battery</dt><dd data-net-power>+1.6 W</dd></div>
+      </dl>
       <p class="now" data-now></p>
       <div class="deck">
         <div class="loads" role="group" aria-label="Power loads">
@@ -79,7 +84,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
             ))}
           </div>
         </div>
-        <button type="button" data-recover disabled>Recover</button>
+        <button type="button" data-recover hidden disabled>Recover</button>
       </div>
         </div>
       </div>
@@ -110,7 +115,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 </script>
 
 <style>
-  .ktlo { --line: #2b3a85; --panel: #121a46; --gold: #ffd23f; background: #0b1240; color: #e8ecff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
+  .ktlo { --line: #355477; --panel: #173651; --gold: #ffce6b; background: #10253f; color: #edf5ff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
   .ktlo button { min-height: 44px; padding: .45rem .85rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; font: 700 .95rem var(--font-sans); touch-action: manipulation; }
   .ktlo button:hover:not(:disabled) { filter: brightness(1.15); }
   .ktlo button[aria-pressed="true"] { background: var(--gold); color: #0b1240; border-color: var(--gold); }
@@ -133,9 +138,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .meter { display: grid; gap: .2rem; margin-top: .35rem; max-width: 16rem; font-family: var(--font-mono); }
   .meter .t-label { font-size: .7rem; line-height: 1.25; }
   .bar { height: .5rem; background: #183a31; border-radius: 999px; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 40%; background: #76e7a2; }
+  .bar i { display: block; height: 100%; width: 40%; background: #87e0b0; }
+  .bar { position: relative; }
+  .bar .safe-mark { position: absolute; width: 2px; top: 0; bottom: 0; left: 20%; background: #f7f9ff; }
   .bar i.low { background: #ffd23f; }
   .bar i.safe { background: #ff7979; }
+  .power-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin: 0 0 .55rem; }
+  .power-flow div { padding: .35rem .45rem; border: 1px solid var(--line); border-radius: .35rem; background: #132f4a; }
+  .power-flow dt { font-size: .78rem; color: #d2e0f3; }
+  .power-flow dd { margin: .05rem 0 0; white-space: nowrap; font: 700 .94rem var(--font-mono); }
+  [data-net-power][data-flow="charging"] { color: #a3efbf; }
+  [data-net-power][data-flow="drawing"] { color: #ffb1ad; }
+  .overlay :global(.run-charge) { font: 700 1rem var(--font-mono); color: #fff; }
   .now { min-height: 2.2rem; margin: 0 0 .45rem; font-size: .92rem; color: #d6dcff; }
   .overlay { position: absolute; inset: 0; display: grid; align-content: safe center; justify-items: center; gap: .6rem; padding: 1rem; text-align: center; background: rgb(6 10 32 / .72); backdrop-filter: blur(2px); border-radius: .7rem; overflow: auto; z-index: 2; }
   .overlay[hidden] { display: none; }

@@ -43,8 +43,6 @@ function init(root: HTMLElement) {
 
   let mode: 'missions' | 'live' = 'missions';
   let levelIndex = 0, savedLevel = 0;
-  let holdStart = false;
-  let quietStart = false;
   let game: Game | null = null;
   let running = false, paused = false, countdown = 0;
   let helpOpen = false;
@@ -100,6 +98,7 @@ function init(root: HTMLElement) {
     el: Math.max(0, Math.min(90, (H() - pad.b - y) / (H() - pad.t - pad.b) * 90)),
   });
   const dashEl = $<HTMLElement>('.dash'), deckEl = $<HTMLElement>('.deck');
+  const guideEl = $<HTMLElement>('.pass-guide');
   function resize() {
     // Leave room for the numbers above and the controls below, so a whole pass can be played
     // without scrolling: the signal bar, the sky and the buttons all stay on screen.
@@ -112,7 +111,6 @@ function init(root: HTMLElement) {
     if (!fitsStage) canvas.style.height = h + 'px';
     if (!w || !h) return;
     canvas.width = Math.round(w * devicePixelRatio); canvas.height = Math.round(h * devicePixelRatio);
-    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     draw();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -182,16 +180,12 @@ function init(root: HTMLElement) {
     const level = currentLevel();
     game = G.createGame(level, (Math.random() * 2 ** 31) | 0, antennaChoice || level.antenna, receiver);
     running = false; paused = false; countdown = 0;
+    clearPassDisplay();
     clearAim();
     pauseBtn.textContent = 'Start';
     easyInput.disabled = false;
     hideOverlay();
     hud(); draw();
-    // A link to a locked level waits on its explanation card instead of starting the run.
-    // Starting on its own must not move focus or scroll: the first Tab still reaches the skip
-    // link and header, and a phone stays where the reader is (WCAG 2.4.3).
-    if (mode === 'missions' && !holdStart) { quietStart = true; start(); quietStart = false; }
-    holdStart = false;
   }
 
   // ---- The first-visit "How to play" card ----
@@ -258,18 +252,17 @@ function init(root: HTMLElement) {
     running = true; paused = false; countdown = 1;
     easyInput.disabled = true;
     pauseBtn.textContent = 'Pause';
-    if (!quietStart) {
-      canvas.focus({ preventScroll: true });
-      bringIntoView();
-    }
+    hud();
+    canvas.focus({ preventScroll: true });
+    bringIntoView();
     announce('Pass starting. Satellite rises on the left.');
   }
 
-  /** Scrolls so the numbers, the sky and the controls are on screen, if they are not already. */
+  /** Brings the sky and primary controls into view from the toolbar. */
   function bringIntoView() {
-    const a = dashEl.getBoundingClientRect(), b = deckEl.getBoundingClientRect();
-    if (a.top >= 0 && b.bottom <= innerHeight) return;
-    dashEl.scrollIntoView({ block: 'start', behavior: reduced.matches ? 'auto' : 'smooth' });
+    const guide = guideEl.getBoundingClientRect(), controls = deckEl.getBoundingClientRect();
+    if (guide.top >= 0 && controls.bottom <= innerHeight) return;
+    guideEl.scrollIntoView({ block: 'start', behavior: reduced.matches ? 'auto' : 'smooth' });
   }
 
   function setPaused(p: boolean, focus = true) {
@@ -286,6 +279,7 @@ function init(root: HTMLElement) {
       hideOverlay();
       canvas.focus({ preventScroll: true });
     }
+    hud();
     announce(p ? 'Paused.' : 'Resumed.');
   }
   pauseBtn.addEventListener('click', () => {
@@ -521,7 +515,7 @@ function init(root: HTMLElement) {
     if (slot !== liveSlot) {
       liveSlot = slot;
       game = G.createGame(G.LIVE, seed, antennaChoice || G.LIVE.antenna, receiver);
-      pops.length = 0;
+      clearPassDisplay();
       hud();
     }
     const skipped = G.syncLiveTime(game!, elapsed);
@@ -581,7 +575,7 @@ function init(root: HTMLElement) {
         flash = { kind: 'miss', age: 0 };
         shake = 9;
         buzz([25, 40, 25]);
-        announce(`Packet ${e.seq} lost. Signal too weak for SF${game.sf}.`, false);
+        announce(`Packet ${e.seq} lost.`, false);
       } else if (e.type === 'safe') {
         beep(120, 400, 'triangle'); announce('Battery low. The satellite is in safe mode and stopped sending data.');
       } else if (e.type === 'resume') {
@@ -623,10 +617,14 @@ function init(root: HTMLElement) {
     const tip = G.debrief(game);
     show(`<h3>${s ? 'Pass complete!' : 'Loss of signal'}</h3>
       <p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>
-      <p><strong>${game.rx}</strong> packets · <strong>${game.lost}</strong> lost · best streak <strong>${game.bestStreak}</strong> · <strong>${game.score}</strong> credits${game.battery >= 20 && game.seq > 0 ? ' (with +200 credits for a healthy battery)' : ''}</p>
+      <dl class="pass-results">
+        <div><dt>Caught</dt><dd>${game.rx}</dd></div><div><dt>Lost</dt><dd>${game.lost}</dd></div>
+        <div><dt>Best streak</dt><dd>${game.bestStreak}</dd></div><div><dt>Credits</dt><dd>${game.score}</dd></div>
+      </dl>
+      ${game.battery >= 20 && game.seq > 0 ? '<p>Includes 200 credits for keeping the battery healthy.</p>' : ''}
       ${debriefChart(game)}
       ${tip ? `<p class="tip"><strong>Next time:</strong> ${tip.text}</p>
-      <p class="learn"><a href="#step-${tip.step}">How: ${tip.stepTitle}</a> · <a href="${siteBase}${tip.learn}" target="_blank" rel="noopener">${tip.learnTitle}<span class="sr-only"> (opens in a new tab)</span></a></p>` : '<p class="tip"><strong>Clean pass!</strong> Every packet that was sent got through.</p>'}
+      <p class="learn"><a href="#step-${tip.step}">How: ${tip.stepTitle}</a> · <a href="${siteBase}${tip.learn}" target="_blank" rel="noopener">${tip.learnTitle}<span class="sr-only"> (opens in a new tab)</span></a></p>` : game.seq ? '<p class="tip"><strong>Clean pass.</strong> Every packet sent reached the station.</p>' : '<p class="tip">The CubeSat sent no packets this pass.</p>'}
       <p>${lessons[levelIndex]}</p>
       <div class="row">${s && more ? '<button type="button" class="go" data-next>Next level</button>' : ''}<button type="button" class="${s && more ? '' : 'go'}" data-again>Try again</button></div>`);
     overlay.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
@@ -680,7 +678,18 @@ function init(root: HTMLElement) {
     tx: $('[data-tx]'), txLabel: $('[data-tx] [data-tx-label]'), light: $('[data-light]'), log: $('[data-log]'), board: $('[data-board]'),
   };
   const pct = (snr: number) => Math.max(0, Math.min(100, (snr + 30) / 40 * 100));
+  const passStatus = $<HTMLElement>('[data-pass-status]');
+  const passProgress = $<HTMLProgressElement>('[data-pass-progress]');
   let lastBoard = 0;
+  function clearPassDisplay() {
+    delete hudEl.log.dataset.seq;
+    hudEl.log.replaceChildren(Object.assign(document.createElement('li'), { textContent: 'No packets yet.' }));
+    unlockedFor = 0;
+    lastLock = false;
+    pops.length = 0;
+    flash = null;
+    shake = 0;
+  }
   /** Writes to the page only when a value changed: the HUD updates every frame. */
   function put(el: HTMLElement, text: string) { if (el.textContent !== text) el.textContent = text; }
   function css(el: HTMLElement, prop: 'width' | 'left', value: string) { if (el.style[prop] !== value) el.style[prop] = value; }
@@ -714,13 +723,32 @@ function init(root: HTMLElement) {
     put(receiverHud.gain, receiver.gainDb + ' dB');
     put(receiverHud.level, receiver.level + '%');
     sfButtons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.sf) === game!.sf)));
-    if (!running) sayNow('start', game.done ? 'Pass over. Try again, or pick another level.' : 'The satellite is about to rise.');
-    else if (countdown > 0) sayNow('track', 'Get ready: the satellite rises on the left.');
-    else if (paused) sayNow('start', 'Paused. Press Resume to keep going.');
-    else if (game.safe) sayNow('battery', 'The battery is low. Press Sending to let the satellite rest.');
-    else if (!receiver.engaged) sayNow('receiver', 'The receiver is off. Press Engaged on the receiver pedal.');
-    else if (game.locked) sayNow('track', 'You are catching packets. Keep the circle on the satellite.');
-    else sayNow('track', 'Move the circle onto the satellite until the signal bar turns green.');
+    const elapsed = Math.min(100, Math.floor(100 * game.t / game.level.duration));
+    if (passProgress.value !== elapsed) passProgress.value = elapsed;
+    let phase = 'Ready', tone = 'ready';
+    if (game.done) { phase = 'Pass over'; tone = 'hold'; }
+    else if (paused) { phase = 'Paused'; tone = 'hold'; }
+    else if (running && countdown > 0) phase = 'Get ready';
+    else if (running && game.safe) { phase = 'Safe mode'; tone = 'warn'; }
+    else if (running && !game.transmit) { phase = 'Sending paused'; tone = 'hold'; }
+    else if (running && status !== 'Ready') { phase = status; tone = 'warn'; }
+    else if (running && game.locked) { phase = 'Signal locked'; tone = 'lock'; }
+    else if (running) phase = 'Searching';
+    put(passStatus, phase);
+    if (passStatus.dataset.tone !== tone) passStatus.dataset.tone = tone;
+
+    if (game.done) sayNow('start', 'Review the pass, then try again or pick another level.');
+    else if (!running) sayNow('start', 'Press Start when you’re ready to track.');
+    else if (countdown > 0) sayNow('track', 'The satellite rises on the left.');
+    else if (paused) sayNow('start', 'Press Resume to continue.');
+    else if (game.safe) sayNow('battery', 'Wait for the battery to recover.');
+    else if (!game.transmit) sayNow('battery', 'Press Sending to listen for new packets again.');
+    else if (!receiver.engaged) sayNow('receiver', 'Turn on the receiver pedal to listen.');
+    else if (status === 'Off frequency') sayNow('receiver', 'Set Tune to 915 MHz on the receiver pedal.');
+    else if (status === 'Clipping') sayNow('receiver', 'Lower the receiver gain.');
+    else if (status === 'Low gain') sayNow('receiver', 'Raise the receiver gain.');
+    else if (game.locked) sayNow('track', 'Keep the circle on the CubeSat.');
+    else sayNow('track', 'Drag the circle onto the CubeSat or use the arrow keys.');
     if (game.log[0] && hudEl.log.dataset.seq !== String(game.log[0].seq)) {
       hudEl.log.dataset.seq = String(game.log[0].seq);
       hudEl.log.replaceChildren(...game.log.slice(0, 5).map(r => Object.assign(document.createElement('li'), {
@@ -757,16 +785,16 @@ function init(root: HTMLElement) {
     const w = W(), h = H();
     if (!w || !h) return;
     const t = performance.now() / 1000;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     if (shake > 0 && !reduced.matches) {
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     }
     const gy = h - pad.b;
     const g = ctx.createLinearGradient(0, 0, 0, gy);
-    g.addColorStop(0, '#070b2e'); g.addColorStop(0.55, '#1a2470'); g.addColorStop(0.85, '#4b3a8f'); g.addColorStop(1, '#c46a7a');
+    g.addColorStop(0, '#061426'); g.addColorStop(0.62, '#142f50'); g.addColorStop(0.88, '#335478'); g.addColorStop(1, '#735061');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     const glow = ctx.createRadialGradient(w / 2, gy, 0, w / 2, gy, w * 0.6);
-    glow.addColorStop(0, 'rgba(255,170,110,.35)'); glow.addColorStop(1, 'rgba(255,170,110,0)');
+    glow.addColorStop(0, 'rgba(221,117,126,.24)'); glow.addColorStop(1, 'rgba(221,117,126,0)');
     ctx.fillStyle = glow; ctx.fillRect(0, 0, w, gy);
     for (const s of stars) {
       ctx.globalAlpha = reduced.matches ? 0.6 : 0.4 + 0.3 * Math.sin(t * 1.5 + s.p);
@@ -782,12 +810,12 @@ function init(root: HTMLElement) {
     for (const el of [30, 60]) { ctx.beginPath(); ctx.moveTo(pad.l, toY(el)); ctx.lineTo(w - pad.r, toY(el)); ctx.stroke(); ctx.fillText(el + '°', 6, toY(el) + 4); }
     ctx.setLineDash([]);
     // Ground: two rows of hills and a ground station dish that points where your antenna points
-    ctx.fillStyle = '#2a2158';
+    ctx.fillStyle = '#162840';
     ctx.beginPath(); ctx.moveTo(0, gy);
     for (let x = 0; x <= w; x += 8) ctx.lineTo(x, gy - 10 - 8 * Math.sin(x / 70) - 5 * Math.sin(x / 23 + 1));
     ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.fill();
     const gg = ctx.createLinearGradient(0, gy, 0, h);
-    gg.addColorStop(0, '#141a44'); gg.addColorStop(1, '#0a0f2c');
+    gg.addColorStop(0, '#10213a'); gg.addColorStop(1, '#08182b');
     ctx.fillStyle = gg;
     ctx.beginPath(); ctx.moveTo(0, gy + 4);
     for (let x = 0; x <= w; x += 8) ctx.lineTo(x, gy + 2 - 4 * Math.sin(x / 45 + 2));
@@ -802,7 +830,10 @@ function init(root: HTMLElement) {
       ctx.fillStyle = game && game.locked ? '#7ff0a8' : '#ffd23f'; ctx.beginPath(); ctx.arc(0, -12, 2.2, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
-    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '10px "IBM Plex Mono", monospace'; ctx.fillText('horizon', 6, h - 8);
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '10px "IBM Plex Mono", monospace'; ctx.fillText('−90°', pad.l, h - 8);
+    ctx.textAlign = 'right';
+    ctx.fillText('+90°', w - pad.r, h - 8);
+    ctx.textAlign = 'left';
     ctx.font = '11px "IBM Plex Mono", monospace';
     if (!game) return;
     const level = game.level;
@@ -970,10 +1001,8 @@ function init(root: HTMLElement) {
       levelIndex = locked ? 0 : i;
       while (locked && levelIndex < i && unlocked(levelIndex + 1)) levelIndex++;
     }
-    holdStart = locked;
     if (mode !== 'missions') tabs.find(t => t.dataset.mode === 'missions')?.click();
     else ready();
-    holdStart = false;
 
     if (locked) {
       show(`<h3>Level ${i + 1}: ${G.LEVELS[i].name} is locked</h3>

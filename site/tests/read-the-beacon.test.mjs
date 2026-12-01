@@ -127,3 +127,17 @@ test('letting the whole pass time out without a call finishes as a loss', () => 
   assert.equal(game.missed, G.LEVELS[0].frames);
   assert.equal(game.accepted.length, 0);
 });
+
+test('every pass can meet its target by keeping valid frames and using its repeats', () => {
+  for (const level of G.LEVELS) {
+    const game = G.createGame(level, 7);
+    for (const frame of game.source) {
+      G.tick(game, frame.arriveAt - game.t);
+      const heard = G.currentFrame(game).heard;
+      if (!G.decodeFrame(heard).ok && game.retranLeft) G.retransmit(game);
+      if (G.currentDecode(game).ok) G.keep(game); else G.drop(game);
+    }
+    assert.equal(game.won, true, level.name);
+    assert.equal(G.starsFor(game), 3, level.name);
+  }
+});
