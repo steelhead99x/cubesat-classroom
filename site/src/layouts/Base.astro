@@ -34,7 +34,7 @@ const social = image ?? siteOrigin + preview.src.replace(base, '');
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="description" content={description}>
     {robots && <meta name="robots" content={robots}>}
-    <meta name="theme-color" content="#01017f">
+    <meta name="theme-color" content="#102441">
     <link rel="icon" href={base + '/favicon.ico'} sizes="any">
     <link rel="icon" type="image/svg+xml" href={base + '/' + mark}>
     <link rel="apple-touch-icon" href={base + '/apple-touch-icon.png'}>
@@ -59,7 +59,7 @@ const social = image ?? siteOrigin + preview.src.replace(base, '');
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <slot name="header" />
-    <main id="main">
+    <main id="main" tabindex="-1">
       <slot />
     </main>
     <slot name="footer" />

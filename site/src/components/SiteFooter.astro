@@ -25,7 +25,7 @@ const columns = [
 ---
 <footer class="site-footer text-sm">
   <div class="shell py-8">
-    <p class="max-w-md">An independent volunteer open-source space education project.</p>
+    <div class="footer-intro"><p class="footer-name">CubeSat Classroom</p><p>Open-source space education for classrooms and radio clubs.</p></div>
     <nav class="cols mt-6" aria-label="Footer">
       {columns.map(col => (
         <div>
@@ -50,6 +50,8 @@ const columns = [
 <style>
   /* Clear the home bar and rounded corners on phones (viewport-fit=cover). */
   .site-footer { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .footer-intro { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem 1.15rem; }
+  .footer-name { color: #fff; font-size: 1.25rem; font-weight: 750; }
   .cols { display: grid; gap: 1.2rem 2rem; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
   .cols ul { list-style: none; margin: .35rem 0 0; padding: 0; }
   .col-title { margin: 0; font: 600 .875rem var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: rgb(255 255 255 / .6); }

@@ -2,6 +2,7 @@ import { getCollection } from 'astro:content';
 import { siteOrigin } from '../origin';
 import { glossary } from '../lib/glossary';
 import { missions } from '../missions.mjs';
+import { FIELD_GAMES } from '../games/field-games.mjs';
 
 // Canonical URLs only. The GitHub Pages mirror points here too, so one sitemap
 // covers the public site whether it is served by the Worker or by Pages.
@@ -24,7 +25,7 @@ export async function GET() {
     '/games/hold-the-point/',
     '/games/read-the-beacon/',
     '/games/pick-the-orbit/',
-    '/games/recovery-clock/',
+    ...FIELD_GAMES.map(game => `/games/${game.id}/`),
     '/rockoon/workbook/',
     '/hardware/',
     '/wiki/',

@@ -2,6 +2,7 @@
 import CrewRoom from '../../components/CrewRoom.astro';
 import GameHeading from '../../components/GameHeading.astro';
 import GameDebrief from '../../components/GameDebrief.astro';
+import GameSteps from '../../components/GameSteps.astro';
 import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
@@ -10,7 +11,7 @@ import { ANTENNAS, DEFAULT_RECEIVER, LEVELS, receiverFrequency } from '../../gam
 import { GAIN_MAX_DB } from '../../lib/pedal.mjs';
 import { siteOrigin } from '../../origin';
 import { icon } from '../../games/icons.mjs';
-import { KEYS } from '../../games/catch-the-pass/steps.mjs';
+import { KEYS, STEPS } from '../../games/catch-the-pass/steps.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${text}</a>`;
@@ -19,7 +20,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell game-page game-pass">
     <div class="play-shell">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Catch the Pass</span><a class="all" href={base + '/games/'}>← All games</a></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Catch the Pass</span><a class="debrief-jump" href="#game-debrief">Debrief <span aria-hidden="true">↓</span></a></nav>
     <GameHeading name="Catch the Pass" art="pass">Keep the circle on the CubeSat and catch its packets before it sets.</GameHeading>
 
     <section class="ctp mt-5" data-ctp aria-labelledby="ctp-title">
@@ -172,6 +173,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
         <p class="mt-3 text-sm text-muted">Each step under How to play has its own link, such as <a class="font-semibold text-accent underline underline-offset-4" href="#step-radio"><code>#step-radio</code></a>.</p>
       </section>
     </div>
+    <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="ctp-steps" /></div>
     <GameDebrief game="pass" />
   </div>
   <SiteFooter slot="footer" />

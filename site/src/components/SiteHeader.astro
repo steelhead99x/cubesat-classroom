@@ -27,10 +27,10 @@ const id = 'site-menu';
   <div class="shell bar">
     <a class="brand inline-flex items-center gap-3" href={home}>
       {main
-        ? <img src={wordmark.src} width="113" height="40" alt="CubeSat Classroom home" class="h-10 w-auto">
+        ? <img src={wordmark.src} width="135" height="48" alt="CubeSat Classroom home" class="wordmark">
         : <><img src={base + '/' + mark} width="35" height="35" alt=""><span>{brand}</span></>}
     </a>
-    {!links && <a class="quick" href={base + '/games/'} aria-current={current === 'games' ? 'page' : undefined}><span aria-hidden="true">🎮</span> Games</a>}
+    {!links && <a class="quick" href={base + '/games/'} aria-current={current === 'games' ? 'page' : undefined}>Games</a>}
     <button type="button" class="menu-toggle" data-menu-toggle aria-expanded="false" aria-controls={id} hidden>
       <span class="burger" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="menu-label">Menu</span>
@@ -70,12 +70,13 @@ const id = 'site-menu';
 </script>
 
 <style>
-  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .6rem; padding-block: .6rem; position: relative; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .6rem; padding-block: .75rem; position: relative; }
   .brand { min-height: 2.75rem; }
+  .wordmark { width: auto; height: 2.85rem; }
   .menu ul { list-style: none; margin: 0; padding: 0; }
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .25rem; }
   .site-header .menu a, .dd-toggle {
-    display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .7rem; border-radius: .6rem;
+    display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .7rem; border-radius: .35rem;
     color: rgb(255 255 255 / .82); font-size: .95rem; font-weight: 600; text-decoration: none; background: none; border: 0; cursor: pointer;
   }
   .site-header .menu a:hover, .dd-toggle:hover { color: #fff; background: rgb(255 255 255 / .08); }
@@ -104,6 +105,7 @@ const id = 'site-menu';
 
   /* Narrow screens: a Menu button opens one list with every link. Without scripts the list just shows. */
   @media (max-width: 56rem) {
+    .bar { padding-block: .5rem; }
     .site-header[data-js] .menu-toggle, :global(html[data-nav]) .site-header .menu-toggle { display: inline-flex; }
     .menu { flex-basis: 100%; }
     .site-header[data-js] .menu:not([data-open]), :global(html[data-nav]) .site-header .menu:not([data-open]) { display: none; }
@@ -118,7 +120,7 @@ const id = 'site-menu';
   /* A Games shortcut beside the Menu button, so it is one tap away on phones. */
   .quick { display: none; }
   @media (max-width: 56rem) {
-    .site-header[data-js] .quick, :global(html[data-nav]) .site-header .quick { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; padding: 0 .85rem; margin-left: auto; border-radius: .7rem; background: var(--color-solar, #ffd23f); color: #14183a; font-weight: 800; font-size: .95rem; text-decoration: none; }
+    .site-header[data-js] .quick, :global(html[data-nav]) .site-header .quick { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; padding: 0 .85rem; margin-left: auto; border-radius: .7rem; background: #fff; color: var(--color-night); font-weight: 800; font-size: .95rem; text-decoration: none; }
     .site-header[data-js] .quick[aria-current="page"], :global(html[data-nav]) .site-header .quick[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--color-flag, #e0313f); }
   }
   @media (min-width: 56.01rem) { .menu-toggle { display: none !important; } }
@@ -127,7 +129,7 @@ const id = 'site-menu';
   @media (max-width: 25rem) {
     .menu-toggle { padding: 0 .7rem; min-width: 2.75rem; justify-content: center; gap: .45rem; }
     .bar { column-gap: .4rem; }
-    .brand img.h-10 { height: 2rem; }
+    .wordmark { height: 2.2rem; }
     .site-header[data-js] .quick, :global(html[data-nav]) .site-header .quick { padding: 0 .6rem; }
   }
   @media (max-width: 22rem) {

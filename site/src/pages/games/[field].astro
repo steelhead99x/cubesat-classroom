@@ -16,18 +16,22 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell game-page" data-field={game.id}>
     <div class="play-shell">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">{game.name}</span><a class="all" href={base + '/games/'}>← All games</a></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">{game.name}</span><a class="debrief-jump" href="#game-debrief">Debrief <span aria-hidden="true">↓</span></a></nav>
     <GameHeading name={game.name} art={game.patch}>{game.brief}</GameHeading>
-    <details class="howto">
-      <summary aria-label="How to play" title="How to play">?</summary>
-      <div class="howto-card">
-        <p>One observer opens the round so the crew can lock a prediction. Then the observer shares the reading. You can play on this computer or join a live crew over MoQ.</p>
+    <section class="network" aria-labelledby="field-crew">
+      <div class="network-head">
+        <h2 id="field-crew">Crew connection</h2>
+        <details class="howto">
+          <summary aria-label="How to play" title="How to play">?</summary>
+          <div class="howto-card">
+            <p>Open a round, lock a prediction, then share the observation. On one device, take turns using the two panels below.</p>
+          </div>
+        </details>
       </div>
-    </details>
-    <div class="network">
-    <CrewRoom />
-    <button data-join>Join live crew</button><p data-network role="status">Play together on one device or join a live crew.</p>
-    </div>
+      <CrewRoom />
+      <button type="button" data-join>Join live crew</button>
+      <p data-network role="status">Use the panels below for local play.</p>
+    </section>
     <div class="roles play-layout">
     <section class="role observer"><h2><Fragment set:html={icon(game.id === 'balloon-watch' ? 'balloon' : 'satellite')} />Field observer</h2><p>Open a round and wait for the crew to lock their guesses. Then share what you measured.</p>
       <button data-open>Open prediction round</button>
@@ -50,40 +54,43 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .network {
     margin-block: .6rem .85rem;
     padding: .75rem 1rem;
-    border: 1px solid #344d5b;
+    border: 1px solid var(--game-shell-line);
     border-radius: .65rem;
-    background: #122230;
-    color: #f4f1e8;
+    background: var(--game-shell-navy);
+    color: #f8faff;
   }
-  [data-network] { color: #d2e0e9; font-size: .92rem; }
+  .network-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+  .network-head h2 { font-size: 1.16rem; }
+  [data-network] { color: #dbe5f4; font-size: .92rem; }
   .network :global(.crew-room :is(a, button, input)) { min-height: 44px; }
-  .network :global(.crew-room a) { display: inline-flex; align-items: center; color: #a7e1d4; text-decoration: underline; }
+  .network :global(.crew-room a) { display: inline-flex; align-items: center; color: var(--game-label-blue); text-decoration: underline; }
   .roles { display: grid; gap: .75rem; }
   .role {
-    --role-tone: #a7e1d4;
+    --role-tone: #597ca7;
     min-width: 0;
     padding: clamp(.9rem, 2.5vw, 1.5rem);
-    border: 1px solid #344d5b;
+    border: 1px solid #c6d2e5;
     border-top: 3px solid var(--role-tone);
     border-radius: .65rem;
-    background: linear-gradient(145deg, #1b3039, #122230);
-    color: #f4f1e8;
+    background: #fff;
+    color: #172b45;
   }
-  .prediction { --role-tone: #ffcd87; }
+  .prediction { --role-tone: var(--game-rule); }
   h2 { display: flex; align-items: center; gap: .6rem; color: inherit; font-size: 1.45rem; }
-  h2 :global(svg) { color: var(--role-tone); flex: none; }
+  h2 :global(svg) { color: #365783; flex: none; }
   p { margin: .55rem 0; line-height: 1.5; }
   button, input { min-height: 44px; border-radius: .45rem; padding: .5rem .8rem; }
-  button { background: #a7e1d4; color: #0b302f; border: 1px solid transparent; font-weight: 700; }
-  .role button { background: var(--role-tone); }
-  button:disabled { background: #344655; color: #dee7eb; border-color: #6c818e; }
-  button:focus-visible, input:focus-visible, .network :global(.crew-room :focus-visible) { outline-color: #fff; }
+  button { background: var(--game-label-blue); color: #14243d; border: 1px solid transparent; font-weight: 700; }
+  .role button { background: #213f69; color: #fff; }
+  .role button:disabled { background: #e7edf6; color: #475870; border-color: #9cadc3; cursor: default; }
+  .role :is(button,input):focus-visible { outline-color: #284e84; }
+  .network :is(button,summary):focus-visible, .network :global(.crew-room :focus-visible) { outline-color: #fff; }
   input { width: 100%; max-width: 100%; color: #10243d; background: white; border: 1px solid #8199a8; font: inherit; }
   input[type=number] { max-width: 9rem; font: 600 1.25rem var(--font-mono); }
   label { min-width: 0; display: grid; gap: .3rem; font-weight: 600; }
   form:not([hidden]) { display: grid; gap: .7rem; margin-top: .8rem; justify-items: start; }
   form label { width: 100%; }
-  [data-result] { border-top: 1px solid #4e6775; padding-top: .75rem; }
+  [data-result] { border-top: 1px solid #c6d2e5; padding-top: .75rem; }
   @media (min-width: 760px) { .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 <script>import '../../games/field-game';</script>

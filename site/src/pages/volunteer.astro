@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
+import ReferenceNav from '../components/ReferenceNav.astro';
 import QuickStart from '../components/QuickStart.astro';
 import RelatedProjects from '../components/RelatedProjects.astro';
 import PageHero from '../components/PageHero.astro';
@@ -16,9 +17,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const canonical = siteOrigin + '/volunteer/';
 const description = 'Help learners 13 and up run their first CubeSat mission. Volunteer as a teacher, amateur-radio mentor, or builder with CubeSat Classroom.';
 const roles = [
-  { title: 'Teach one lesson', summary: 'Run the practice mission with your class. Tell us which step worked, where students got stuck, and what you would change.', action: 'Join the teacher pilot', url: repo + '/blob/main/docs/quick-start.md' },
+  { title: 'Teach one lesson', summary: 'Run the practice mission with your class. Tell us which step worked, where students got stuck, and what you would change.', action: 'Pick a classroom lesson', url: base + '/quests/' },
   { title: 'Mentor a crew', summary: 'Help learners understand how a ground station sends commands and receives data. Review a relay or radio test with the crew.', action: 'Review the ground station', url: repo + '/blob/main/quest/m1/ground-station-rf.md' },
-  { title: 'Build and test', summary: 'Print the AMSAT frame test coupons, check how the parts fit, and share measurements another classroom can verify.', action: 'Open the build guide and fit checks', url: repo + '/blob/main/hardware/amsat-cubesatsim/README.md' },
+  { title: 'Build and test', summary: 'Print the AMSAT frame test coupons, check how the parts fit, and share measurements another classroom can verify.', action: 'Open the 1U kit and test files', url: base + '/hardware/#kit-title' },
 ];
 ---
 <Base
@@ -26,7 +27,7 @@ const roles = [
   description={description}
   canonical={canonical}
   mark="club-mark.svg"
-  image={canonical.replace(/\/$/, '') + preview.src.replace(base, '')}
+  image={siteOrigin + preview.src.replace(base, '')}
 >
   <SiteHeader slot="header" brand="CubeSat Club" mark="club-mark.svg" home={canonical} links={[
     { label: 'Quick start', href: '#start' },
@@ -38,7 +39,7 @@ const roles = [
         <div>
           <h1>Volunteer with CubeSat Classroom</h1>
           <p class="lede mt-5">Try a lesson with learners, review a radio procedure, or test a part. Share what you find so other classrooms can repeat the work.</p>
-          <a class="button launch mt-7" href="#volunteer">See volunteer roles</a>
+          <a class="button launch mt-7" href="#volunteer">Choose a volunteer role</a>
         </div>
         <figure class="chassis relative m-0 bg-transparent">
           <Image src={exploded} alt="Exploded view of the classroom CubeSat: AMSAT CubeSatSim frame and a printed Arduino payload plate" widths={[480, 960]} sizes="(min-width: 1024px) 28rem, 100vw" />
@@ -46,19 +47,25 @@ const roles = [
         </figure>
       </PageHero>
       <div class="shell py-12">
-        <QuickStart />
-        <section id="volunteer" class="mt-10" aria-labelledby="volunteer-title">
+        <ReferenceNav items={[
+          { id: 'volunteer', label: 'Volunteer roles' },
+          { id: 'start', label: 'Set up the station' },
+          { id: 'club-workshops', label: 'Proposed workshops' },
+          { id: 'give', label: 'Funding' },
+        ]} />
+        <section id="volunteer" class="mt-9" aria-labelledby="volunteer-title">
           <h2 id="volunteer-title">Volunteer roles</h2>
           <div class="mt-5 grid gap-4 md:grid-cols-3">
             {roles.map(role => (
-              <article class="resource flex min-w-0 flex-col items-start">
+              <article class="flex min-w-0 flex-col items-start border border-line border-t-2 border-t-flag bg-paper p-5">
                 <h3>{role.title}</h3>
                 <p class="mt-3 mb-4 text-muted">{role.summary}</p>
-                <a class="mt-auto font-bold underline underline-offset-4" href={role.url}>{role.action}</a>
+                <a class="tap mt-auto font-bold text-accent" href={role.url}>{role.action}</a>
               </article>
             ))}
           </div>
         </section>
+        <div class="mt-10"><QuickStart /></div>
         <section id="give" class="mt-10 border-t border-line pt-6" aria-labelledby="give-title">
           <h2 id="give-title">Funding and partner review</h2>
           <p class="mt-3 max-w-2xl text-muted">CubeSat Classroom is a free, open-source volunteer project. Partner fundraising links and workshop budgets are on hold until reviewed and agreed.</p>

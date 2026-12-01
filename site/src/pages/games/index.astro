@@ -100,8 +100,8 @@ const games = [
       <Image src={cover} alt="" class="games-cover" widths={[480, 760, 1120, 1440]}
         sizes="(max-width: 670px) 100vw, 78vw" format="webp" loading="eager" fetchpriority="high" />
       <div class="shell hero-content">
-        <h1>Classroom<br />games</h1>
-        <p>Catch a radio signal, guide a satellite, or try a launch with your crew. Play in your browser without an account.</p>
+        <h1>Classroom games</h1>
+        <p>Catch a radio signal, guide a satellite, or play with your crew. No account needed.</p>
         <a class="hero-action" href="#find-a-game">Find a game <span aria-hidden="true">↓</span></a>
       </div>
     </header>
@@ -167,43 +167,59 @@ const games = [
   const cards = [...document.querySelectorAll<HTMLElement>('[data-game-topic]')];
   if (filters && count) {
     const buttons = [...filters.querySelectorAll<HTMLButtonElement>('[data-game-filter]')];
+    const showTopic = (topic: string) => {
+      let shown = 0;
+      for (const card of cards) {
+        const visible = topic === 'all' || card.dataset.gameTopic === topic;
+        card.hidden = !visible;
+        if (visible) shown++;
+      }
+      for (const filter of buttons) filter.setAttribute('aria-pressed', String(filter.dataset.gameFilter === topic));
+      count.textContent = shown === 1 ? '1 game' : shown + ' games';
+    };
+    const restoreTopic = () => {
+      const topic = new URL(location.href).searchParams.get('topic');
+      showTopic(topic && buttons.some(button => button.dataset.gameFilter === topic) ? topic : 'all');
+    };
     for (const button of buttons) {
       button.addEventListener('click', () => {
-        const topic = button.dataset.gameFilter;
-        let shown = 0;
-        for (const card of cards) {
-          const visible = topic === 'all' || card.dataset.gameTopic === topic;
-          card.hidden = !visible;
-          if (visible) shown++;
-        }
-        for (const filter of buttons) filter.setAttribute('aria-pressed', String(filter === button));
-        count.textContent = shown === 1 ? '1 game' : shown + ' games';
+        const topic = button.dataset.gameFilter ?? 'all';
+        const url = new URL(location.href);
+        if (topic === 'all') url.searchParams.delete('topic');
+        else url.searchParams.set('topic', topic);
+        history.replaceState(history.state, '', url);
+        showTopic(topic);
       });
     }
+    restoreTopic();
+    window.addEventListener('popstate', restoreTopic);
     filters.hidden = false;
   }
 </script>
 
 <style>
   .games-catalog {
-    --games-bg: #0c1520;
-    --games-panel: #142231;
-    --games-ink: #f4f1e8;
-    --games-text: #c4d0d8;
-    --games-line: #344651;
-    --games-action: #a7e1d4;
+    --games-bg: #f3f5fa;
+    --games-panel: #fff;
+    --games-ink: #14243d;
+    --games-text: #344862;
+    --games-line: #c8d3e3;
+    --games-action: #213f69;
+    --games-highlight: #bed7fe;
+    --games-red: #c45e67;
     color: var(--games-ink);
     background: var(--games-bg);
   }
   .games-hero {
     position: relative;
     isolation: isolate;
-    min-height: clamp(24rem, 37vw, 33rem);
+    min-height: clamp(20rem, 29vw, 27rem);
     display: grid;
     align-items: center;
     overflow: hidden;
-    background: #0a1926;
-    border-bottom: 1px solid var(--games-line);
+    color: #f8faff;
+    background: #0c1d34;
+    border-bottom: 3px solid var(--games-red);
   }
   .games-cover {
     position: absolute;
@@ -219,18 +235,19 @@ const games = [
     position: absolute;
     z-index: -1;
     inset: 0;
-    background: linear-gradient(90deg, #081520 0%, #081520f5 24%, #08152080 49%, transparent 72%),
-      linear-gradient(0deg, #081520 0%, #08152080 8%, transparent 30%);
+    background: linear-gradient(90deg, #0b192d 0%, #0b192df5 23%, #0b192d94 46%, transparent 72%),
+      linear-gradient(0deg, #0b192d 0%, #0b192d80 8%, transparent 30%);
   }
-  .hero-content { padding-block: clamp(2.6rem, 7vw, 5.25rem); }
+  .hero-content { padding-block: clamp(2rem, 5vw, 3.75rem); }
   .hero-content h1 {
-    font-size: clamp(3rem, 8vw, 6.6rem);
+    max-width: 9ch;
+    font-size: clamp(2.75rem, 6.5vw, 5.5rem);
     font-weight: 790;
     line-height: .93;
     letter-spacing: -.07em;
   }
   .hero-content p {
-    color: #d6e0e6;
+    color: #e1e9f7;
     max-width: 35ch;
     margin-block: 1rem 1.45rem;
     font-size: clamp(1rem, 2.1vw, 1.22rem);
@@ -243,13 +260,13 @@ const games = [
     min-height: 3rem;
     padding: .66rem 1.1rem;
     border-radius: .3rem;
-    background: var(--games-action);
-    color: #082322;
+    background: var(--games-highlight);
+    color: #14243d;
     font-weight: 750;
     text-decoration: none;
   }
-  .hero-action:hover { background: #d3fff1; }
-  .games-roster { padding-block: clamp(2rem, 5vw, 4.1rem) clamp(2.25rem, 5vw, 4rem); scroll-margin-block-start: 1rem; }
+  .hero-action:hover { background: #fff; }
+  .games-roster { padding-block: clamp(1.55rem, 4vw, 3.1rem) clamp(2rem, 5vw, 4rem); scroll-margin-block-start: 4.6rem; }
   .roster-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem 1rem; margin-bottom: 1rem; }
   .roster-head h2 { font-size: clamp(1.65rem, 3.8vw, 2.55rem); letter-spacing: -.04em; }
   .game-count, .game-topic { font: 600 .8rem var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
@@ -259,7 +276,7 @@ const games = [
   .game-filters button {
     min-height: 2.75rem;
     padding: .5rem .9rem;
-    border: 1px solid #546976;
+    border: 1px solid #a3b6cf;
     border-radius: .35rem;
     background: var(--games-panel);
     color: var(--games-ink);
@@ -268,11 +285,10 @@ const games = [
     cursor: pointer;
   }
   .game-filters button:hover { border-color: var(--games-action); }
-  .game-filters button[aria-pressed="true"] { background: var(--games-action); border-color: var(--games-action); color: #082322; }
+  .game-filters button[aria-pressed="true"] { background: var(--games-action); border-color: var(--games-action); color: #fff; }
   .games-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.8rem, 2.2vw, 1.3rem); margin: 0; padding: 0; list-style: none; }
   .game-card {
-    --game-tone: #a7e1d4;
-    --game-stage: #19363f;
+    --game-stage: #263d62;
     display: grid;
     grid-template-rows: auto 1fr;
     min-width: 0;
@@ -280,25 +296,25 @@ const games = [
     border: 1px solid var(--games-line);
     background: var(--games-panel);
   }
-  .game-card[data-game-topic="orbit"] { --game-tone: #d9c9ff; --game-stage: #302c4c; }
-  .game-card[data-game-topic="field"] { --game-tone: #ffd093; --game-stage: #3d3038; }
+  .game-card[data-game-topic="orbit"] { --game-stage: #26354f; }
+  .game-card[data-game-topic="field"] { --game-stage: #3a2f46; }
   .patch-stage {
     display: grid;
     place-items: center;
     min-height: clamp(6rem, 10vw, 8.5rem);
     padding: .8rem;
     border-radius: .6rem .6rem 0 0;
-    border-bottom: 1px solid var(--games-line);
+    border-bottom: 2px solid var(--games-red);
     background:
       radial-gradient(ellipse at center, var(--game-stage) 12%, transparent 85%),
-      repeating-linear-gradient(90deg, #526a732b 0 1px, transparent 1px 20px),
-      repeating-linear-gradient(0deg, #526a732b 0 1px, transparent 1px 20px),
-      #111e2a;
+      repeating-linear-gradient(90deg, #8aa2c423 0 1px, transparent 1px 20px),
+      repeating-linear-gradient(0deg, #8aa2c423 0 1px, transparent 1px 20px),
+      #17263c;
   }
   .game-patch { width: clamp(4.8rem, 9vw, 6.5rem); filter: drop-shadow(0 5px 5px #060e18b3); }
   .game-patch :global(.patch) { display: block; width: 100%; height: auto; }
   .game-info { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; min-width: 0; padding: clamp(.9rem, 2.2vw, 1.35rem); }
-  .game-topic { color: var(--game-tone); }
+  .game-topic { color: var(--games-action); }
   .game-info h3 { font-size: clamp(1.3rem, 2.6vw, 1.72rem); line-height: 1.12; letter-spacing: -.035em; }
   .game-description { color: var(--games-text); line-height: 1.5; }
   .game-details {
@@ -308,15 +324,16 @@ const games = [
     padding: 0;
     list-style: none;
     font-size: .89rem;
-    color: #d5dfe6;
+    color: var(--games-text);
   }
   .game-details li { display: flex; align-items: flex-start; gap: .45rem; }
-  .game-details :global(svg) { flex: none; margin-top: .23em; color: var(--game-tone); }
+  .game-details :global(svg) { flex: none; margin-top: .23em; color: var(--games-action); }
   .game-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1rem; margin-top: auto; padding-top: .25rem; }
-  .game-actions .play { min-height: 2.75rem; gap: .45rem; background: var(--game-tone); border-color: transparent; color: #10212e; }
-  .game-actions .play:hover { background: #fff; color: #10212e; }
-  .game-actions .lesson { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--game-tone); font-weight: 700; text-decoration: underline; text-underline-offset: .2rem; }
-  .games-catalog :is(a, button):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .game-actions .play { min-height: 2.75rem; gap: .45rem; background: var(--games-action); border-color: transparent; color: #fff; }
+  .game-actions .play:hover { background: #132b4d; color: #fff; }
+  .game-actions .lesson { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--games-action); font-weight: 700; text-decoration: underline; text-underline-offset: .2rem; }
+  .games-catalog :is(a, button):focus-visible { outline: 3px solid var(--games-action); outline-offset: 3px; }
+  .games-hero a:focus-visible { outline-color: #fff; }
   .mission-links {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -332,13 +349,13 @@ const games = [
   @media (max-width: 670px) {
     .games-hero { align-items: end; min-height: 0; }
     .games-cover { width: 100%; height: 67%; object-position: 86% center; }
-    .games-hero::after { background: linear-gradient(0deg, #081520 14%, #081520 30%, #081520bd 56%, transparent 89%); }
-    .hero-content { padding-block: 9.5rem 2rem; }
+    .games-hero::after { background: linear-gradient(0deg, #0b192d 14%, #0b192d 30%, #0b192dbd 56%, transparent 89%); }
+    .hero-content { padding-block: 8.25rem 1.65rem; }
   }
   @media (max-width: 580px) {
     .games-list, .mission-links { grid-template-columns: minmax(0, 1fr); }
     .game-card { grid-template-columns: minmax(4.6rem, 23%) minmax(0, 1fr); grid-template-rows: 1fr; }
-    .patch-stage { align-items: start; padding: 1rem .4rem; border: 0; border-right: 1px solid var(--games-line); border-radius: .6rem 0 0 .6rem; }
+    .patch-stage { align-items: start; padding: 1rem .4rem; border: 0; border-inline-end: 2px solid var(--games-red); border-radius: .6rem 0 0 .6rem; }
     .game-patch { width: min(100%, 5.25rem); }
   }
 </style>

@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ground-flight workbook · CubeSat Classroom Rockoon</title>
 <link rel="canonical" href="https://cubesatclass.org/rockoon/workbook/">
 <style>
-  :root { --ink:#0F1B2D; --paper:#F5F3EE; --card:#FBFAF6; --rule:#D9D4C8; --soft:#46536A; --accent:#E07A2E; --ok:#1F6B45; --warn:#8A5A00; --fail:#A12C2C; }
+  :root { --ink:#102441; --paper:#f0f4f9; --card:#fff; --rule:#cbd6e3; --soft:#44566d; --accent:#982c3d; --ok:#1F6B45; --warn:#8A5A00; --fail:#A12C2C; }
   * { box-sizing: border-box; }
   :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   header :focus-visible { outline-color: #fff; }
@@ -15,11 +15,11 @@
   .tscroll { overflow-x: auto; }
   h2, h3, p, li, dd, dt { overflow-wrap: anywhere; }
   body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif; }
-  header { background: var(--ink); color: var(--paper); padding: 28px 32px 24px; }
-  header h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.5px; }
+  header { background: var(--ink); color: var(--paper); padding: 28px max(32px, calc((100vw - 88rem) / 2)) 24px; border-bottom: 3px solid #b73546; }
+  header h1 { margin: 0 0 6px; font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.1; letter-spacing: -.03em; }
   header p { margin: 0; color: #C5D0E0; max-width: 900px; }
-  .label { display: inline-block; margin-top: 12px; font-size: 13px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #F0A35E; }
-  main { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 24px; padding: 24px 32px 48px; max-width: 1500px; }
+  .label { display: inline-block; margin-top: 12px; font-size: 13px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #e2eafa; }
+  main { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 24px; padding: 24px 32px 48px; max-width: 92rem; margin-inline: auto; }
   @media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } header { padding: 20px 16px; } }
   section { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
   h2 { font-size: 18px; margin: 0 0 4px; }
@@ -28,7 +28,7 @@
   label.field { display: grid; grid-template-columns: 1fr 110px; align-items: center; gap: 8px; margin: 8px 0; font-size: 15px; }
   label.field span { display: block; }
   label.field small { display: block; color: var(--soft); font-size: 12.5px; }
-  input[type=number], textarea, select { font: inherit; padding: 6px 8px; border: 1px solid #B9B2A3; border-radius: 6px; background: #fff; width: 100%; }
+  input[type=number], textarea, select { font: inherit; padding: 6px 8px; border: 1px solid #73859c; border-radius: 6px; background: #fff; width: 100%; }
   textarea { min-height: 110px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
   .motors label { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; }
   table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
@@ -55,8 +55,19 @@
   button.plain.secondary { background: transparent; color: var(--ink); }
   .diagram { width: 100%; height: auto; margin-top: 8px; }
   footer { padding: 0 32px 40px; color: var(--soft); font-size: 14px; max-width: 1100px; }
-  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: #EFEBE2; padding: 1px 4px; border-radius: 4px; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: #e5ecf5; padding: 1px 4px; border-radius: 4px; }
   .sitenav { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 12px; }
+  /* Phones: 44px taps for every field, check box and toggle; keep clear of notches. */
+  .skip { min-height: 44px; display: inline-flex; align-items: center; }
+  input[type=number], select { min-height: 44px; min-width: 56px; }
+  .motors label { align-items: center; min-height: 44px; }
+  .motors input[type=checkbox] { width: 24px; height: 24px; margin: 10px; flex: none; }
+  summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  button.plain { min-height: 44px; }
+  @media (max-width: 960px) {
+    header, main, footer { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+    footer { padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+  }
   .sitenav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px; color: #cfe0ff; font-weight: 600; text-decoration: none; background: rgba(255,255,255,.08); }
   .sitenav a:hover, .sitenav a:focus-visible { color: #fff; background: rgba(255,255,255,.16); }
 </style>
@@ -68,7 +79,7 @@
     <a href="../../">← CubeSat Classroom</a>
     <a href="../../quests/">Lessons</a>
     <a href="../../games/">Games</a>
-    <a href="../../quests/#play-and-learn">Play &amp; learn</a>
+    <a href="../../quests/predict-a-rocket/">Workbook lesson</a>
   </nav>
   <p class="label">Hands-on activity for older learners, with an adult. Model rockets fly only at a club launch, under its safety officer.</p>
   <h1>Ground-flight workbook</h1>

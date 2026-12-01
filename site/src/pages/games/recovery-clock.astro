@@ -19,7 +19,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell game-page game-recovery">
     <div class="play-shell">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Recovery Clock</span><a class="all" href={base + '/games/'}>← All games</a></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Recovery Clock</span><a class="debrief-jump" href="#game-debrief">Debrief <span aria-hidden="true">↓</span></a></nav>
     <GameHeading name="Recovery Clock" art="recovery">Open the parachute in time to land gently inside the flags.</GameHeading>
 
     <section class="fk mt-4" data-rc data-fk aria-labelledby="rc-title">
