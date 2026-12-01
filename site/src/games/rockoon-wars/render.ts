@@ -7,8 +7,7 @@ import { drawCloud, driftCloud } from '../clouds.mjs';
 type Unit = { x: number; y: number; angle: number; power: number; weapon: string };
 export type Scene = {
   pads: Unit[];
-  target: { x: number; y: number }; terrain: number[]; units: Unit[]; wind: number; colors: string[]; names: string[];
-  targetPreview?: { x: number; y: number }[];
+  terrain: number[]; units: Unit[]; wind: number; colors: string[]; names: string[];
   released?: number;
   active: number; // whose turn it is (-1 for none)
   preview: number[][] | null; // aim dots
@@ -54,16 +53,12 @@ export class Renderer {
     if (w === this.canvas.width && h === this.canvas.height && dpr === this.dpr) return;
     this.canvas.width = w; this.canvas.height = h;
     this.dpr = dpr; this.cw = r.width; this.ch = r.height;
-    // Fit the whole world, keep it on the ground, and leave sky above: all of its height plus
-    // a strip for the wind sign, so the sky ring is never cut off at the top.
+    // Fit the whole world and leave a sky strip for the wind sign.
     this.scale = Math.min(this.cw / G.W, this.ch / (G.H + 40));
     this.ox = (this.cw - G.W * this.scale) / 2;
     this.oy = this.ch - G.H * this.scale;
     this.#skySeed = -1; this.#groundKey = '';
   }
-
-  /** Sprites never get smaller than this many screen pixels per world unit. */
-  get k() { return Math.max(1, 0.8 / this.scale); }
 
   toWorld(clientX: number, clientY: number) {
     const r = this.canvas.getBoundingClientRect();
@@ -127,27 +122,6 @@ export class Renderer {
     else ctx.drawImage(this.#groundFor(terrain), shx, shy, this.cw, this.ch);
     if (!scene) return;
     this.#world(shx, shy);
-    ctx.save();
-    if (scene.targetPreview) {
-      ctx.beginPath();
-      scene.targetPreview.forEach(({ x, y }, i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
-      ctx.setLineDash([3, 5]);
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = '#ffe27a99';
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    for (let i = G.TARGET_RINGS.length - 1; i >= 0; i--) {
-      const ring = G.TARGET_RINGS[i];
-      ctx.beginPath();
-      ctx.arc(scene.target.x, scene.target.y, ring.radius, 0, Math.PI * 2);
-      ctx.fillStyle = hexA(ring.color, ring.points === 10 ? 1 : 0.17);
-      ctx.fill();
-      ctx.strokeStyle = ring.color;
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-    }
-    ctx.restore();
     if (scene.ghost) this.#drawGhost(scene.ghost);
     if (scene.preview) {
       if (scene.active >= 0) this.#drawAscent(scene.pads[scene.active], scene.wind, scene.colors[scene.active]);
@@ -279,9 +253,9 @@ export class Renderer {
   }
 
   #drawRockoon(u: Unit, color: string, active: boolean, carryingRocket: boolean) {
-    const { ctx } = this, k = this.k;
+    const { ctx } = this;
     ctx.save();
-    ctx.translate(u.x, u.y); ctx.scale(k, k);
+    ctx.translate(u.x, u.y);
     if (active) {
       const pulse = this.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(this.#time * 5);
       ctx.strokeStyle = `rgba(255,210,63,${0.35 + pulse * 0.4})`; ctx.lineWidth = 2;
@@ -291,14 +265,16 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(230,236,255,.75)'; ctx.lineWidth = 0.8;
     ctx.beginPath(); ctx.moveTo(-7, 9); ctx.lineTo(-3, 40); ctx.moveTo(7, 9); ctx.lineTo(3, 40); ctx.stroke();
     // balloon
-    const bob = this.reduced ? 0 : Math.sin(this.#time * 1.6 + u.x) * 1.2;
-    const bg = ctx.createRadialGradient(-4, 56 + bob, 2, 0, 52 + bob, 15);
+    const center = G.balloonTarget(u).y - u.y;
+    const bg = ctx.createRadialGradient(-4, center + 4, 2, 0, center, 15);
     bg.addColorStop(0, '#ffffff'); bg.addColorStop(0.55, tint(color, 0.55)); bg.addColorStop(1, color);
     ctx.fillStyle = bg;
-    ctx.beginPath(); ctx.ellipse(0, 52 + bob, 11, 13, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, center, G.BALLOON_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 0.8; ctx.stroke();
     ctx.fillStyle = shade(color, 0.7);
-    ctx.beginPath(); ctx.moveTo(-2.5, 39.5 + bob); ctx.lineTo(2.5, 39.5 + bob); ctx.lineTo(0, 42 + bob); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-2.5, center - 12.5); ctx.lineTo(2.5, center - 12.5); ctx.lineTo(0, center - 10); ctx.fill();
     // gondola
     const gg = ctx.createLinearGradient(0, 10, 0, 0);
     gg.addColorStop(0, tint(color, 0.3)); gg.addColorStop(1, shade(color, 0.65));
@@ -323,8 +299,8 @@ export class Renderer {
   }
 
   #drawTag(u: Unit, name: string, color: string, active: boolean) {
-    const { ctx } = this, k = this.k;
-    const x = this.screenX(u.x), y = this.screenY(u.y + 70 * k) ;
+    const { ctx } = this;
+    const x = this.screenX(u.x), y = this.screenY(u.y + 70);
     ctx.font = `700 ${active ? 13 : 12}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,12,36,.85)'; ctx.strokeText(name, x, y - 6);
     ctx.fillStyle = active ? '#ffe27a' : tint(color, 0.35); ctx.fillText(name, x, y - 6);

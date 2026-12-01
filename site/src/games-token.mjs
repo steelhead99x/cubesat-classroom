@@ -16,14 +16,15 @@
 // (IPv4 per address, IPv6 per /64, see ratekey.mjs).
 
 import { rateKey } from './ratekey.mjs';
+import { AUTHORITY_NOTICE_NAMESPACE, ROOM_NAMESPACE } from './games/rockoon-wars/room.mjs';
 
 export const TOKEN_TTL = 600;
 // Catch the Pass, keep-the-lights-on, make-the-link, hold-the-point, read-the-beacon and pick-the-orbit share one class room each. Rockoon Battle has rooms, joined by a five-letter code;
 // Keep older namespaces for cached clients. Terrain rules replay in their own rooms; v3 added
 // the moving target, v4 rooms (room.mjs ROOM_PROTOCOL) let the next player take over when
 // the host leaves, which older clients can't follow, and v5 marks history copied on a stand-in's
-// word, which v4 clients would misread.
-const GAMES = { 'recovery-clock': { rooms: false }, 'balloon-watch': { rooms: false }, 'swarm-count': { rooms: false }, 'catch-the-pass': { rooms: false }, 'keep-the-lights-on': { rooms: false }, 'make-the-link': { rooms: false }, 'hold-the-point': { rooms: false }, 'read-the-beacon': { rooms: false }, 'pick-the-orbit': { rooms: false }, 'rockoon-battle': { rooms: true }, 'rockoon-battle-v2': { rooms: true }, 'rockoon-battle-v3': { rooms: true }, 'rockoon-battle-v4': { rooms: true }, 'rockoon-battle-v5': { rooms: true }, 'rockoon-battle-v6': { rooms: true }, 'rockoon-battle-v7': { rooms: true }, 'rockoon-battle-v8': { rooms: true }, 'rockoon-authority-notices': { rooms: true }, 'rockoon-wars': { rooms: true } };
+// word, which v4 clients would misread. v9 and the new authority notices carry 501 matches.
+const GAMES = { 'recovery-clock': { rooms: false }, 'balloon-watch': { rooms: false }, 'swarm-count': { rooms: false }, 'catch-the-pass': { rooms: false }, 'keep-the-lights-on': { rooms: false }, 'make-the-link': { rooms: false }, 'hold-the-point': { rooms: false }, 'read-the-beacon': { rooms: false }, 'pick-the-orbit': { rooms: false }, 'rockoon-battle': { rooms: true }, 'rockoon-battle-v2': { rooms: true }, 'rockoon-battle-v3': { rooms: true }, 'rockoon-battle-v4': { rooms: true }, 'rockoon-battle-v5': { rooms: true }, 'rockoon-battle-v6': { rooms: true }, 'rockoon-battle-v7': { rooms: true }, 'rockoon-battle-v8': { rooms: true }, [ROOM_NAMESPACE]: { rooms: true }, 'rockoon-authority-notices': { rooms: true }, [AUTHORITY_NOTICE_NAMESPACE]: { rooms: true }, 'rockoon-wars': { rooms: true } };
 const ROOM = 'live';
 const ROOM_CODE = /^[A-HJ-NP-Z2-9]{5}$/;
 const PLAYER_ID = /^[0-9a-f]{12}$/;

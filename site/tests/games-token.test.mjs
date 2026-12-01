@@ -247,7 +247,7 @@ test('field games isolate each crew in its own game namespace', async () => {
 // same GAMES line. Both kinds of routing must survive: game rooms joined by code, and crews.
 const CLASS_GAMES = ['catch-the-pass', 'keep-the-lights-on', 'make-the-link', 'hold-the-point', 'read-the-beacon', 'pick-the-orbit', 'recovery-clock', 'balloon-watch', 'swarm-count'];
 const SEAT_GAMES = ['recovery-clock', 'balloon-watch', 'swarm-count'];
-const ROOM_GAMES = ['rockoon-battle', 'rockoon-battle-v2', 'rockoon-battle-v3', 'rockoon-battle-v4', 'rockoon-battle-v5', 'rockoon-battle-v6', 'rockoon-battle-v7', 'rockoon-battle-v8', 'rockoon-wars'];
+const ROOM_GAMES = ['rockoon-battle', 'rockoon-battle-v2', 'rockoon-battle-v3', 'rockoon-battle-v4', 'rockoon-battle-v5', 'rockoon-battle-v6', 'rockoon-battle-v7', 'rockoon-battle-v8', 'rockoon-battle-v9', 'rockoon-authority-notices', 'rockoon-authority-notices-v2', 'rockoon-wars'];
 
 test('game token routing: every Rockoon room name needs a room code and gets a seat in that room only', async () => {
   for (const game of ROOM_GAMES) {

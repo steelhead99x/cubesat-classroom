@@ -40,22 +40,56 @@ test('Catch the Pass waits for Start and fills a high-density sky canvas', { ski
   }
 });
 
-test('Rockoon Battle shows the turn timer, release phase and last shot in local play', { skip: !ready }, async () => {
+test('Rockoon Battle keeps the 501 score and two launch phases visible on a phone', { skip: !ready }, async () => {
   const { chromium } = await import('playwright-core');
   const { origin, close } = await serveDist();
   const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
-    await page.goto(origin + '/games/rockoon-wars/');
-    await page.getByText('Your turn', { exact: true }).first().waitFor();
-    const timer = page.locator('[data-turn-clock]');
-    await timer.waitFor();
-    assert.match(await timer.textContent(), /^\d+ s$/);
-    await page.getByRole('button', { name: 'Launch balloon' }).click();
-    await page.getByRole('button', { name: 'Release rocket' }).click();
-    await page.locator('[data-last-shot]').waitFor();
-    assert.match(await page.locator('[data-last-shot]').textContent(), /points?\.|Missed the target/);
-    assert.equal(await page.locator('[data-rw]').getAttribute('data-turns'), '1');
+    const page = await browser.newPage({ viewport: { width: 320, height: 700 }, reducedMotion: 'reduce' });
+    for (const suffix of ['', '?mode=worker']) {
+      await page.goto(origin + '/games/rockoon-wars/' + suffix);
+      if (suffix) {
+        await page.getByRole('button', { name: 'Play on this computer' }).click();
+        await page.getByRole('button', { name: '2', exact: true }).click();
+        await page.locator('[data-act="done"]').click();
+        await page.locator('[data-act="done"]').click();
+      }
+      await page.getByText('Your turn', { exact: true }).first().waitFor();
+      const current = page.locator('[data-board] [aria-current="true"]');
+      await current.waitFor();
+      assert.match(await current.textContent(), /Player 1.*501 left/);
+      assert.ok(await page.locator('[data-board]').evaluate(board => {
+        const bounds = board.getBoundingClientRect();
+        return Array.from(board.children).every(card => {
+          const box = card.getBoundingClientRect();
+          return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+        });
+      }), 'both crew totals fit in a 320-pixel viewport');
+      const timer = page.locator('[data-turn-clock]');
+      assert.match(await timer.textContent(), /^\d+ s$/);
+      if (!suffix) {
+        await page.getByRole('button', { name: 'How to play', exact: true }).click();
+        const held = await timer.textContent();
+        await page.waitForTimeout(1300);
+        assert.equal(await timer.textContent(), held, 'opening Help freezes the local countdown');
+        await page.locator('[data-act="howto"]').click();
+      }
+
+      const phase = page.locator('[data-shot-steps] [aria-current="step"]');
+      assert.equal(await phase.textContent(), 'Balloon');
+      await page.getByRole('button', { name: 'Launch balloon' }).click();
+      await page.locator('[data-lift-progress]').waitFor();
+      const release = page.getByRole('button', { name: 'Release rocket' });
+      await release.waitFor();
+      assert.equal(await phase.textContent(), 'Release');
+      await page.getByText('Release now', { exact: true }).waitFor();
+      await release.click();
+      const result = page.locator('[data-last-shot]');
+      await result.waitFor();
+      assert.match(await result.textContent(), /No score|\b\d+ scored/);
+      assert.equal(await page.locator('[data-rw]').getAttribute('data-turns'), '1');
+      assert.match(await current.textContent(), /Player 2.*501 left/);
+    }
   } finally {
     await browser.close();
     await close();

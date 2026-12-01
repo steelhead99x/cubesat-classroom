@@ -6,7 +6,7 @@
 // only watch. The seat is kept in session storage, which survives a reload of the same tab and
 // nothing else, under a key for one room, so a seat is never offered to a different room.
 
-const KEY = 'rockoon-seat:';
+const KEY = 'rockoon-501-seat:';
 const PLAYER = /^[0-9a-f]{12}$/;
 const TICKET = /^[A-Za-z0-9_-]{16,128}$/;
 const ROOM = /^[A-Z0-9]{1,16}$/;

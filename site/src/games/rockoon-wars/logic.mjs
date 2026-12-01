@@ -1,5 +1,4 @@
-// Rockoon Battle: the rules, with no DOM. Each crew's balloon lifts its rocket off a hillside
-// pad, drifts with the wind, and releases the rocket to fly through a shared sky ring.
+// Rockoon Battle runs the exact-501 duel and replays the legacy shared-ring matches.
 //
 // Everything here is deterministic, so every online player can simulate each launch from the
 // same seed and the same inputs and get exactly the same result. Only + - * / and
@@ -44,6 +43,7 @@ const SWAY = 19;
 /** A tethered target drifts downwind and sways. Flight time drives both the drawing and score. */
 export function targetPosition(field, flightSeconds = 0) {
   const { target, targetTime = 0, wind } = field;
+  if (!target) return null;
   if (target.phase === undefined) return target;
   const seconds = targetTime + flightSeconds;
   const wave = target.phase + seconds * 52;
@@ -57,6 +57,22 @@ export function targetPosition(field, flightSeconds = 0) {
 export const RING_CLEARANCE = 80;
 export const LAUNCHES = 3;
 export const MAX_PLAYERS = 4;
+export const CHECKOUT_TOTAL = 501;
+export const BALLOON_RADIUS = 12;
+export const BALLOON_CENTER_RADIUS = 4;
+export const PAD_SCORE_RADIUS = 60;
+const PAD_MAX_POINTS = 20;
+/** @typedef {{points: number, label: string, bullseye: boolean, at: number, entry?: number | null, opponent?: number, bust?: boolean}} RockoonHit */
+const BALLOON_RINGS = [
+  { radius: BALLOON_CENTER_RADIUS, points: 60, label: 'Balloon center' },
+  { radius: BALLOON_RADIUS, points: 40, label: 'Balloon hit' },
+];
+
+/** Center of a waiting crew's balloon, above its current pad. */
+export function balloonTarget(pad) {
+  return { x: pad.x, y: pad.y + 52 };
+}
+
 // Everyone starts with enough credits for a couple of better rockets (a Tracker pack and a
 // Surveyor pack).
 export const START_CREDITS = 600;
@@ -124,11 +140,11 @@ export function makeTerrain(seed) {
   return h;
 }
 
-/** A new match: players [{ id, name }], rounds to play. */
-export function createMatch({ seed, players, rounds = 3 }) {
+/** A new match. `rounds` limits legacy ring matches; 501 ends on exact checkout. */
+export function createMatch({ seed, players, rounds = 3, rules = 'ring' }) {
   if (players.length < 2 || players.length > MAX_PLAYERS) throw new Error('2 to 4 players');
   return {
-    seed: seed >>> 0, rounds, round: 0, phase: 'shop', turn: 0,
+    seed: seed >>> 0, rules, rounds, round: 0, phase: 'shop', turn: 0,
     players: players.map((p, i) => ({
       id: p.id, name: p.name, color: COLORS[i], credits: START_CREDITS, score: 0, bullseyes: 0,
       ammo: { baby: Infinity, rocket: 0, big: 0, mega: 0, dirt: 0 },
@@ -146,7 +162,7 @@ export function buy(match, playerIndex, weaponId) {
   return true;
 }
 
-/** Starts the next round: new hills, wind and a shared sky ring. */
+/** Starts the next round with new hills and wind. */
 export function startRound(match) {
   if (match.phase !== 'shop') return match;
   match.round++;
@@ -169,8 +185,8 @@ export function startRound(match) {
     units[pi] = { x, y, angle: x < W / 2 ? 60 : 120, power: 55, weapon: 'baby' };
   });
   const wind = Math.round((r() - 0.5) * 20);
-  const target = placeRing(terrain, units, wind, r);
-  match.field = { terrain, units, target: { ...target, phase: Math.round(r() * 360) }, targetTime: 0, launches: 0, wind };
+  const target = match.rules === '501' ? null : { ...placeRing(terrain, units, wind, r), phase: Math.round(r() * 360) };
+  match.field = { terrain, units, target, targetTime: 0, launches: 0, wind };
   match.phase = 'play';
   match.turn = (match.round - 1) % n;
   return match;
@@ -330,11 +346,18 @@ function crater(field, end, { radius, depth, shove }) {
 
 /** Find the closest approach in the target's moving frame, including between path samples. */
 export function targetHit(field, path, scanRadius) {
+  return trackHit(path, i => targetPosition(field, i / FLIGHT_SAMPLES_PER_SECOND), TARGET_RINGS, scanRadius);
+}
+
+/** @returns {RockoonHit} */
+function trackHit(path, targetAt, rings, scanRadius) {
   let distance = Infinity, at = 0;
   let entry = null;
   let previous = null;
+  const radius = rings.at(-1).radius;
+  const boundary = radius * radius;
   for (const [i, [x, y]] of path.entries()) {
-    const target = targetPosition(field, i / FLIGHT_SAMPLES_PER_SECOND);
+    const target = targetAt(i);
     const offset = { x: x - target.x, y: y - target.y };
     const start = previous ?? offset;
     const vx = offset.x - start.x, vy = offset.y - start.y;
@@ -342,24 +365,50 @@ export function targetHit(field, path, scanRadius) {
     const fraction = length ? Math.max(0, Math.min(1, -(start.x * vx + start.y * vy) / length)) : 1;
     const dx = start.x + vx * fraction, dy = start.y + vy * fraction;
     const d = dx * dx + dy * dy;
-    if (d <= TARGET_RADIUS * TARGET_RADIUS && entry === null) {
+    if (d <= boundary && entry === null) {
       const startDistance = start.x * start.x + start.y * start.y;
       const halfB = start.x * vx + start.y * vy;
       // Intersect the segment with the outer ring in the target's moving frame.
-      const crossing = startDistance <= TARGET_RADIUS * TARGET_RADIUS || !length ? 0
-        : (-halfB - Math.sqrt(Math.max(0, halfB * halfB - length * (startDistance - TARGET_RADIUS * TARGET_RADIUS)))) / length;
+      const crossing = startDistance <= boundary || !length ? 0
+        : (-halfB - Math.sqrt(Math.max(0, halfB * halfB - length * (startDistance - boundary)))) / length;
       entry = Math.max(0, i - 1 + Math.max(0, Math.min(1, crossing)));
     }
     if (d < distance) { distance = d; at = Math.max(0, i - 1 + fraction); }
-    if (entry !== null && offset.x * offset.x + offset.y * offset.y > TARGET_RADIUS * TARGET_RADIUS) break;
+    if (entry !== null && offset.x * offset.x + offset.y * offset.y > boundary) break;
     previous = offset;
   }
-  const ring = TARGET_RINGS.find(r => distance <= r.radius * r.radius);
-  if (ring) return { points: ring.points, label: ring.label, bullseye: ring === TARGET_RINGS[0], at, entry };
-  const outer = TARGET_RADIUS + scanRadius;
+  const ring = rings.find(r => distance <= r.radius * r.radius);
+  if (ring) return { points: ring.points, label: ring.label, bullseye: ring === rings[0], at, entry };
+  const outer = radius + scanRadius;
   return distance <= outer * outer
     ? { points: 1, label: 'Near scan', bullseye: false, at }
     : { points: 0, label: 'Miss', bullseye: false, at };
+}
+
+/** Only another crew's balloon or their nearest pad can score in a duel. @returns {RockoonHit} */
+export function duelHit(field, shooter, path, end) {
+  let first = null;
+  for (const [opponent, pad] of field.units.entries()) {
+    if (opponent === shooter) continue;
+    const center = balloonTarget(pad);
+    const hit = trackHit(path, () => center, BALLOON_RINGS, 0);
+    if (hit.entry != null && (first === null || hit.entry < first.entry)) first = { ...hit, entry: hit.entry, opponent };
+  }
+  if (first) return first;
+
+  const at = path.length - 1;
+  const miss = { points: 0, label: 'Miss', bullseye: false, at, entry: null };
+  if (!end) return miss;
+  let opponent;
+  let distance = Math.min(PAD_SCORE_RADIUS, Math.abs(end.x - field.units[shooter].x));
+  for (const [crew, pad] of field.units.entries()) {
+    if (crew === shooter) continue;
+    const gap = Math.abs(end.x - pad.x);
+    if (gap < distance) { distance = gap; opponent = crew; }
+  }
+  if (opponent === undefined) return miss;
+  const points = PAD_MAX_POINTS - Math.floor(distance * PAD_MAX_POINTS / PAD_SCORE_RADIUS);
+  return { points, label: 'Pad scan', bullseye: false, at, entry: null, opponent };
 }
 
 export function fire(match, shot) {
@@ -373,8 +422,9 @@ export function fire(match, shot) {
   unit.weapon = weapon;
   const w = WEAPON[weapon];
   let { path, end } = trajectory(match, unit, unit.angle, unit.power);
-  const hit = targetHit(match.field, path, w.radius);
-  const directHit = hit.points >= 2;
+  const duel = match.rules === '501';
+  const hit = duel ? duelHit(match.field, shooter, path, end) : targetHit(match.field, path, w.radius);
+  const directHit = hit.entry != null;
   const flightSamples = hit.entry ?? path.length - 1;
   if (directHit) {
     const index = Math.floor(flightSamples);
@@ -385,11 +435,15 @@ export function fire(match, shot) {
     path = [...path.slice(0, index), ...(fraction ? [path[index]] : []), [end.x, end.y]];
     hit.at = path.length - 1;
   }
-  me.score += hit.points;
-  me.credits += hit.points * 50;
-  if (hit.bullseye) me.bullseyes++;
-  const events = [{ type: 'scan', points: hit.points }];
-  match.field.targetTime += flightSamples / FLIGHT_SAMPLES_PER_SECOND;
+  const bust = duel && me.score + hit.points > CHECKOUT_TOTAL;
+  if (duel) hit.bust = bust;
+  if (!bust) {
+    me.score += hit.points;
+    me.credits += hit.points * (duel ? 5 : 50);
+    if (hit.bullseye) me.bullseyes++;
+  }
+  const events = [{ type: 'scan', points: bust ? 0 : hit.points }];
+  if (!duel) match.field.targetTime += flightSamples / FLIGHT_SAMPLES_PER_SECOND;
   const radius = craterRadius(weapon);
   const blast = end ? { ...end, r: radius, air: directHit,
     ...(directHit ? { cutDepth: 0, moved: [] } : crater(match.field, end, w.impact)) } : null;
@@ -401,10 +455,17 @@ export function fire(match, shot) {
 function endTurn(match, events) {
   const n = match.players.length;
   match.field.launches++;
+  if (match.rules === '501' && match.players[match.turn].score === CHECKOUT_TOTAL) {
+    match.phase = 'over';
+    match.winner = match.turn;
+    match.winners = [match.turn];
+    events.push({ type: 'over', winner: match.winner, winners: match.winners });
+    return;
+  }
   if (match.field.launches === n * LAUNCHES) {
     for (const p of match.players) p.credits += 100;
     events.push({ type: 'round' });
-    if (match.round >= match.rounds) {
+    if (match.rules !== '501' && match.round >= match.rounds) {
       match.phase = 'over';
       const top = Math.max(...match.players.map(p => p.score));
       // Everyone on the top score shares the win; `winner` is the first of them.
@@ -429,10 +490,14 @@ export function fingerprint(match) {
   let h = 2166136261;
   const add = v => { h ^= Math.round(v) & 0xffff; h = Math.imul(h, 16777619) >>> 0; };
   add(match.round); add(match.turn);
+  if (match.rules === '501') add(CHECKOUT_TOTAL);
   for (const p of match.players) { add(p.credits); add(p.score); add(p.bullseyes); }
   if (match.field) {
-    add(match.field.launches); add(match.field.target.x); add(match.field.target.y);
-    add(match.field.target.phase); add(match.field.targetTime * FLIGHT_SAMPLES_PER_SECOND);
+    add(match.field.launches);
+    if (match.field.target) {
+      add(match.field.target.x); add(match.field.target.y);
+      add(match.field.target.phase); add(match.field.targetTime * FLIGHT_SAMPLES_PER_SECOND);
+    }
     for (const u of match.field.units) { add(u.x); add(u.y); }
     for (const height of match.field.terrain) add(height);
   }

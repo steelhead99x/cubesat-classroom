@@ -27,7 +27,7 @@
 // copier's authority, and the record outlives the stand-in leaving. When copies
 // disagree, the one earlier in the order wins; a screen that already played the other replays
 // from the start (diverged).
-import { WEAPON, createMatch, buy, startRound, fire, skip } from './logic.mjs';
+import { LAUNCHES, MAX_PLAYERS, WEAPON, createMatch, buy, startRound, fire, skip } from './logic.mjs';
 
 /**
  * The room protocol. It names the relay namespace (rockoon-battle-v<N>) and every snapshot
@@ -37,15 +37,21 @@ import { WEAPON, createMatch, buy, startRound, fire, skip } from './logic.mjs';
  * on the copier's authority, so the two never share a match either. v6 publishes each relay
  * session under <player>/<session> instead of <player> (see net.ts), which a v5 client can't
  * follow. v8 waits for acknowledgements of a fresh committer claim before writing history.
+ * v9 replays the 501 match rules and has its own namespace so v8 cannot play those shots.
  */
-export const ROOM_PROTOCOL = 8;
+export const ROOM_PROTOCOL = 9;
 export const ROOM_NAMESPACE = `rockoon-battle-v${ROOM_PROTOCOL}`;
+export const AUTHORITY_NOTICE_NAMESPACE = 'rockoon-authority-notices-v2';
+export const CHECKOUT_RULES = '501';
+export const CHECKOUT_COMMAND_PREFIX = `${CHECKOUT_RULES}:`;
 
 const ID = /^[0-9a-f]{12}$/;
 const CS = /^GS-[A-Z]{2}\d$/;
 export const ROOM_CODE = /^[A-HJ-NP-Z2-9]{5}$/;
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 const MAX_EPOCH = Number.MAX_SAFE_INTEGER;
+const ROOM_ROUNDS = 256;
+const ROOM_TURNS = ROOM_ROUNDS * LAUNCHES * MAX_PLAYERS;
 
 export function newRoomCode(random = Math.random) {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -70,30 +76,30 @@ export function cleanSnapshot(raw) {
   if (joined === null) return null;
   const out = { p: ROOM_PROTOCOL, cs: raw.cs, joined, creator: raw.creator === true, turns: {}, shops: {} };
   if (raw.turns && typeof raw.turns === 'object') {
-    for (const [k, t] of Object.entries(raw.turns).slice(0, 2000)) {
-      const n = int(Number(k), 0, 9999);
+    for (const [k, t] of Object.entries(raw.turns).slice(0, ROOM_TURNS)) {
+      const n = int(Number(k), 0, ROOM_TURNS - 1);
       if (n === null || !t) continue;
       const shot = cleanShot(t);
       if (shot) out.turns[n] = shot;
     }
   }
   if (raw.shops && typeof raw.shops === 'object') {
-    for (const [k, list] of Object.entries(raw.shops).slice(0, 20)) {
-      const r = int(Number(k), 1, 20);
+    for (const [k, list] of Object.entries(raw.shops).slice(0, ROOM_ROUNDS)) {
+      const r = int(Number(k), 1, ROOM_ROUNDS);
       if (r === null || !Array.isArray(list)) continue;
       out.shops[r] = cleanList(list);
     }
   }
   // Display only: the turn number whose balloon this player has lifted but not yet released,
   // so other screens can show it rising. It never changes the match.
-  if (raw.forecast && int(raw.forecast.turn, 0, 9999) !== null && typeof raw.forecast.high === 'boolean') {
+  if (raw.forecast && int(raw.forecast.turn, 0, ROOM_TURNS - 1) !== null && typeof raw.forecast.high === 'boolean') {
     out.forecast = { turn: raw.forecast.turn, high: raw.forecast.high };
   }
-  const clockTurn = int(raw.clock?.turn, 0, 9999), until = int(raw.clock?.until, 0, 1e14);
+  const clockTurn = int(raw.clock?.turn, 0, ROOM_TURNS - 1), until = int(raw.clock?.until, 0, 1e14);
   if (clockTurn !== null && until !== null) out.clock = { turn: clockTurn, until };
   const notice = int(raw.notice, 1, Number.MAX_SAFE_INTEGER);
   if (notice !== null) out.notice = notice;
-  const rising = int(raw.rising, 0, 9999);
+  const rising = int(raw.rising, 0, ROOM_TURNS - 1);
   if (rising !== null) out.rising = rising;
   // This player is catching up after joining an ongoing match. Other screens count it as
   // away when working out who stood in for whom.
@@ -112,8 +118,8 @@ export function cleanSnapshot(raw) {
       if (epoch !== null && order.includes(raw.follows?.id)) out.follows = { id: raw.follows.id, epoch };
       out.log = {};
       if (raw.log && typeof raw.log === 'object') {
-        for (const [k, t] of Object.entries(raw.log).slice(0, 2000)) {
-          const n = int(Number(k), 0, 9999);
+        for (const [k, t] of Object.entries(raw.log).slice(0, ROOM_TURNS)) {
+          const n = int(Number(k), 0, ROOM_TURNS - 1);
           if (n === null) continue;
           if (t === 'skip') { out.log[n] = 'skip'; continue; }
           const shot = cleanShot(t);
@@ -122,8 +128,8 @@ export function cleanSnapshot(raw) {
       }
       out.shopLog = {};
       if (raw.shopLog && typeof raw.shopLog === 'object') {
-        for (const [k, lists] of Object.entries(raw.shopLog).slice(0, 20)) {
-          const r = int(Number(k), 1, 20);
+        for (const [k, lists] of Object.entries(raw.shopLog).slice(0, ROOM_ROUNDS)) {
+          const r = int(Number(k), 1, ROOM_ROUNDS);
           if (r === null || !Array.isArray(lists) || lists.length !== order.length) continue;
           out.shopLog[r] = lists.map(list => (Array.isArray(list) ? cleanList(list) : []));
         }
@@ -132,7 +138,7 @@ export function cleanSnapshot(raw) {
       // who needs no stand-in, and only for an entry this snapshot carries.
       if (raw.standin && typeof raw.standin === 'object') {
         const standin = {};
-        for (const [ref, by] of Object.entries(raw.standin).slice(0, 2020)) {
+        for (const [ref, by] of Object.entries(raw.standin).slice(0, ROOM_TURNS + ROOM_ROUNDS)) {
           const m = /^([LS])(\d{1,4})$/.exec(ref);
           if (!m || typeof by !== 'string' || order.indexOf(by) < 1) continue;
           if ((m[1] === 'L' ? out.log : out.shopLog)[Number(m[2])] !== undefined) standin[`${m[1]}${Number(m[2])}`] = by;
@@ -144,9 +150,9 @@ export function cleanSnapshot(raw) {
   return out;
 }
 
-/** The match a room's host has started, with no moves applied yet. */
-export function matchFor(host) {
-  return createMatch({ seed: host.seed, rounds: host.rounds, players: host.order.map(id => ({ id, name: host.names[id] })) });
+/** The match a room's host has started. The relay version supplies rules for an untagged host. */
+export function matchFor(host, rules = host.rules) {
+  return createMatch({ seed: host.seed, rounds: host.rounds, rules, players: host.order.map(id => ({ id, name: host.names[id] })) });
 }
 
 const getter = snapshots => id => (snapshots instanceof Map ? snapshots.get(id) : snapshots[id]);
@@ -534,9 +540,9 @@ export function apply(match, action) {
 }
 
 /** Replays the committed history from the start. A reconnecting client uses this to catch up. */
-export function replay(host, snapshots, view = {}) {
-  const match = matchFor(host);
-  for (let guard = 0; guard < 5000; guard++) {
+export function replay(host, snapshots, view = {}, rules) {
+  const match = matchFor(host, rules);
+  for (let guard = 0; guard <= ROOM_TURNS + ROOM_ROUNDS; guard++) {
     const action = nextAction(match, host, snapshots, view);
     if (action.kind === 'wait' || action.kind === 'over') return { match, action };
     apply(match, action);
