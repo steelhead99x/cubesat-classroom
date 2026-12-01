@@ -26,14 +26,17 @@ export function bindStageHold(stage, win, { onHold, onRelease, doc }) {
     onRelease();
   };
   stage.addEventListener('pointerdown', (ev) => {
+    if (holding || ev.isPrimary === false || (ev.button != null && ev.button !== 0)) return;
     ev.preventDefault?.();
     holding = true;
     pointerId = ev.pointerId;
     try { stage.setPointerCapture?.(ev.pointerId); } catch { /* pointer already gone */ }
     onHold(ev);
   });
-  stage.addEventListener('pointermove', (ev) => { if (holding) onHold(ev); });
-  for (const type of RELEASE_EVENTS) stage.addEventListener(type, release);
+  stage.addEventListener('pointermove', (ev) => { if (holding && ev.pointerId === pointerId) onHold(ev); });
+  for (const type of RELEASE_EVENTS) {
+    stage.addEventListener(type, (ev) => { if (holding && ev.pointerId === pointerId) release(); });
+  }
   win.addEventListener('blur', release);
   doc?.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'hidden') release(); });
   return { get holding() { return holding; }, release };

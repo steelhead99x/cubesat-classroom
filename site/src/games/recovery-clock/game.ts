@@ -21,6 +21,8 @@ function init(root: HTMLElement) {
   let lastCloudFrame = 0;
   const clouds = Array.from({ length: 6 }, (_, i) => ({ x: i * 120 + 30, y: 30 + (i % 3) * 28, s: 0.7 + (i % 2) * 0.5 }));
   let lastBeep = 0, landPuff = 0, levelNow: Level = R.LEVELS[0];
+  const phaseSteps = [...root.querySelectorAll<HTMLElement>('[data-flight-phase]')];
+  let displayedPhase = 'pad';
 
   const X0 = -130, X1 = 270, GROUND = 352;
   const px = (x: number) => ((x - X0) / (X1 - X0)) * W;
@@ -72,6 +74,13 @@ function init(root: HTMLElement) {
         <div class="row"><button type="button" class="go" data-act="start">Launch</button><button type="button" data-act="help">How to play</button></div></div>`;
     },
     scoreText(g, level) { return `${level.name}: ${g.score} pts, ${g.landV.toFixed(1)} m/s, ${Math.round(g.distance)} m from flags`; },
+    resultMetrics(g) {
+      return [
+        { label: 'Opened at', value: g.openH < 0 ? 'Never opened' : `${Math.round(g.openH)} m` },
+        { label: 'Landing speed', value: `${g.landV.toFixed(1)} m/s` },
+        { label: 'From the flags', value: `${Math.round(g.distance)} m` },
+      ];
+    },
     key(ev, g) {
       const k = ev.key;
       if ((k === ' ' || k === 'o' || k === 'O') && g) { tryOpen(); return true; }
@@ -95,22 +104,32 @@ function init(root: HTMLElement) {
         trail.push({ x: g.x, h: g.h }); if (trail.length > 220) trail.shift();
       }
     },
-    hud(g, level) {
+    hud(g, level, paused) {
       levelNow = level;
-      const set = (sel: string, t: string) => { const el = $(sel); if (el) el.textContent = t; };
+      const set = (sel: string, t: string) => { const el = $(sel); if (el && el.textContent !== t) el.textContent = t; };
+      const phase = g?.ended ? 'landed' : g?.phase === 'boost' || g?.phase === 'coast' ? 'ascent' : g?.phase ?? 'pad';
+      if (phase !== displayedPhase) {
+        displayedPhase = phase;
+        for (const item of phaseSteps) {
+          if (item.dataset.flightPhase === phase) item.setAttribute('aria-current', 'step');
+          else item.removeAttribute('aria-current');
+        }
+      }
+      set('[data-speed-label]', phase === 'ascent' || phase === 'pad' ? 'Vertical speed' : phase === 'landed' ? 'Landing speed' : 'Fall speed');
       set('[data-alt]', g ? `${Math.max(0, Math.round(g.h))} m` : '0 m');
       set('[data-speed]', g ? `${Math.abs(g.vy).toFixed(1)} m/s` : '—');
       set('[data-wind]', `${R.windAt(level, 10, g?.flightT ?? 0, g?.seed ?? 1).toFixed(1)} m/s`);
       set('[data-flight]', g ? `${g.flightT.toFixed(1)} s` : '0.0 s');
       const deploy = $<HTMLButtonElement>('[data-deploy]');
       if (deploy) {
-        deploy.disabled = !g || g.ended || g.phase !== 'falling';
+        deploy.disabled = paused || !g || g.ended || g.phase !== 'falling';
         deploy.textContent = !g || g.ended ? 'Open chute' : g.phase === 'falling' ? 'Open chute!' : g.phase === 'canopy' ? 'Chute open' : 'Wait for the chute';
-        deploy.classList.toggle('hot', !!g && g.phase === 'falling');
+        deploy.classList.toggle('hot', !deploy.disabled);
       }
       root.querySelectorAll<HTMLButtonElement>('[data-chute],[data-tilt]').forEach(b => { b.disabled = !!g && !g.ended; });
-      set('[data-now]', !g ? level.summary
-        : g.ended ? g.message
+      set('[data-now]', !g ? 'Launch, then wait for Chute out.'
+        : g.ended ? 'Flight ended. Check the result on the field.'
+        : paused ? 'Paused. Resume to continue.'
         : g.phase === 'boost' ? `Motor burning: ${motorOf(level).name}.`
         : g.phase === 'coast' ? `Coasting up. Ejection in ${Math.max(0, motorOf(level).burn + motorOf(level).delay - g.flightT).toFixed(1)} s.`
         : g.phase === 'falling' ? 'Chute out, still wrapped. Open it when you are ready.'
@@ -127,7 +146,7 @@ function init(root: HTMLElement) {
   }
   function tryOpen() {
     const g = kit.game;
-    if (g && R.openChute(g)) kit.refresh();
+    if (kit.running && g && R.openChute(g)) kit.refresh();
   }
   root.querySelectorAll<HTMLButtonElement>('[data-chute]').forEach(b => b.addEventListener('click', () => { pick.chute = Number(b.dataset.chute); syncPicks(levelNow); kit.feel.tap(); kit.refresh(); }));
   root.querySelectorAll<HTMLButtonElement>('[data-tilt]').forEach(b => b.addEventListener('click', () => { pick.tilt = Number(b.dataset.tilt); syncPicks(levelNow); kit.feel.tap(); kit.refresh(); }));
@@ -143,7 +162,7 @@ function init(root: HTMLElement) {
 
     // Sky and clouds that move with the wind.
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
-    sky.addColorStop(0, '#5aa7e8'); sky.addColorStop(1, '#bfe3ff');
+    sky.addColorStop(0, '#6596c7'); sky.addColorStop(1, '#e5effb');
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, GROUND);
     ctx.fillStyle = 'rgba(245,251,255,.72)';
     const cloudDt = lastCloudFrame ? Math.max(0, Math.min(.05, (now - lastCloudFrame) / 1000)) : 0;
@@ -164,7 +183,7 @@ function init(root: HTMLElement) {
     }
 
     // Ground: pond upwind, the field, then trees or a road downwind.
-    ctx.fillStyle = '#3f8f3a'; ctx.fillRect(0, GROUND, W, H - GROUND);
+    ctx.fillStyle = '#397052'; ctx.fillRect(0, GROUND, W, H - GROUND);
     ctx.fillStyle = '#2f6fb3'; ctx.fillRect(0, GROUND, px(level.pondX), H - GROUND);
     ctx.fillStyle = 'rgba(255,255,255,.35)';
     for (let i = 0; i < 4; i++) ctx.fillRect(8 + i * 22 + (reduced ? 0 : Math.sin(t + i) * 3), GROUND + 14 + (i % 2) * 12, 12, 2);
@@ -182,8 +201,10 @@ function init(root: HTMLElement) {
     }
     // Recovery zone: flags, the ring and the centre.
     const zx = px(level.zoneX), zr = (level.zoneR / (X1 - X0)) * W;
-    ctx.fillStyle = 'rgba(255,210,63,.28)'; ctx.fillRect(zx - zr, GROUND, zr * 2, 7);
-    ctx.fillStyle = 'rgba(234,3,3,.55)'; ctx.fillRect(zx - zr / 3, GROUND, (zr * 2) / 3, 7);
+    ctx.fillStyle = '#ecf4ff'; ctx.fillRect(zx - zr, GROUND, zr * 2, 5);
+    ctx.fillStyle = '#a43549'; ctx.fillRect(zx - zr / 3, GROUND, (zr * 2) / 3, 5);
+    ctx.fillStyle = '#122446'; ctx.font = '700 11px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center'; ctx.fillText('LANDING ZONE', zx, GROUND + 21); ctx.textAlign = 'start';
     for (const fx of [zx - zr, zx + zr]) {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx, GROUND); ctx.lineTo(fx, GROUND - 20); ctx.stroke();
       ctx.fillStyle = '#ea0303'; ctx.beginPath(); ctx.moveTo(fx, GROUND - 20); ctx.lineTo(fx + 11, GROUND - 16); ctx.lineTo(fx, GROUND - 12); ctx.fill();
@@ -266,10 +287,9 @@ function init(root: HTMLElement) {
       ctx.fillStyle = '#ffd23f'; ctx.fillRect(W - tw - 8, 14 + 24 * big, tw, 20 * big); ctx.fillStyle = '#0b1240'; ctx.fillText(`${R.WARP}× time`, W - tw - 2, 14 + 38 * big);
     }
     if (g && g.phase === 'falling' && !g.ended) {
-      const pulse = reduced ? 1 : 0.65 + 0.35 * Math.sin(now / 90);
       const bw = 230 * Math.min(big, 1.6), bh = 30 * Math.min(big, 1.6);
-      ctx.globalAlpha = pulse; ctx.fillStyle = '#ea0303'; ctx.fillRect(W / 2 - bw / 2, 70, bw, bh);
-      ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.font = `800 ${Math.round(15 * Math.min(big, 1.6))}px "IBM Plex Sans", ui-sans-serif, sans-serif`;
+      ctx.fillStyle = '#972d40'; ctx.fillRect(W / 2 - bw / 2, 70, bw, bh);
+      ctx.fillStyle = '#fff'; ctx.font = `800 ${Math.round(15 * Math.min(big, 1.6))}px "IBM Plex Sans", ui-sans-serif, sans-serif`;
       ctx.textAlign = 'center'; ctx.fillText('Chute out! Tap to open', W / 2, 70 + bh * 0.68); ctx.textAlign = 'start';
     }
     if (!g) {

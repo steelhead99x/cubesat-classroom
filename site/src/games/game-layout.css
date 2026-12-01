@@ -105,7 +105,8 @@
   .game-page .play {
     grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 24rem);
     grid-template-rows: auto;
-    align-items: center;
+    align-items: start;
+    align-content: start;
   }
   .game-page .play-layout .stage,
   .game-page .play .stage { margin-top: 0; width: 100%; }
@@ -271,12 +272,12 @@
 .game-pass .ctp-top { order: 1; }
 .game-pass .levels, .game-pass [data-missions] { order: 2; }
 .game-pass .live-note { order: 3; }
-.game-pass .play-layout { order: 4; }
+.game-pass .pass-guide { order: 4; }
+.game-pass .play-layout { order: 5; }
 .game-pass .antenna-row,
-.game-pass .dash,
-.game-pass .now { order: 5; }
+.game-pass .dash { order: 6; }
 .game-pass .receiver,
-.game-pass .panels { order: 6; }
+.game-pass .panels { order: 7; }
 
 /* Keep the full game name on narrow screens. */
 @media (max-width: 480px) {

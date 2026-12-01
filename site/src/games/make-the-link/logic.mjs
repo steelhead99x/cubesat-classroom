@@ -14,9 +14,9 @@ export const POWERS = {
 };
 
 export const RATES = {
-  1200: { label: 'Slow', requiredSnr: 6, hint: 'Gets through when the satellite is far, but each packet takes longer.' },
-  9600: { label: 'Middle', requiredSnr: 10, hint: 'A balanced classroom rate.' },
-  50000: { label: 'Fast', requiredSnr: 14, hint: 'Moves more data when the satellite is close.' },
+  1200: { label: 'Slow', requiredSnr: 6, packetSeconds: 1.8, hint: 'Gets through when the satellite is far, but each packet takes longer.' },
+  9600: { label: 'Middle', requiredSnr: 10, packetSeconds: PACKET_S, hint: 'A balanced classroom rate.' },
+  50000: { label: 'Fast', requiredSnr: 14, packetSeconds: 0.72, hint: 'Moves more data when the satellite is close.' },
 };
 
 export const ANTENNAS = {
@@ -187,6 +187,7 @@ export function setPower(game, dbm) {
 
 export function setRate(game, rate) {
   if (game.ended || !RATES[rate]) return game;
+  if (rate !== game.rate) game.airS = 0;
   game.rate = rate;
   return game;
 }
@@ -209,7 +210,8 @@ function linkState(game) {
 
 export function step(game, _input, dt) {
   if (game.ended) return game;
-  game.t = Math.min(PASS_S, game.t + dt);
+  const elapsed = Math.min(dt, PASS_S - game.t);
+  game.t += elapsed;
   game.phase = game.t / PASS_S;
   game.rangeKm = rangeKm(game.level, game.phase);
   const link = linkState(game);
@@ -219,11 +221,12 @@ export function step(game, _input, dt) {
   game.satDeg = link.sat;
   game.offDeg = link.off;
   game.pointLoss = link.loss;
-  game.energy += Math.pow(10, game.power / 10) * dt; // mW·s
+  game.energy += Math.pow(10, game.power / 10) * elapsed; // mW·s
   if (link.linked) {
-    game.airS += dt;
-    while (game.airS >= PACKET_S) {
-      game.airS -= PACKET_S;
+    const { packetSeconds } = RATES[game.rate];
+    game.airS += elapsed;
+    while (game.airS >= packetSeconds) {
+      game.airS -= packetSeconds;
       game.packets += 1;
     }
   } else if (game.airS > 0) {

@@ -91,6 +91,19 @@ test('safe mode trips the loads off, and recover needs a 5 point margin above th
   assert.equal(game.loads.beacon, true);
 });
 
+test('sunlight can recharge a spacecraft in safe mode', () => {
+  const game = G.createGame(G.LEVELS[0]);
+  game.batteryWh = (G.SAFE_FRACTION - 0.01) * G.BATTERY_WH;
+  G.step(game, {}, 0.02);
+  assert.equal(game.safeMode, true);
+  for (let i = 0; i < 2000 && game.batteryWh < (G.SAFE_FRACTION + G.RECOVER_MARGIN) * G.BATTERY_WH; i++) {
+    G.step(game, {}, 0.02);
+  }
+  G.recover(game);
+  assert.equal(game.safeMode, false, 'the simulator supplies enough solar energy to recover');
+  assert.equal(game.loads.beacon, true);
+});
+
 test('an empty battery ends the run as a loss', () => {
   const game = G.createGame(G.LEVELS[0]);
   game.batteryWh = 0.0001;
