@@ -2,6 +2,7 @@ import { setupInvite } from '../room-invite';
 // Rockoon Battle. Local and online play share the same simulation and animation.
 // The Worker orders online actions; each browser plays the committed timeline.
 import * as G from './logic.mjs';
+import { playDisplay } from './play-display';
 import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
@@ -194,7 +195,7 @@ function start(root: HTMLElement) {
   };
   const shooter = () => match!.field!.units[match!.turn];
 
-  const timeDisplay = $('[data-turn-clock]');
+  const display = playDisplay(root);
   const meter = $('[data-accuracy]');
   const marker = $('[data-accuracy-marker]');
   const meterPosition = () => 1 - 4 * Math.abs(((ascent?.meterMs ?? 0) % METER_CYCLE_MS) / METER_CYCLE_MS - 0.5);
@@ -240,7 +241,11 @@ function start(root: HTMLElement) {
         clearAscent();
         remoteRise = null;
         Room.apply(match, action); shopPick = {};
-        if (action.kind === 'skip' && match.phase !== 'play') { shotNote = 'Turn skipped.'; showRoundResult(); break; }
+        if (action.kind === 'skip') {
+          shotNote = 'Turn skipped.';
+          display.lastShot(shotNote);
+          if (match.phase !== 'play') { showRoundResult(); break; }
+        }
         continue;
       }
       break;
@@ -305,14 +310,13 @@ function start(root: HTMLElement) {
       }
       const clock = turnClock();
       if (clock && paused && mode === 'local') clock.until += frameMs;
-      const remaining = clock ? Math.max(0, Math.ceil((clock.until - turnNow()) / 1000)) : TURN_MS / 1000;
-      if (timeDisplay.textContent !== `${remaining} s`) timeDisplay.textContent = `${remaining} s`;
-      timeDisplay.hidden = !clock;
-      if (clock && remaining === 0 && mode === 'local' && !paused && !banner) {
+      const remaining = clock ? clock.until - turnNow() : undefined;
+      display.timer(remaining, TURN_MS);
+      if (remaining !== undefined && remaining <= 0 && mode === 'local' && !paused && !banner) {
         say('Time expired. Turn passed to the next crew.', true);
         step();
       }
-    } else timeDisplay.hidden = true;
+    } else display.timer(undefined, TURN_MS);
     view.draw(scene(), paused ? 0 : dt, sceneSeed());
   }
   requestAnimationFrame(frame);
@@ -409,6 +413,7 @@ function start(root: HTMLElement) {
     const pads = moved.length === 1 ? `${moved[0]}'s launch pad moved.`
       : moved.length ? `Launch pads moved for ${moved.join(', ')}.` : '';
     shotNote = [score, impact, pads].filter(Boolean).join(' ');
+    display.lastShot(shotNote);
     anim = null;
     if (match!.phase !== 'play') showRoundResult();
     say(shotNote, true);
@@ -488,6 +493,9 @@ function start(root: HTMLElement) {
     for (const b of hud.controls.querySelectorAll('button')) (b as HTMLButtonElement).disabled = !act;
     root.dataset.playing = String(playing || !!anim);
     const rising = !!ascent && ascent.elapsed < LIFT_TIME;
+    display.phase(howto || banner ? '' : paused ? 'Paused' : anim ? 'Shot in play'
+      : playing ? (!act ? 'Waiting' : rising ? 'Balloon rising' : ascent ? 'Ready to release' : 'Your turn')
+      : match?.phase === 'shop' ? 'Shop' : '');
     const label = rising ? 'Balloon rising…' : ascent ? 'Release rocket' : 'Launch balloon';
     if (hud.launch.textContent !== label) hud.launch.textContent = label;
     hud.launch.setAttribute('aria-disabled', String(!act || rising));
@@ -503,18 +511,13 @@ function start(root: HTMLElement) {
     }
     hud.controls.dataset.wait = wait ? 'true' : 'false';
     hud.wait.textContent = wait;
-    // The "what to do now" line: one instruction, and a link to that step on the page.
-    const step = (id: string, text: string) => {
-      const i = STEPS.findIndex(s => s.id === id);
-      return `<span class="now-n">Step ${i + 1} of ${STEPS.length}</span> ${esc(text)} <a href="#step-${id}">How?</a>`;
-    };
-    const now = playing && act && p ? (rising ? 'Balloon rising…' : ascent
-      ? step('launch', 'Balloon ready. Release when the marker crosses the center.')
-      : step('aim', `${p.name}: aim at the gold ring, then press Launch balloon.`))
-      : playing && wait ? esc(wait)
-      : match?.phase === 'shop' && !banner && !howto ? step('shop', 'Each crew chooses rockets, then presses Done.')
+    const now = playing && act && p ? (rising ? 'Wait for the balloon to reach the top.' : ascent
+      ? 'Press Release rocket when the marker is in the center.'
+      : `${p.name}: aim at the gold ring, then press Launch balloon.`)
+      : playing && wait ? wait
+      : match?.phase === 'shop' && !banner && !howto ? 'Each crew chooses rockets, then presses Done.'
       : '';
-    if (hud.now.dataset.html !== now) { hud.now.innerHTML = now; hud.now.dataset.html = now; }
+    if (hud.now.textContent !== now) hud.now.textContent = now;
   }
 
   /** A big, short "whose turn" card when the turn changes. */
@@ -545,7 +548,7 @@ function start(root: HTMLElement) {
     else if (paused) { kind = 'pause'; html = `<h3>Paused</h3><div class="row"><button type="button" class="go big" data-act="resume">${icon('play')} Keep playing</button></div>`; }
     else if (mode === 'menu') { kind = 'menu'; html = menuHtml(); }
     else if (mode === 'online' && !host) { kind = 'lobby'; html = lobbyHtml(); }
-    else if (banner) { kind = 'banner'; html = `<h3>${esc(banner.title)}</h3><p>${esc(banner.text)}</p>${scoresHtml()}<div class="row"><button type="button" class="go big" data-act="banner">${match?.phase === 'over' ? 'Back to the start' : 'Next'}</button></div>`; }
+    else if (banner) { kind = 'banner'; html = `<h3>${esc(banner.title)}</h3><p>${esc(banner.text)}</p>${scoresHtml()}<div class="row"><button type="button" class="go big" data-act="banner">${match?.phase === 'over' ? 'Back to the start' : 'Next round'}</button></div>`; }
     else if (match && !anim && match.phase === 'shop') { kind = 'shop'; html = shopHtml(); }
     const changedPanel = overlay.dataset.kind !== kind;
     const focusWasInside = overlay.contains(document.activeElement);
@@ -591,7 +594,7 @@ function start(root: HTMLElement) {
       <div class="row">${[2, 3, 4].map(n => `<button type="button" class="go big num" data-act="local" data-n="${n}">${n}</button>`).join('')}</div>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'online') return `<h3>Play online</h3><p>Each player uses their own computer or tablet.</p>
-      <div class="row"><button type="button" class="go big" data-act="create">✨ Make a room</button><button type="button" class="go big" data-act="to-join">🔑 Join a room</button></div>
+      <div class="row"><button type="button" class="go big" data-act="create">Make a room</button><button type="button" class="go big" data-act="to-join">Join a room</button></div>
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
@@ -643,8 +646,8 @@ function start(root: HTMLElement) {
   }
 
   function scoresHtml() {
-    return `<ol class="people">${[...match!.players].sort((a, b) => b.score - a.score)
-      .map(p => `<li><i style="background:${p.color}"></i> ${esc(p.name)}: ${p.score} points, ${p.bullseyes} bullseyes, ${p.credits} credits</li>`).join('')}</ol>`;
+    return `<ol class="round-scores" aria-label="Standings">${[...match!.players].sort((a, b) => b.score - a.score)
+      .map(p => `<li><h4><i style="background:${p.color}" aria-hidden="true"></i>${esc(p.name)}</h4><dl><div><dt>Points</dt><dd>${p.score}</dd></div><div><dt>Bullseyes</dt><dd>${p.bullseyes}</dd></div><div><dt>Credits</dt><dd>${p.credits}</dd></div></dl></li>`).join('')}</ol>`;
   }
 
   function shopHtml() {
@@ -733,6 +736,8 @@ function start(root: HTMLElement) {
 
   // ---- starting and leaving ----
   function startLocal(n: number) {
+    shotNote = '';
+    display.lastShot('');
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0;
     const order = Array.from({ length: Math.max(2, Math.min(4, n || 2)) }, (_, i) => String(i + 1).padStart(12, '0'));
     const names: Record<string, string> = {};
@@ -871,6 +876,8 @@ function start(root: HTMLElement) {
   }
 
   function quit(nextMenu: 'home' | 'local' = 'home') {
+    shotNote = '';
+    display.lastShot('');
     link?.stop(); link = null;
     joinAttempt++; joining = false;
     releaseSeat?.(); releaseSeat = null;

@@ -77,7 +77,11 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
           <div class="bar" aria-hidden="true"><i data-battery-bar class="battery"></i></div>
         </div>
       </div>
-      <p class="now" data-now aria-live="off"></p>
+      <div class="pass-guide">
+        <span class="pass-status" data-pass-status>Ready</span>
+        <p class="now" data-now></p>
+        <progress max="100" value="0" data-pass-progress aria-label="Pass elapsed"></progress>
+      </div>
       <div class="play-layout">
       <div class="stage">
         <canvas tabindex="0" aria-label="Sky view" aria-describedby="ctp-keys"></canvas>
@@ -187,7 +191,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   .level-links { display: grid; gap: .35rem; padding: 0; list-style: none; }
   .level-links a { font-weight: 600; color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
   .level-links code { margin-left: .4rem; font-size: .8rem; color: var(--color-muted); }
-  .ctp { --line: #2b3a85; --panel: #121a46; --gold: #ffd23f; background: #0b1240; color: #e8ecff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
+  .ctp { --line: #3b557b; --panel: #182e4d; --gold: #ffd23f; background: #0e223c; color: #e8ecff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
   .ctp button { min-height: 44px; padding: .45rem .85rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; font: 700 .95rem var(--font-sans); touch-action: manipulation; }
   .ctp button:hover:not(:disabled) { filter: brightness(1.15); }
   .ctp button[aria-pressed="true"], .ctp button[aria-selected="true"] { background: var(--gold); color: #0b1240; border-color: var(--gold); }
@@ -205,7 +209,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   @media (max-width: 480px) { .sf-name :global(.ico) { display: none; } }
   .overlay :global(.logo) { width: clamp(5.5rem, 18vw, 8rem); }
   .overlay :global(.logo .patch) { display: block; width: 100%; height: auto; }
-  .tools .start { background: linear-gradient(#ffe27a, #ffc62e); color: #0b1240; border-color: #ffc62e; min-width: 6rem; }
+  .tools .start { background: #f3f7ff; color: #112844; border-color: #fff; min-width: 6rem; }
   .slow { display: inline-flex; gap: .35rem; align-items: center; min-height: 44px; padding: 0 .7rem; border-radius: .7rem; background: var(--panel); border: 1px solid var(--line); font-weight: 700; font-size: .9rem; cursor: pointer; }
   .slow:has(input:disabled) { opacity: .6; cursor: default; }
   .slow input { width: 1.1rem; height: 1.1rem; accent-color: var(--gold); }
@@ -222,7 +226,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   .antenna-row span { color: #bfc9ec; }
   .antenna-row a { margin-inline-start: auto; }
   .antenna-row a, .receiver a { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
-  .receiver { margin-top: .55rem; padding: .7rem; display: grid; grid-template-columns: minmax(12rem, 1fr) 2fr; gap: .65rem 1rem; background: #122923; border: 1px solid #467865; border-radius: .7rem; }
+  .receiver { margin-top: .55rem; padding: .7rem; display: grid; grid-template-columns: minmax(12rem, 1fr) 2fr; gap: .65rem 1rem; background: #142740; border: 1px solid var(--line); border-radius: .7rem; }
   .receiver-face, .receiver-controls { display: grid; gap: .5rem; align-items: center; }
   .receiver h3 { margin: 0; color: #e2ffeb; font-size: 1rem; }
   .receiver-screen { display: grid; grid-template-columns: 1fr auto; gap: .3rem; padding: .5rem; color: #a3f7bd; background: #061a14; border-radius: .4rem; font: .83rem var(--font-mono); }
@@ -237,7 +241,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   .receiver-controls p { grid-column: 1 / -1; margin: 0; }
   @media (max-width: 610px) { .receiver { grid-template-columns: minmax(0, 1fr); } }
   /* HUD strip above the sky */
-  .dash { display: grid; grid-template-columns: auto 1fr 1fr; gap: .4rem 1rem; align-items: center; margin-top: .55rem; padding: .45rem .7rem; border-radius: .7rem; background: rgb(8 12 36 / .9); border: 1px solid var(--line); }
+  .dash { display: grid; grid-template-columns: auto 1fr 1fr; gap: .4rem 1rem; align-items: center; margin-top: .55rem; padding: .45rem .7rem; border-radius: .7rem; background: #10253f; border: 1px solid var(--line); }
   .numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem .75rem; font-family: var(--font-mono); margin: 0; }
   .numbers dt { font-size: .64rem; letter-spacing: .04em; text-transform: uppercase; opacity: .75; line-height: 1.2; }
   .numbers dd { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -265,14 +269,25 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   .bar b { position: absolute; top: 0; bottom: 0; width: 3px; background: #fff; box-shadow: 0 0 4px #fff; }
   @media (max-width: 720px) { .dash { grid-template-columns: 1fr 1fr; } .numbers { grid-column: 1 / -1; justify-content: space-between; } }
   /* What to do now: one instruction and a link to that step below the game. */
-  .now { margin: .55rem 0 0; padding: .45rem .7rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; border-radius: .7rem; background: rgb(8 12 36 / .9); border: 1px solid var(--line); font-size: .98rem; }
-  .now:empty { display: none; }
-  .now :global(.now-n) { font: 600 .78rem var(--font-mono); letter-spacing: .06em; color: var(--gold); }
-  .now :global(a), .overlay :global(a) { color: #fff; text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+  .pass-guide { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .7rem; margin-top:.55rem; padding:.42rem .65rem 0; border:1px solid var(--line); border-inline-start:2px solid #c44b5b; border-radius:.45rem; background:#122841; }
+  .pass-status { flex:none; padding:.14rem .42rem; border-radius:.25rem; color:#142c4a; background:#d4e6fc; font:700 .72rem/1.4 var(--font-mono); }
+  .pass-status[data-tone="lock"] { background:#a9efc3; color:#123723; }
+  .pass-status[data-tone="warn"] { background:#ffc7ca; color:#571b25; }
+  .pass-status[data-tone="hold"] { background:#e5e9f0; color:#283853; }
+  .now { flex:1 1 12rem; margin:0; color:#f0f5ff; font-size:.86rem; line-height:1.4; }
+  .pass-guide progress { flex:0 0 100%; width:100%; height:.28rem; border:0; accent-color:#a4c9ff; background:#294765; }
+  .pass-guide progress::-webkit-progress-bar { background:#294765; }
+  .pass-guide progress::-webkit-progress-value { background:#a4c9ff; }
+  .overlay :global(a) { color:#fff; text-decoration:underline; text-underline-offset:3px; }
+  .overlay :global(.pass-results) { display:grid; width:min(100%,34rem); grid-template-columns:repeat(4,minmax(0,1fr)); gap:.35rem; margin:0; }
+  .overlay :global(.pass-results div) { padding:.45rem .2rem; border:1px solid var(--line); border-radius:.35rem; background:#162c47; }
+  .overlay :global(.pass-results dt) { color:#c5d9f1; font-size:.74rem; }
+  .overlay :global(.pass-results dd) { color:#fff; font:700 1.1rem var(--font-mono); }
+  @media (max-width:370px) { .pass-guide { gap:.25rem .4rem; } .now { flex-basis:9rem; } }
   .stage { position: relative; margin-top: .5rem; }
   canvas { display: block; width: 100%; border-radius: .7rem; touch-action: none; cursor: crosshair; background: #0b1240; }
   /* Controls under the sky: radio setting and sending on one side, the antenna pad on the other */
-  .deck { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "sf pad" "tx pad"; gap: .5rem 1rem; align-items: center; margin-top: .55rem; padding: .55rem .7rem; border-radius: .7rem; background: rgb(8 12 36 / .9); border: 1px solid var(--line); }
+  .deck { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "sf pad" "tx pad"; gap: .5rem 1rem; align-items: center; margin-top: .55rem; padding: .55rem .7rem; border-radius: .7rem; background: #10253f; border: 1px solid var(--line); }
   .sf { grid-area: sf; }
   .sf .t-label { font-size: .72rem; }
   .sf > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; margin-top: .3rem; }

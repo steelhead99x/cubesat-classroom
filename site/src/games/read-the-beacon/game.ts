@@ -53,6 +53,7 @@ const buzz = (ms: number) => { try { navigator.vibrate?.(ms); } catch { /* no ha
 
 function init(root: HTMLElement) {
   const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+  const page = root.closest('.game-page') ?? root;
   const overlay = $('[data-overlay]');
   const statusLine = $('[data-status]');
   const canvas = $<HTMLCanvasElement>('canvas[data-stage]');
@@ -77,7 +78,7 @@ function init(root: HTMLElement) {
     return out;
   })();
 
-  let levelIndex = 0, game: Game | null = null, running = false, paused = false, helpOpen = false, afterHelp: string | null = null;
+  let levelIndex = 0, game: Game | null = null, running = false, paused = false, helpOpen = false;
   let raf = 0, lastTs = 0, shake = 0, flash: { color: string; a: number } | null = null;
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   const announce = (t: string) => { statusLine.textContent = t; };
@@ -103,10 +104,13 @@ function init(root: HTMLElement) {
   };
   const pauseCard = () => `<div class="card slim"><h3>Paused</h3><p>The satellite is still above the horizon when you resume.</p><div class="row"><button type="button" class="go" data-act="resume">Resume</button><button type="button" data-act="restart">Start again</button></div></div>`;
   const endCard = (g: Game) => {
-    const s = G.starsFor(g), next = levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1);
+    const s = G.starsFor(g), next = g.won && levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1);
     return `<div class="card slim"><h3>${g.won ? 'Pass logged' : 'Loss of signal'}</h3>
-      ${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p><p class="score">${g.score} points</p>` : ''}<p>${g.message}</p>
-      <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next pass' : 'Try again'}</button><button type="button" data-act="restart">Same pass again</button></div></div>`;
+      ${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>` : ''}
+      <dl class="result-strip"><div><dt>Good frames</dt><dd>${g.accepted.length} / ${g.level.need}</dd></div><div><dt>Timed out</dt><dd>${g.missed}</dd></div>
+      <div><dt>Bad frames kept</dt><dd>${g.rejected}</dd></div><div><dt>Score</dt><dd>${g.score}</dd></div></dl>
+      <p>${g.won ? 'Log complete.' : `Aim for ${g.level.need} good frames and no more than one bad frame.`}</p>
+      <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next pass' : 'Try again'}</button>${next ? '<button type="button" data-act="restart">Same pass again</button>' : ''}</div></div>`;
   };
 
   function paintMute() {
@@ -118,53 +122,60 @@ function init(root: HTMLElement) {
     btn.innerHTML = icon(sound.muted ? 'sound-off' : 'sound-on', 18);
   }
 
+  const keepBtn = $<HTMLButtonElement>('[data-keep]');
+  const dropBtn = $<HTMLButtonElement>('[data-drop]');
+  const retBtn = $<HTMLButtonElement>('[data-retransmit]');
+  const crcEl = $('[data-crc]');
+  const bar = $('[data-crc-bar]');
+  const now = $('[data-now]');
+  const fields = $('[data-fields]');
+  const pauseBtn = $<HTMLButtonElement>('[data-pause]');
+  const display = new Map([...root.querySelectorAll<HTMLElement>('dd,[data-bits],[data-repeat-count]')]
+    .flatMap(el => [...el.attributes].filter(attr => attr.name.startsWith('data-')).map(attr => [attr.name, el] as const)));
+  const set = (key: string, value: string) => {
+    const el = display.get(key)!;
+    if (el.textContent !== value) el.textContent = value;
+  };
   function paintHud() {
     const g = game;
+    const level = g?.level ?? G.LEVELS[levelIndex];
     const frame = g ? G.currentFrame(g) : null;
     const read = frame ? G.decodeFrame(frame.heard) : null;
-    const set = (sel: string, v: string) => { const el = root.querySelector(sel); if (el) el.textContent = v; };
-    const level = G.LEVELS[levelIndex];
-    const shown = g ? `${g.source.filter(f => f.call === 'keep' || f.call === 'drop' || f.call === 'miss').length}/${level.frames}` : `0/${level.frames}`;
-    set('[data-frame]', shown);
-    set('[data-got]', g ? `${g.accepted.length}/${level.need}` : `0/${level.need}`);
-    set('[data-retran]', String(g ? g.retranLeft : level.retran));
-    set('[data-score]', g ? String(g.score) : '0');
-    const crcEl = root.querySelector('[data-crc]');
-    const bar = root.querySelector<HTMLElement>('[data-crc-bar]');
-    if (level.showCrc && read) {
-      set('[data-crc]', read.ok ? 'Pass' : 'Fail');
-      if (crcEl) crcEl.className = read.ok ? 'ok' : 'bad';
-      if (bar) bar.style.width = read.ok ? '100%' : '22%';
-    } else {
-      set('[data-crc]', frame ? 'Judge it' : '—');
-      if (crcEl) crcEl.className = '';
-      if (bar) bar.style.width = frame ? `${Math.round((1 - G.windowProgress(g!)) * 100)}%` : '0%';
-    }
-    set('[data-seq]', read ? String(read.ok ? read.seq : '?') : '—');
-    set('[data-temp]', read && read.ok ? `${read.tempC} °C` : (frame ? '—' : '—'));
-    set('[data-volts]', read && read.ok ? `${read.volts.toFixed(1)} V` : '—');
-    const flags = read && read.ok ? Object.entries(read.flags).filter(([, v]) => v).map(([k]) => k).join(', ') : '—';
-    set('[data-flags]', flags || 'none');
-    const bits = root.querySelector('[data-bits]');
-    if (bits) bits.textContent = frame ? [...frame.heard].map(hex2).join(' ') : 'waiting for lock';
-    const now = root.querySelector('[data-now]');
-    if (now) {
-      if (!g || !running) now.textContent = 'Press Start. Frames will stream while the satellite is in view.';
-      else if (g.ended) now.textContent = g.message;
-      else if (!frame) now.textContent = 'Waiting for the next frame…';
-      else if (level.showCrc) now.textContent = read && read.ok ? 'CRC passed. Keep it if the fields look sane.' : 'CRC failed. Drop it, or spend a repeat.';
-      else now.textContent = 'No CRC hint on this pass. Keep or drop before the window closes.';
-    }
-    const keepBtn = root.querySelector<HTMLButtonElement>('[data-keep]');
-    const dropBtn = root.querySelector<HTMLButtonElement>('[data-drop]');
-    const retBtn = root.querySelector<HTMLButtonElement>('[data-retransmit]');
-    const live = running && g && !g.ended && !paused && !!frame;
-    if (keepBtn) keepBtn.disabled = !live;
-    if (dropBtn) dropBtn.disabled = !live;
-    if (retBtn) retBtn.disabled = !live || !g || g.retranLeft <= 0 || !!(read && read.ok);
-    const pauseBtn = root.querySelector<HTMLButtonElement>('[data-pause]');
-    if (pauseBtn) pauseBtn.textContent = !running || (g && g.ended) ? 'Start' : paused ? 'Resume' : 'Pause';
-    paintMute();
+    const remaining = frame && g ? Math.max(0, frame.deadline - g.t) : 0;
+    const windowLeft = frame && g ? 1 - G.windowProgress(g) : 0;
+    const dealt = g?.source.filter(f => f.call !== null).length ?? 0;
+    const frameNumber = frame && g ? G.currentIndex(g) + 1 : dealt;
+    const repeats = g?.retranLeft ?? level.retran;
+    set('data-frame', `${frameNumber} / ${level.frames}`);
+    set('data-got', `${g?.accepted.length ?? 0} / ${level.need}`);
+    set('data-retran', String(repeats));
+    set('data-repeat-count', String(repeats));
+    set('data-score', String(g?.score ?? 0));
+    set('data-bits', frame ? [...frame.heard].map(hex2).join(' ') : '—');
+    set('data-crc-received', frame ? hex2(frame.heard[6]) : '—');
+    set('data-crc-calculated', frame ? hex2(G.crc8(frame.heard.subarray(0, 6))) : '—');
+    set('data-time-left', frame ? `${(Math.ceil(remaining / 100) / 10).toFixed(1)} s` : '—');
+    const state = !read ? 'standby' : !level.showCrc ? 'compare' : read.ok ? 'pass' : 'fail';
+    crcEl.dataset.result = state;
+    crcEl.textContent = { standby: 'Standby', compare: 'Compare CRC', pass: 'CRC pass', fail: 'CRC fail' }[state];
+    bar.style.width = `${Math.round(windowLeft * 100)}%`;
+    bar.parentElement?.toggleAttribute('data-low', !!frame && windowLeft < .25);
+    fields.hidden = !level.showCrc;
+    set('data-seq', read?.ok ? String(read.seq) : '—');
+    set('data-temp', read?.ok ? `${read.tempC} °C` : '—');
+    set('data-volts', read?.ok ? `${read.volts.toFixed(1)} V` : '—');
+    set('data-flags', read?.ok ? Object.entries(read.flags).filter(([, enabled]) => enabled).map(([key]) => key).join(', ') || 'None' : '—');
+    const instruction = !g ? 'Start the pass when you are ready.' : g.ended ? 'Read the pass result.' :
+      helpOpen || paused ? 'Pass paused.' : !frame ? 'Waiting for the next frame.' :
+      state === 'compare' ? 'Keep if both CRC values match.' :
+      state === 'pass' ? 'The CRC matches. Keep this frame.' :
+      repeats ? 'Drop this frame or ask for a repeat.' : 'Drop this frame. No repeats left.';
+    if (now.textContent !== instruction) now.textContent = instruction;
+    const active = running && g && !g.ended && !paused && !helpOpen && !!frame;
+    keepBtn.disabled = !active;
+    dropBtn.disabled = !active;
+    retBtn.disabled = !active || repeats <= 0 || !!read?.ok;
+    pauseBtn.textContent = !running || g?.ended ? 'Start' : paused ? 'Resume' : 'Pause';
   }
 
   function sizeCanvas() {
@@ -179,7 +190,7 @@ function init(root: HTMLElement) {
     sizeCanvas();
     const w = canvas.width, h = canvas.height;
     const g = game;
-    const t = g ? g.t : performance.now();
+    const t = g?.t ?? (reduced.matches ? 0 : performance.now());
     const pass = g ? G.passProgress(g) : ((t / 18000) % 1);
     const motion = reduced.matches ? 0 : 1;
     ctx.save();
@@ -243,45 +254,39 @@ function init(root: HTMLElement) {
     ctx.fillRect(-2, -2, 4, 4);
     ctx.restore();
 
-    // bitstream
     const frame = g && running ? G.currentFrame(g) : null;
-    const bitsY = h * 0.48;
-    ctx.fillStyle = 'rgba(4,10,28,.72)';
-    ctx.fillRect(0, bitsY - 28 * h / 400, w, 56 * h / 400);
-    if (frame) {
-      const bytes = [...frame.heard];
-      const prog = G.windowProgress(g!);
-      const noise = g!.level.noise;
-      const read = G.decodeFrame(frame.heard);
-      for (let i = 0; i < bytes.length; i++) {
-        const x = w * (0.08 + i * 0.12);
-        const jitter = noise * motion * Math.sin(t / 80 + i) * 6;
-        ctx.font = `${Math.round(22 * w / 640)}px ui-monospace, monospace`;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = read.ok || !g!.level.showCrc ? '#9fffbf' : '#ff8a7a';
-        if (noise > 0.15 && Math.random() < noise * 0.25) ctx.fillStyle = '#ffe08a';
-        ctx.fillText(hex2(bytes[i]), x, bitsY + 8 * h / 400 + jitter);
-        ctx.font = `${Math.round(9 * w / 640)}px ui-monospace, monospace`;
-        ctx.fillStyle = 'rgba(200,210,255,.55)';
-        ctx.fillText(['SYNC','SEQ','TEMP','VOLT','FLAG','AUX','CRC'][i], x, bitsY - 16 * h / 400);
-      }
-      // window ring
-      ctx.strokeStyle = prog > 0.7 ? '#ff8a7a' : '#ffd23f';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(w * 0.92, bitsY, 16 * w / 640, -Math.PI / 2, -Math.PI / 2 + (1 - prog) * Math.PI * 2);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = 'rgba(200,210,255,.55)';
-      ctx.font = `${Math.round(16 * w / 640)}px ui-sans-serif, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText(g && running && !g.ended ? 'Gap in the pass' : 'Waiting for the first frame', w / 2, bitsY + 6);
+    const read = frame ? G.decodeFrame(frame.heard) : null;
+    const signal = !frame ? '#8aabc9' : g?.level.showCrc && !read?.ok ? '#ef9a96' : '#81d9c1';
+    const stripY = h * .68;
+    const laneX = w * .08;
+    const laneW = w * .84;
+    ctx.fillStyle = 'rgba(6,17,34,.82)';
+    ctx.fillRect(laneX, stripY, laneW, h * .19);
+    ctx.strokeStyle = 'rgba(176,204,237,.4)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(laneX, stripY, laneW, h * .19);
+    ctx.strokeStyle = signal;
+    ctx.lineWidth = Math.max(2, w / 425);
+    ctx.beginPath();
+    const amplitude = h * .034;
+    for (let i = 0; i <= 98; i++) {
+      const phase = i / 98;
+      const envelope = frame ? Math.max(.22, Math.sin(phase * Math.PI)) : .12;
+      const wave = Math.sin(phase * Math.PI * 29 + t * motion / 32) * amplitude * envelope;
+      const x = laneX + 10 + phase * (laneW - 20);
+      const y = stripY + h * .097 + wave;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
+    ctx.stroke();
+    ctx.fillStyle = '#d7e6fa';
+    ctx.textAlign = 'center';
+    ctx.font = `600 ${Math.max(13, Math.round(w * .024))}px ui-monospace, monospace`;
+    ctx.fillText(frame ? 'FRAME IN VIEW' : 'LISTENING FOR BEACON', w / 2, stripY + h * .155);
 
     // pass bar
     ctx.fillStyle = 'rgba(255,255,255,.12)';
     ctx.fillRect(w * 0.08, h * 0.08, w * 0.84, 6);
-    ctx.fillStyle = '#ffd23f';
+    ctx.fillStyle = '#a4c9ff';
     ctx.fillRect(w * 0.08, h * 0.08, w * 0.84 * pass, 6);
 
     if (flash) {
@@ -323,6 +328,7 @@ function init(root: HTMLElement) {
 
   function finish() {
     if (!game) return;
+    root.dataset.playing = '0';
     if (game.won) sound.win(); else sound.fail();
     if (!game.won) buzz(35);
     saveBest(game);
@@ -339,6 +345,7 @@ function init(root: HTMLElement) {
     livePass = mode === 'live' ? Math.floor((Date.now() + (classroom?.clockOffset ?? 0)) / 120_000) : null;
     game = G.createGame(level, livePass ?? ((Math.random() * 0xffff) | 0));
     running = true; paused = false; helpOpen = false; lastTs = 0;
+    root.dataset.playing = '1';
     setOverlay(null);
     announce(`Pass started: ${level.name}. Keep good frames, drop bad ones.`);
     paintHud();
@@ -352,8 +359,8 @@ function init(root: HTMLElement) {
     if (!game || game.ended) return;
     paused = false; helpOpen = false; lastTs = 0; setOverlay(null);
   }
-  function openHelp() { afterHelp = overlay.hidden ? 'none' : overlay.innerHTML; helpOpen = true; setOverlay(helpCard()); }
-  function closeHelp() { helpOpen = false; if (!running) setOverlay(idleCard()); else if (paused) setOverlay(pauseCard()); else if (game?.ended) setOverlay(endCard(game)); else setOverlay(null); afterHelp = null; }
+  function openHelp() { helpOpen = true; setOverlay(helpCard()); paintHud(); }
+  function closeHelp() { helpOpen = false; if (!running) setOverlay(idleCard()); else if (paused) setOverlay(pauseCard()); else if (game?.ended) setOverlay(endCard(game)); else setOverlay(null); paintHud(); }
 
   function afterCall(kind: 'keep' | 'drop' | 'repeat') {
     if (!game) return;
@@ -368,6 +375,7 @@ function init(root: HTMLElement) {
 
   function showIdle() {
     running = false; paused = false; helpOpen = false; game = null;
+    root.dataset.playing = '0';
     setOverlay(idleCard());
     paintHud(); draw();
   }
@@ -380,9 +388,21 @@ function init(root: HTMLElement) {
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   $('[data-mute]').addEventListener('click', () => { sound.setMuted(!sound.muted); paintMute(); if (!sound.muted) sound.tick(); });
-  $('[data-keep]').addEventListener('click', () => { if (game && !game.ended && !paused) { G.keep(game); afterCall('keep'); } });
-  $('[data-drop]').addEventListener('click', () => { if (game && !game.ended && !paused) { G.drop(game); afterCall('drop'); } });
-  $('[data-retransmit]').addEventListener('click', () => { if (game && !game.ended && !paused) { G.retransmit(game); afterCall('repeat'); } });
+  function decide(action: 'keep' | 'drop' | 'repeat') {
+    const button = action === 'keep' ? keepBtn : action === 'drop' ? dropBtn : retBtn;
+    if (!game || button.disabled || game.ended || paused || helpOpen || !G.currentFrame(game)) return;
+    if (action === 'keep') G.keep(game);
+    else if (action === 'drop') G.drop(game);
+    else {
+      const before = game.retranLeft;
+      G.retransmit(game);
+      if (game.retranLeft === before) return;
+    }
+    afterCall(action);
+  }
+  keepBtn.addEventListener('click', () => decide('keep'));
+  dropBtn.addEventListener('click', () => decide('drop'));
+  retBtn.addEventListener('click', () => decide('repeat'));
   levelButtons.forEach((b, i) => b.addEventListener('click', () => {
     if (!unlocked(i)) return;
     levelIndex = i; paintLevels(); if (!running || (game && game.ended)) showIdle();
@@ -397,16 +417,18 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    const target = ev.target;
+    if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable]') || (target !== document.body && !root.contains(target)))) return;
     const k = ev.key;
+    if (k === 'Enter' && target instanceof Element && target.closest('button, a, summary')) return;
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (k === 'p' || k === 'P' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
     else if (k === 'm' || k === 'M') { ev.preventDefault(); sound.setMuted(!sound.muted); paintMute(); }
     else if (!game || game.ended || paused || helpOpen) return;
-    else if (k === 'k' || k === 'K') { ev.preventDefault(); G.keep(game); afterCall('keep'); }
-    else if (k === 'd' || k === 'D') { ev.preventDefault(); G.drop(game); afterCall('drop'); }
-    else if (k === 'r' || k === 'R') { ev.preventDefault(); G.retransmit(game); afterCall('repeat'); }
+    else if (k === 'k' || k === 'K') { ev.preventDefault(); decide('keep'); }
+    else if (k === 'd' || k === 'D') { ev.preventDefault(); decide('drop'); }
+    else if (k === 'r' || k === 'R') { ev.preventDefault(); decide('repeat'); }
   });
 
   // ---- The class room over MoQ ----
@@ -447,9 +469,9 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
-    const total = root.querySelector('[data-class-total]');
-    const feedEl = root.querySelector('[data-class-feed]');
+    const board = page.querySelector('[data-class-board]');
+    const total = page.querySelector('[data-class-total]');
+    const feedEl = page.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
@@ -458,7 +480,7 @@ function init(root: HTMLElement) {
     const first = crew.filter(s => !s.crc);
     const second = crew.filter(s => s.crc);
     const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
-    const result = root.querySelector('[data-crew-result]');
+    const result = page.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
       ? (paired ? 'One station has a failed CRC and another has a clean copy of the same sequence.' : `Same pass: ${crew.length} station(s) on this frame.`)
       : 'Join the live class to compare frames.';
@@ -474,6 +496,7 @@ function init(root: HTMLElement) {
   async function joinClass() {
     peers.clear(); feed.length = 0; paintClassBoard();
     const { ClassRoom } = await import('./net').catch(() => ({ ClassRoom: null }));
+    if (mode !== 'live') return;
     if (!ClassRoom) {
       if (classStatus) classStatus.textContent = 'The class room could not load. You can still play on this computer.';
       return;
@@ -517,7 +540,7 @@ function init(root: HTMLElement) {
     mode = next;
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
-    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
+    const panel = page.querySelector<HTMLElement>('[data-class-panel]');
     if (live) live.hidden = mode !== 'live';
     if (panel) panel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();

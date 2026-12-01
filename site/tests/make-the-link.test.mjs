@@ -148,3 +148,31 @@ test('game.ts aims through the inverse screen CTM and the drawing transform', as
   assert.doesNotMatch(aim, /getBoundingClientRect/);
   assert.match(src, /svg\.setPointerCapture\(ev\.pointerId\)/);
 });
+
+test('higher rates deliver more packets when all three rates have a link', () => {
+  const counts = [1200, 9600, 50000].map(rate => {
+    const game = G.createGame(G.LEVELS[2]);
+    G.setPower(game, 30);
+    G.setAntenna(game, 'dish');
+    G.setRate(game, rate);
+    run(game, G.PASS_S + 1, track);
+    assert.equal(game.won, true);
+    return game.packets;
+  });
+  assert.ok(counts[0] < counts[1]);
+  assert.ok(counts[1] < counts[2]);
+});
+
+test('changing the bitrate clears time already spent on a partial packet', () => {
+  const game = G.createGame(G.LEVELS[2]);
+  G.setPower(game, 30);
+  G.setAntenna(game, 'dish');
+  G.setRate(game, 1200);
+  run(game, 1, track);
+  assert.equal(game.packets, 0);
+  assert.ok(game.airS > G.RATES[50000].packetSeconds);
+  G.setRate(game, 50000);
+  assert.equal(game.airS, 0);
+  G.step(game, {}, .05);
+  assert.equal(game.packets, 0);
+});

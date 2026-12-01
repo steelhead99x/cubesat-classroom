@@ -144,7 +144,8 @@ export function loadWatts(game) {
 }
 
 export function solarWatts(game) {
-  return game.sunlit && !game.safeMode ? SOLAR_W : 0;
+  // Safe mode sheds the switched loads but still charges from the panels.
+  return game.sunlit ? SOLAR_W : 0;
 }
 
 export function setLoad(game, id, on) {

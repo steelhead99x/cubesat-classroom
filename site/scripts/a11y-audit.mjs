@@ -103,9 +103,10 @@ const gameChecks = [
     ],
   },
   {
-    // Catch the Pass starts the first mission on its own, without taking focus.
-    path: '/games/catch-the-pass/', scope: 'section[data-ctp]', first: '[data-pause]:text-is("Pause")',
+    // Catch the Pass waits for the player to start.
+    path: '/games/catch-the-pass/', scope: 'section[data-ctp]', first: '[data-pause]:text-is("Start")',
     steps: [
+      ['[data-pause]', 'tracking', '[data-pause]:text-is("Pause")'],
       ['[data-pause]', 'paused', '[data-resume]'],
     ],
   },

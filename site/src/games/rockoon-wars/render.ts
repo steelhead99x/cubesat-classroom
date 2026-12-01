@@ -198,7 +198,7 @@ export class Renderer {
     x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const w = this.cw, h = this.ch;
     const g = x.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#0b1240'); g.addColorStop(0.45, '#26307a'); g.addColorStop(0.75, '#6a4f9e'); g.addColorStop(1, '#e98a6b');
+    g.addColorStop(0, '#0a1931'); g.addColorStop(0.45, '#23486d'); g.addColorStop(0.75, '#616987'); g.addColorStop(1, '#c9827b');
     x.fillStyle = g; x.fillRect(0, 0, w, h);
     const r = G.rng(seed * 31 + 7);
     for (let i = 0; i < 140; i++) {
@@ -213,7 +213,7 @@ export class Renderer {
     x.fillStyle = '#ffdeaa';
     x.beginPath(); x.arc(w * 0.78, this.screenY(140), Math.max(4, w * 0.016), 0, Math.PI * 2); x.fill();
     // Two ranges of far-off mountains
-    for (const [layer, color, base, amp] of [[0, '#3b3576', 170, 90], [1, '#2c2a5e', 120, 70]] as const) {
+    for (const [layer, color, base, amp] of [[0, '#394d69', 170, 90], [1, '#293d58', 120, 70]] as const) {
       const pr = G.rng(seed * 13 + layer * 101);
       x.fillStyle = color; x.beginPath(); x.moveTo(0, h);
       let y = base + pr() * amp;

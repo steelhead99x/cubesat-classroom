@@ -4,4 +4,4 @@ export const STEPS = [
   { id: 'wheel', pic: 'power', title: 'Watch the wheel', text: 'The model wheel stores 3.2 mN·m·s. If it fills, it cannot add torque in that direction. Pulse, then coast.', keys: [] },
   { id: 'class', pic: 'globe', title: 'Play with others', text: 'Play with others joins the class room over MoQ. If the relay is offline, you can still play on this computer.', keys: ['Play with others'] },
 ];
-export const KEYS = 'Hold the left or right side of the stage. Left arrow or A nudges left. Right arrow or D nudges right. Down arrow or S coasts. Enter starts. P or Esc pauses. M mutes or unmutes sound.';
+export const KEYS = 'Hold the left or right side of the stage. Hold Left arrow or A to turn left, and Right arrow or D to turn right. Release to coast. Down arrow or S coasts. Enter starts. P or Esc pauses. M mutes or unmutes sound.';

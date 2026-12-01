@@ -23,57 +23,67 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
     <section class="rtb mt-5" data-rtb aria-labelledby="rtb-title">
       <h2 id="rtb-title" class="sr-only">Game</h2>
+      <div class="top">
+        <div class="tabs" role="group" aria-label="Play mode">
+          <button type="button" data-mode="missions" aria-pressed="true"><Fragment set:html={icon('levels')} /> Levels</button>
+          <button type="button" data-mode="live" aria-pressed="false"><Fragment set:html={icon('globe')} /> Play with others</button>
+        </div>
+        <div class="tools">
+          <button type="button" data-pause class="start">Start</button>
+          <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
+          <button type="button" data-mute class="ico" aria-pressed="false" aria-label="Sound is off" title="Sound off" set:html={icon('sound-off')} />
+          <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
+        </div>
+      </div>
+      <div class="levels" role="group" aria-label="Levels">
+        {LEVELS.map((level, i) => (
+          <button type="button" data-level={i} aria-pressed={i === 0 ? 'true' : 'false'}>
+            <span class="n">{i + 1}</span> <span class="nm">{level.name}</span> <span data-stars class="stars-mini"></span>
+          </button>
+        ))}
+      </div>
+      <div data-live class="live-note" hidden>
+        <CrewRoom />
+        <p data-class-status aria-live="polite">Not connected.</p>
+        <p class="small">See other players’ progress. The game uses call signs and has no chat. You can also play offline.</p>
+      </div>
       <div class="play play-layout">
         <div class="stage">
           <canvas data-stage width="640" height="400" role="img" aria-label="Satellite pass, ground station and incoming beacon frames"></canvas>
           <div class="overlay" data-overlay></div>
         </div>
         <div class="side play-controls">
-          <div class="top">
-            <div class="tabs" role="group" aria-label="Play mode">
-              <button type="button" data-mode="missions" aria-pressed="true"><Fragment set:html={icon('levels')} /> Levels</button>
-              <button type="button" data-mode="live" aria-pressed="false"><Fragment set:html={icon('globe')} /> Play with others</button>
+          <section class="decoder" aria-labelledby="decoder-title">
+            <header class="decoder-head">
+              <h3 id="decoder-title">Frame decoder</h3>
+              <strong data-crc class="crc-label">Standby</strong>
+            </header>
+            <p class="frame-bytes"><span>Received bytes</span> <samp data-bits>—</samp></p>
+            <dl class="checksums">
+              <div><dt>Received CRC</dt><dd data-crc-received>—</dd></div>
+              <div><dt>Calculated CRC</dt><dd data-crc-calculated>—</dd></div>
+              <div><dt>Time to decide</dt><dd data-time-left>—</dd></div>
+            </dl>
+            <div class="bar" aria-hidden="true"><i data-crc-bar></i></div>
+            <p class="now" data-now></p>
+            <div class="actions" role="group" aria-label="Decide what to do with the frame">
+              <button type="button" data-keep disabled><Fragment set:html={icon('check', 17)} />Keep</button>
+              <button type="button" data-drop disabled>Drop</button>
+              <button type="button" data-retransmit disabled>Repeat <span data-repeat-count aria-hidden="true"></span></button>
             </div>
-            <div class="tools">
-              <button type="button" data-pause class="start">Start</button>
-              <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
-              <button type="button" data-mute class="ico" aria-pressed="false" aria-label="Sound is off" title="Sound off" set:html={icon('sound-off')} />
-              <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
-            </div>
-          </div>
-          <div class="levels" role="group" aria-label="Levels">
-            {LEVELS.map((level, i) => (
-              <button type="button" data-level={i} aria-pressed={i === 0 ? 'true' : 'false'}>
-                <span class="n">{i + 1}</span> <span class="nm">{level.name}</span> <span data-stars class="stars-mini"></span>
-              </button>
-            ))}
-          </div>
-          <div data-live class="live-note" hidden>
-            <CrewRoom />
-            <p data-class-status aria-live="polite">Not connected.</p>
-            <p class="small">See other players’ progress. The game uses call signs and has no chat. You can also play offline.</p>
-          </div>
+          </section>
           <dl class="numbers">
-            <div><dt>Frame</dt><dd data-frame>0/8</dd></div>
-            <div><dt>In the log</dt><dd data-got>0/6</dd></div>
+            <div><dt>Frame</dt><dd data-frame>0 / 8</dd></div>
+            <div><dt>In the log</dt><dd data-got>0 / 6</dd></div>
             <div><dt>Repeats</dt><dd data-retran>2</dd></div>
             <div><dt>Score</dt><dd data-score>0</dd></div>
-            <div><dt>CRC</dt><dd data-crc>—</dd></div>
           </dl>
-          <div class="meter"><span class="t-label">Window</span><div class="bar" aria-hidden="true"><i data-crc-bar></i></div></div>
-          <p class="now" data-now></p>
-          <p class="bits" data-bits></p>
-          <dl class="fields">
+          <dl class="fields" data-fields>
             <div><dt>Sequence</dt><dd data-seq>—</dd></div>
             <div><dt>Temperature</dt><dd data-temp>—</dd></div>
             <div><dt>Battery</dt><dd data-volts>—</dd></div>
             <div><dt>Flags</dt><dd data-flags>—</dd></div>
           </dl>
-          <div class="actions">
-            <button type="button" data-keep disabled>Keep</button>
-            <button type="button" data-drop disabled>Drop</button>
-            <button type="button" data-retransmit disabled>Repeat</button>
-          </div>
         </div>
       </div>
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
@@ -104,21 +114,21 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 </script>
 
 <style>
-  .rtb { --line: #2b3a85; --panel: #121a46; --gold: #ffd23f; background: #0b1240; color: #e8ecff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
+  .rtb { --line: #3b5476; --panel: #172e4b; --gold: #f9d57a; background: #10233c; color: #e8ecff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
   .rtb button { min-height: 44px; min-width: 44px; padding: .45rem .85rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--panel); color: #fff; font: 700 .95rem var(--font-sans); touch-action: manipulation; }
   .rtb button:hover:not(:disabled) { filter: brightness(1.15); }
-  .rtb button[aria-pressed="true"] { background: var(--gold); color: #0b1240; border-color: var(--gold); }
+  .rtb button[aria-pressed="true"] { background: var(--gold); color: #10233c; border-color: var(--gold); }
   .rtb button:disabled { opacity: .5; cursor: not-allowed; }
   .play { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(16rem, 22rem); gap: .7rem; align-items: stretch; }
   .stage { position: relative; aspect-ratio: 16 / 10; background: #070b22; border-radius: .7rem; overflow: hidden; min-height: 14rem; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: .8rem; background: rgb(5 8 24 / .45); }
+  .overlay { position: absolute; inset: 0; display: grid; align-content: safe center; justify-items: center; padding: .8rem; background: rgb(5 8 24 / .45); }
   .overlay[hidden] { display: none; }
-  .overlay :global(.card) { max-width: 28rem; background: #121a46; color: #e8ecff; border: 1px solid var(--line); border-radius: .9rem; padding: 1rem 1.1rem; }
+  .overlay :global(.card) { max-width: 28rem; background: #10233c; color: #e8ecff; border: 1px solid var(--line); border-radius: .9rem; padding: 1rem 1.1rem; }
   .overlay :global(.card.slim) { padding: .85rem 1rem; }
   .overlay :global(.goal) { margin: .4rem 0 .8rem; line-height: 1.4; }
   .overlay :global(.row) { display: flex; flex-wrap: wrap; gap: .4rem; }
-  .overlay :global(.go) { background: linear-gradient(#ffe27a, #ffc62e); color: #0b1240; border-color: #ffc62e; }
+  .overlay :global(.go) { background: #f3f7ff; color: #10233c; border-color: #deecff; }
   .overlay :global(.stars) { letter-spacing: .15em; font-size: 1.2rem; margin: .2rem 0; }
   .overlay :global(.score) { font: 800 1.1rem var(--font-mono); }
   .overlay :global(.steps) { list-style: none; margin: 0 0 .8rem; padding: 0; display: grid; gap: .55rem; }
@@ -126,41 +136,55 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .side { display: flex; flex-direction: column; gap: .45rem; min-width: 0; }
   .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
   .tools { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
-  .tools .start { min-width: 6.5rem; background: linear-gradient(#ffe27a, #ffc62e); color: #0b1240; border-color: #ffc62e; box-shadow: 0 3px 0 #b88a10; }
+  .tools .start { min-width: 6.5rem; background: #f3f7ff; color: #10233c; border-color: #deecff; }
   .tools .ico { width: 2.75rem; padding: 0; display: inline-grid; place-items: center; }
   .levels { display: flex; gap: .35rem; overflow-x: auto; padding-bottom: .15rem; -webkit-overflow-scrolling: touch; }
+  .rtb[data-playing="1"] .levels { display: none; }
+  .play-layout { margin-top: .45rem; }
   .levels button { display: inline-flex; align-items: center; gap: .3rem; flex: 0 0 auto; }
-  .levels .n { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; background: #0b1240; color: var(--gold); font: 700 .8rem var(--font-mono); }
+  .levels .n { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; background: #10233c; color: var(--gold); font: 700 .8rem var(--font-mono); }
   .stars-mini { font-size: .8rem; letter-spacing: .04em; }
-  .numbers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .3rem .5rem; font-family: var(--font-mono); margin: 0; padding: .4rem .55rem; border-radius: .7rem; background: rgb(8 12 36 / .9); border: 1px solid var(--line); }
-  .numbers dt { font-size: .62rem; letter-spacing: .04em; text-transform: uppercase; opacity: .75; }
-  .numbers dd { font-size: 1rem; font-weight: 800; font-variant-numeric: tabular-nums; margin: 0; }
-  .numbers :global(.ok) { color: #8dffb0; }
-  .numbers :global(.bad) { color: #ff8a7a; }
-  .meter { display: grid; gap: .2rem; }
-  .t-label { font: 600 .66rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
-  .bar { height: .45rem; background: #0b1240; border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
-  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff8a7a, #ffd23f, #8dffb0); }
-  .now, .bits { margin: 0; min-height: 1.3em; }
-  .bits { font: 700 .9rem var(--font-mono); letter-spacing: .06em; color: #9fffbf; }
-  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .6rem; margin: 0; }
-  .fields dt { font-size: .62rem; letter-spacing: .04em; text-transform: uppercase; opacity: .7; }
-  .fields dd { margin: 0; font: 700 .95rem var(--font-mono); }
-  .actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .4rem; }
-  .actions [data-keep] { background: #1f6a3a; border-color: #8dffb0; }
-  .actions [data-drop] { background: #6a1f1f; border-color: #ff8a7a; }
+  .numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; font-family: var(--font-mono); margin: 0; }
+  .numbers > div { min-width: 0; padding: .4rem .3rem; border-radius: .35rem; background: #142944; }
+  .numbers dt, .fields dt { color: #bad1ed; font-size: .68rem; }
+  .numbers dd { color: #fff; font-size: .9rem; font-weight: 750; font-variant-numeric: tabular-nums; margin: 0; }
+  .decoder { display: grid; gap: .5rem; padding: .7rem; border: 1px solid var(--line); border-radius: .55rem; background: #0a1a30; }
+  .decoder-head { display: flex; justify-content: space-between; gap: .4rem; align-items: baseline; }
+  .decoder-head h3 { font-size: 1.05rem; }
+  .crc-label { color: #cfdcf0; font: 650 .81rem var(--font-mono); }
+  .crc-label[data-result="pass"] { color: #83efbd; }
+  .crc-label[data-result="fail"] { color: #ffc0bb; }
+  .frame-bytes { margin: 0; padding: .4rem .45rem; border: 1px solid #385270; border-radius: .32rem; }
+  .frame-bytes span { display: block; color: #bad1ed; font-size: .75rem; }
+  .frame-bytes samp { overflow-wrap: anywhere; color: #eaf3ff; font: 700 .88rem var(--font-mono); }
+  .checksums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; margin: 0; }
+  .checksums dt { color: #bad1ed; font-size: .7rem; }
+  .checksums dd { margin: .08rem 0 0; color: #fff; font: 700 .96rem var(--font-mono); font-variant-numeric: tabular-nums; }
+  .bar { height: .42rem; background: #2b4264; border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #a4c9ff; }
+  .bar[data-low] i { background: #ffd080; }
+  .now { margin: 0; color: #e4efff; font-size: .83rem; line-height: 1.45; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .6rem; margin: 0; padding: .45rem .55rem; }
+  .fields[hidden] { display: none; }
+  .fields dd { margin: 0; font: 700 .9rem var(--font-mono); }
+  .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+  .actions button { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; padding-inline: .3rem; }
+  .actions [data-keep] { background: #145241; border-color: #67c5a5; }
+  .actions [data-drop] { background: #632b37; border-color: #bf7480; }
+  .actions [data-repeat-count] { color: #c3defa; font-size: .78rem; }
+  .overlay :global(.result-strip) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; margin: .55rem 0; }
+  .overlay :global(.result-strip > div) { padding: .35rem .45rem; border: 1px solid var(--line); border-radius: .35rem; }
+  .overlay :global(.result-strip dt) { color: #bdd3ee; font-size: .75rem; }
+  .overlay :global(.result-strip dd) { color: #fff; margin: 0; font: 700 .95rem var(--font-mono); }
   .live-note, .class-board { margin-top: .6rem; padding: .7rem; border: 1px solid var(--line); border-radius: .7rem; background: rgb(8 12 36 / .7); }
   .small, .note { font-size: .9rem; color: inherit; opacity: .85; }
   .log { margin: .3rem 0 0; padding-left: 1.1rem; }
+  @media (max-width: 640px) and (orientation: portrait) {
+    .rtb .play .stage { width: 100%; min-height: 11rem; max-height: 13rem; }
+  }
   @media (max-width: 840px) {
     .play { display: flex; flex-direction: column; }
-    .side { display: contents; }
-    .stage { order: 0; }
-    .now, .bits { order: 1; }
-    .actions { order: 2; }
-    .numbers, .meter, .fields { order: 3; }
-    .top, .levels, .live-note { order: 4; }
-    .numbers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .side { display: flex; }
     .levels .nm { max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
 </style>

@@ -98,12 +98,13 @@ export interface KitConfig<L extends { id: string; name: string; summary: string
   create(level: L, index: number): G;
   step(game: G, dt: number): void;
   draw(ctx: CanvasRenderingContext2D, game: G | null, level: L, now: number, reduced: boolean, big: number): void;
-  hud(game: G | null, level: L): void;
+  hud(game: G | null, level: L, paused: boolean): void;
   juice?(game: G, feel: Feel, kit: Kit<G>): void;
   idleHtml(level: L): string;
   helpHtml: string;
   key?(ev: KeyboardEvent, game: G | null): boolean;
   scoreText(game: G, level: L): string;
+  resultMetrics?(game: G): { label: string; value: string }[];
   field: FieldRound;
 }
 
@@ -213,11 +214,12 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   const helpCard = () => `<div class="card"><h3>How to play</h3>${cfg.helpHtml}<div class="row"><button type="button" class="go" data-act="close-help">Got it</button></div></div>`;
   const endCard = (g: G) => {
     const next = g.won && levelIndex + 1 < cfg.levels.length && unlocked(levelIndex + 1);
-    return `<div class="card slim"><h3>${g.won ? 'Mission done' : 'Mission lost'}</h3>${g.won ? `<p class="stars" aria-label="${g.stars} of 3 stars">${'★'.repeat(g.stars)}${'☆'.repeat(3 - g.stars)}</p>` : ''}<p class="score">Score ${g.score}</p><p>${esc(g.message)}</p>
+    const metrics = cfg.resultMetrics?.(g).map(({ label, value }) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
+    return `<div class="card slim"><h3>${g.won ? 'Mission done' : 'Mission lost'}</h3>${g.won ? `<p class="stars" aria-label="${g.stars} of 3 stars">${'★'.repeat(g.stars)}${'☆'.repeat(3 - g.stars)}</p>` : ''}<p class="score">Score ${g.score}</p><p>${esc(g.message)}</p>${metrics ? `<dl class="result-metrics">${metrics}</dl>` : ''}
       <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next level' : 'Try again'}</button>${next ? '<button type="button" data-act="restart">Replay</button>' : ''}</div></div>`;
   };
 
-  function hud() { cfg.hud(game, cfg.levels[levelIndex]); const p = $<HTMLButtonElement>('[data-pause]'); if (p) p.textContent = running && !paused ? 'Pause' : 'Start'; }
+  function hud() { cfg.hud(game, cfg.levels[levelIndex], paused); const p = $<HTMLButtonElement>('[data-pause]'); if (p) p.textContent = running && !paused ? 'Pause' : 'Start'; }
   function showIdle() {
     running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0';
     setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); hud(); paint();
@@ -232,7 +234,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   }
   function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); announce('Paused.'); hud(); }
   function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); hud(); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); }
+  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); hud(); }
   function closeHelp() {
     helpOpen = false;
     if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
@@ -302,6 +304,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   window.addEventListener('keydown', ev => {
     if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target instanceof Element && ev.target.closest('button, summary, a[href]')) return;
     if (cfg.key?.(ev, running && !paused ? game : null)) { ev.preventDefault(); return; }
     const k = ev.key;
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }

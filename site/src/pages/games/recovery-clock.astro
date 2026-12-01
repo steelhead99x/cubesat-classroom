@@ -49,11 +49,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         </div>
         <div class="play-controls">
           <p class="sr-only" data-status role="status" aria-live="polite"></p>
+          <ol class="flight-phases" aria-label="Flight phase">
+            <li data-flight-phase="pad" aria-current="step">Ready</li>
+            <li data-flight-phase="ascent">Ascent</li>
+            <li data-flight-phase="falling">Chute out</li>
+            <li data-flight-phase="canopy">Chute open</li>
+            <li data-flight-phase="landed">Landed</li>
+          </ol>
           <p class="now" data-now></p>
           <button type="button" class="big" data-deploy disabled>Open chute</button>
           <dl class="numbers">
             <div><dt>Height</dt><dd data-alt>0 m</dd></div>
-            <div><dt>Fall speed</dt><dd data-speed>—</dd></div>
+            <div><dt data-speed-label>Vertical speed</dt><dd data-speed>—</dd></div>
             <div><dt>Wind</dt><dd data-wind>—</dd></div>
             <div><dt>Clock</dt><dd data-flight>0.0 s</dd></div>
           </dl>
@@ -116,3 +123,16 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 <script>
   import '../../games/recovery-clock/game';
 </script>
+
+<style>
+  .flight-phases { display: flex; flex-wrap: wrap; gap: .28rem; margin: 0; padding: 0; list-style: none; }
+  .flight-phases li { padding: .18rem .36rem; border-radius: .25rem; border: 1px solid #8096b6; color: #e4ebf7; font-size: .76rem; font-weight: 650; }
+  .flight-phases li[aria-current="step"] { border-color: #fff; color: #14243b; background: #f6f9ff; }
+  .flight-phases li[data-flight-phase="falling"][aria-current="step"] { border-color: #ffb2bc; color: #fff; background: #972d40; }
+  .fk [data-deploy].hot { animation: none; background: #972d40; border-color: #ffb2bc; }
+  .fk .now { min-height: 0; padding-inline-start: .55rem; border-inline-start: 2px solid #bdcfeb; }
+  .fk :global(.result-metrics) { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
+  .fk :global(.result-metrics > div) { padding: .3rem .5rem; color: #f8faff; background: #233c63; border: 1px solid #6784af; border-radius: .25rem; }
+  .fk :global(.result-metrics dt) { font-size: .72rem; }
+  .fk :global(.result-metrics dd) { margin: 0; color: #fff; font: 650 .84rem var(--font-mono); }
+</style>
