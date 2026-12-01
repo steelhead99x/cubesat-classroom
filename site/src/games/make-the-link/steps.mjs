@@ -5,4 +5,4 @@ export const STEPS = [
   { id: 'budget', pic: 'signal', title: 'Pick power and rate', text: '10 mW, 100 mW or 1 W, and 1200, 9600 or 50 000 bit/s. 9600 bit/s is a common amateur CubeSat downlink. Fast needs a stronger signal. Keys 1–9 work too.', keys: ['10 mW', '100 mW', '1 W'] },
   { id: 'class', pic: 'globe', title: 'Play with others', text: 'Play with others joins the class room over MoQ. If the relay is offline, you can still play on this computer.', keys: ['Play with others'] },
 ];
-export const KEYS = 'Drag the sky or use left and right arrows (or A and D) to aim. 1–3 pick transmit power. 4–6 pick the bitrate. 7–9 pick the antenna when the level allows it. Enter starts. P or Esc pauses. M mutes or unmutes sound.';
+export const KEYS = 'Drag the sky or use left and right arrows (or A and D) to aim. 1–3 pick transmit power. 4–6 pick the bitrate. 7–9 pick the antenna when the level allows it. Enter starts. P or Esc pauses. M toggles sound effects.';

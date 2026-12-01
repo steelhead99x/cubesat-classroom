@@ -2,7 +2,7 @@
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
 import { patch } from '../patches.mjs';
-import { createFeel } from './feel';
+import { createRadioSound } from '../radio-sound';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-mtl]');
@@ -15,7 +15,7 @@ function init(root: HTMLElement) {
   const statusLine = $('[data-status]');
   const svg = $<SVGSVGElement>('svg[data-stage]');
   const bestKey = 'make-the-link:best';
-  const feel = createFeel('make-the-link:muted');
+  const sound = createRadioSound($<HTMLButtonElement>('[data-mute]'), root);
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
     try {
@@ -32,6 +32,7 @@ function init(root: HTMLElement) {
 
   let levelIndex = 0, game: Game | null = null, running = false, paused = false, helpOpen = false, afterHelp: string | null = null, last = performance.now();
   let lastPackets = 0, wasLinked = false, flash: { kind: string; t: number } | null = null;
+  let lastRadioCue = -Infinity;
   const keys = new Set<string>();
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -67,19 +68,22 @@ function init(root: HTMLElement) {
       <p>${g.won ? 'Packet goal met.' : g.message}</p>
       <div class="row"><button type="button" class="go" data-act="${next && g.won ? 'next' : 'restart'}">${next && g.won ? 'Next level' : 'Try again'}</button></div></div>`;
   };
-  function showIdle() { running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
+  function showIdle() { sound.stop(); running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
   function start() {
+    sound.stop();
     afterHelp = null; helpOpen = false; paused = false;
     game = G.createGame(G.LEVELS[levelIndex]);
     running = true; last = performance.now(); lastPackets = 0; wasLinked = false; flash = null;
+    lastRadioCue = -Infinity;
     root.dataset.playing = '1'; root.dataset.levels = '0';
-    setOverlay(null); feel.unlock();
+    setOverlay(null);
+    sound.tone(490, 0.15, 'sine', 0.035, 0, 700);
     announce(`Started ${G.LEVELS[levelIndex].name}. Track the satellite as it rises.`);
     paintHud(); draw();
   }
-  function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); paintHud(); announce('Paused.'); }
+  function pause() { if (!running || !game || game.ended) return; sound.stop(); paused = true; setOverlay(pauseCard()); paintHud(); announce('Paused.'); }
   function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); paintHud(); announce('Resumed.'); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); paintHud(); }
+  function openHelp() { sound.stop(); afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); paintHud(); }
   function closeHelp() {
     helpOpen = false;
     if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
@@ -93,13 +97,9 @@ function init(root: HTMLElement) {
     if (s > (best[g.level.id] ?? 0)) { best[g.level.id] = s; try { localStorage.setItem(bestKey, JSON.stringify(best)); } catch { /* private mode */ } }
     paintLevels();
   }
-  function paintMute() {
-    const btn = $('[data-mute]') as HTMLButtonElement;
-    if (!btn) return;
-    btn.textContent = feel.muted ? 'Muted' : 'Sound';
-    btn.setAttribute('aria-pressed', String(feel.muted));
-    btn.setAttribute('aria-label', feel.muted ? 'Sound is muted' : 'Sound is on');
-    btn.title = btn.getAttribute('aria-label') ?? '';
+  function tap() {
+    sound.tone(470, 0.045, 'sine', 0.02);
+    sound.buzz(12);
   }
   function fmt(n: number, digits = 1) { return (Math.round(n * 10 ** digits) / 10 ** digits).toFixed(digits); }
   const canAdjust = () => !!game && running && !game.ended && !paused && !helpOpen;
@@ -211,11 +211,25 @@ function init(root: HTMLElement) {
     paintHud(); draw();
   }
 
-  function juice(g: Game) {
-    if (g.packets > lastPackets) { feel.contact(); flash = { kind: 'ok', t: performance.now() }; classroom?.sendEvent({ kind: 'packet', text: `Packet ${g.packets}` }); }
+  function juice(g: Game, now: number) {
+    const packet = g.packets > lastPackets;
+    if (packet) {
+      flash = { kind: 'ok', t: now };
+      classroom?.sendEvent({ kind: 'packet', text: `Packet ${g.packets}` });
+    }
     lastPackets = g.packets;
-    if (g.linked && !wasLinked) { feel.sunlight(); announce('Receiving packets.'); }
-    if (!g.linked && wasLinked) { feel.warn(); }
+    const changedLink = g.linked !== wasLinked;
+    if (g.linked && changedLink) announce('Receiving packets.');
+    if (!g.ended && now - lastRadioCue >= 380) {
+      if (changedLink) {
+        sound.tone(g.linked ? 530 : 380, 0.13, 'triangle', 0.037, 0, g.linked ? 820 : 240);
+        lastRadioCue = now;
+      } else if (packet) {
+        sound.tone(980, 0.065, 'sine', 0.03, 0, 1180);
+        sound.buzz(15);
+        lastRadioCue = now;
+      }
+    }
     wasLinked = g.linked;
   }
 
@@ -226,11 +240,11 @@ function init(root: HTMLElement) {
       const dir = (keys.has('ArrowRight') || keys.has('d') || keys.has('D') ? 1 : 0) + (keys.has('ArrowLeft') || keys.has('a') || keys.has('A') ? -1 : 0);
       if (dir) G.slewAim(game, dir, dt);
       G.step(game, {}, dt);
-      juice(game);
+      juice(game, now);
       if (game.ended) {
         running = false; root.dataset.playing = '0';
         recordStars(game);
-        if (game.won) feel.success(); else feel.fail();
+        sound.result(game.won);
         setOverlay(endCard(game)); announce(game.message);
       }
       paintHud(); draw();
@@ -242,15 +256,13 @@ function init(root: HTMLElement) {
   $('[data-pause]').addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
-  const muteBtn = root.querySelector('[data-mute]');
-  if (muteBtn) muteBtn.addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); });
-  root.querySelectorAll<HTMLButtonElement>('[data-power]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setPower(game, Number(btn.getAttribute('data-power'))); feel.tap(); paintHud(); }));
-  root.querySelectorAll<HTMLButtonElement>('[data-rate]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setRate(game, Number(btn.getAttribute('data-rate'))); feel.tap(); paintHud(); }));
-  root.querySelectorAll<HTMLButtonElement>('[data-antenna]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setAntenna(game, btn.getAttribute('data-antenna') ?? ''); feel.tap(); paintHud(); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-power]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setPower(game, Number(btn.getAttribute('data-power'))); tap(); paintHud(); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-rate]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setRate(game, Number(btn.getAttribute('data-rate'))); tap(); paintHud(); }));
+  root.querySelectorAll<HTMLButtonElement>('[data-antenna]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setAntenna(game, btn.getAttribute('data-antenna') ?? ''); tap(); paintHud(); }));
   root.querySelectorAll<HTMLButtonElement>('[data-slew]').forEach(btn => btn.addEventListener('click', () => {
     if (!game || !canAdjust()) return;
     G.setAim(game, game.aim + 6 * Number(btn.dataset.slew));
-    feel.tap();
+    tap();
     draw();
   }));
   window.addEventListener('blur', () => keys.clear());
@@ -275,7 +287,10 @@ function init(root: HTMLElement) {
     if (key === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (key === 'p' || key === 'P' || key === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
     else if (key === '?' || key === 'h' || key === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (key === 'm' || key === 'M') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
+    else if ((key === 'm' || key === 'M') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      if (!ev.repeat) sound.toggle(ev);
+    }
     else if (game && canAdjust()) {
       if (key === '1') { G.setPower(game, 10); paintHud(); }
       else if (key === '2') { G.setPower(game, 20); paintHud(); }
@@ -400,6 +415,7 @@ function init(root: HTMLElement) {
     const next = btn.dataset.mode === 'live' ? 'live' : 'missions';
     if (next === 'missions' && mode === 'missions') { root.dataset.levels = root.dataset.levels === '1' ? '0' : '1'; return; }
     if (next === mode) return;
+    sound.stop();
     mode = next;
     root.dataset.levels = '0';
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
@@ -410,7 +426,6 @@ function init(root: HTMLElement) {
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 
-  paintMute();
   paintLevels();
   showIdle();
   requestAnimationFrame(tick);

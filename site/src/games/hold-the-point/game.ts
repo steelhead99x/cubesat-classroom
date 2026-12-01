@@ -2,6 +2,7 @@
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
 import { patch } from '../patches.mjs';
+import { icon } from '../icons.mjs';
 import { createFeel } from './feel';
 import { bindStageHold } from './input.mjs';
 
@@ -16,7 +17,7 @@ function init(root: HTMLElement) {
   const svg = $<SVGSVGElement>('svg[data-stage]');
   const bestKey = 'hold-the-point:best';
   const howtoKey = 'hold-the-point:how-to-seen';
-  const feel = createFeel('hold-the-point:muted');
+  const feel = createFeel();
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
     try {
@@ -32,7 +33,8 @@ function init(root: HTMLElement) {
   })();
 
   let levelIndex = 0, game: Game | null = null, running = false, paused = false, helpOpen = false, afterHelp: string | null = null, last = performance.now();
-  let wasSat = false, wasInside = false, wasContact = false, flash: { kind: string; t: number } | null = null, wheelSpin = 0;
+  let wasSat = false, wasInside = false, wasContact = false, lastAimCue = -Infinity;
+  let flash: { kind: string; t: number } | null = null, wheelSpin = 0;
   const keys = new Set<string>();
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -68,20 +70,22 @@ function init(root: HTMLElement) {
     return `<div class="card"><h3>${g.won ? 'Point held' : 'Run over'}</h3>${g.won ? `<p class="stars" aria-label="${s} of 3 stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</p>` : ''}<p class="hold-result">${g.holdS.toFixed(1)} s on target · Goal ${g.level.holdS} s</p><p>${g.message}</p>
       <div class="row"><button type="button" class="go" data-act="${next && g.won ? 'next' : 'restart'}">${next && g.won ? 'Next level' : 'Try again'}</button></div></div>`;
   };
-  function showIdle() { running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
+  function showIdle() { feel.stop(); running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
   function start() {
     markHowto(); helpOpen = false; paused = false;
     releaseInput();
     game = G.createGame(G.LEVELS[levelIndex]);
-    running = true; last = performance.now(); wasSat = false; wasInside = false; wasContact = false; flash = null;
+    running = true; last = performance.now(); wasSat = false; wasInside = false; wasContact = false; lastAimCue = -Infinity; flash = null;
     root.dataset.playing = '1'; root.dataset.levels = '0';
-    setOverlay(null); feel.unlock();
+    setOverlay(null);
+    feel.stop(); feel.unlock();
+    if (game.level.contactStart > 0) feel.start();
     announce(`Started ${G.LEVELS[levelIndex].name}.`);
     paintHud(); draw();
   }
-  function pause() { if (!running || !game || game.ended) return; releaseInput(); paused = true; setOverlay(pauseCard()); paintHud(); announce('Paused.'); }
-  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); paintHud(); announce('Resumed.'); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) { releaseInput(); paused = true; } setOverlay(helpCard()); paintHud(); }
+  function pause() { if (!running || !game || game.ended) return; feel.stop(); releaseInput(); paused = true; setOverlay(pauseCard()); paintHud(); announce('Paused.'); }
+  function resume() { if (!game || game.ended) return; feel.unlock(); paused = false; last = performance.now(); setOverlay(null); paintHud(); announce('Resumed.'); }
+  function openHelp() { feel.stop(); afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) { releaseInput(); paused = true; } setOverlay(helpCard()); paintHud(); }
   function closeHelp() {
     helpOpen = false; markHowto();
     if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
@@ -96,12 +100,15 @@ function init(root: HTMLElement) {
     paintLevels();
   }
   function paintMute() {
-    const btn = $('[data-mute]') as HTMLButtonElement;
-    if (!btn) return;
-    btn.textContent = feel.muted ? 'Muted' : 'Sound';
-    btn.setAttribute('aria-pressed', String(feel.muted));
-    btn.setAttribute('aria-label', feel.muted ? 'Sound is muted' : 'Sound is on');
-    btn.title = btn.getAttribute('aria-label') ?? '';
+    const btn = $<HTMLButtonElement>('[data-mute]');
+    btn.setAttribute('aria-pressed', String(!feel.muted));
+    btn.title = feel.muted ? 'Sound off' : 'Sound on';
+    btn.innerHTML = icon(feel.muted ? 'sound-off' : 'sound-on');
+  }
+  function toggleSound() {
+    feel.setMuted(!feel.muted);
+    paintMute();
+    if (!feel.muted) feel.enabled();
   }
   function cmd(v: number) { if (game && !game.ended && !paused) { G.setCommand(game, v); paintHud(); } }
   let assistivePulse: number | undefined;
@@ -211,13 +218,22 @@ function init(root: HTMLElement) {
   }
 
   function juice(g: Game) {
-    const inside = Math.abs(g.thetaDeg) <= G.LIMIT_DEG;
-    if (g.inContact && !wasContact) { feel.warn(); flash = { kind: 'warn', t: performance.now() }; announce('Contact window open.'); }
+    const now = performance.now();
+    // The score still uses 8°. One extra degree of clearance keeps the audio from chattering at the edge.
+    const inside = g.inContact && Math.abs(g.thetaDeg) <= G.LIMIT_DEG + (wasInside ? 1 : 0);
+    if (g.saturated && !wasSat) {
+      feel.saturation(); flash = { kind: 'bad', t: now }; announce('The wheel is full.');
+    } else if (g.inContact && !wasContact) {
+      feel.window(); flash = { kind: 'warn', t: now }; announce('Contact window open.');
+    } else if (g.inContact && inside !== wasInside && now - lastAimCue >= 500) {
+      if (inside) { feel.acquire(); flash = { kind: 'ok', t: now }; }
+      else feel.drift();
+      lastAimCue = now;
+    }
+    if (g.saturated) wasSat = true;
+    else if (Math.abs(g.h) < G.H_MAX * 0.9) wasSat = false;
     wasContact = g.inContact;
-    if (g.inContact && inside && !wasInside) { feel.contact(); flash = { kind: 'ok', t: performance.now() }; }
-    wasInside = g.inContact && inside;
-    if (g.saturated && !wasSat) { feel.safe(); flash = { kind: 'bad', t: performance.now() }; announce('The wheel is full.'); }
-    wasSat = g.saturated;
+    wasInside = inside;
   }
 
   function tick(now: number) {
@@ -225,13 +241,13 @@ function init(root: HTMLElement) {
     last = now;
     if (running && !paused && game && !game.ended) {
       G.step(game, {}, dt);
-      juice(game);
       if (game.ended) {
         running = false; root.dataset.playing = '0';
         recordStars(game);
+        feel.stop();
         if (game.won) feel.success(); else feel.fail();
         setOverlay(endCard(game)); announce(game.message);
-      }
+      } else juice(game);
       paintHud(); draw();
     } else if (flash && now - flash.t < 280) draw();
     requestAnimationFrame(tick);
@@ -241,8 +257,7 @@ function init(root: HTMLElement) {
   $('[data-pause]').addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
-  const muteBtn = root.querySelector('[data-mute]');
-  if (muteBtn) muteBtn.addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); });
+  $('[data-mute]').addEventListener('click', toggleSound);
   for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cmd]')) {
     const torque = Number(btn.dataset.cmd);
     if (!torque) { btn.addEventListener('click', () => { releaseInput(); paintHud(); }); continue; }
@@ -294,7 +309,7 @@ function init(root: HTMLElement) {
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (k === 'p' || k === 'P' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (k === 'm' || k === 'M') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
+    else if (k === 'm' || k === 'M') { ev.preventDefault(); if (!ev.repeat) toggleSound(); }
   });
   window.addEventListener('keyup', ev => { if (keys.delete(ev.key.toLowerCase())) keyboardCommand(); });
 
@@ -391,6 +406,7 @@ function init(root: HTMLElement) {
     if (classroom.status === 'off' || classroom.status === 'offline') void classroom.start();
   }
   function leaveClass() {
+    feel.stop();
     classroom?.stop();
     classroom = null;
     peers.clear();

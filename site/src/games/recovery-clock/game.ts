@@ -90,15 +90,22 @@ function init(root: HTMLElement) {
     },
     juice(g, feel, k) {
       for (const e of g.events.splice(0)) {
-        if (e === 'launch') { feel.noise(1.2, 0.05); feel.tone(90, 1.1, 'sawtooth', 0.03, 0, 60); feel.buzz(40); k.shake(4); }
-        if (e === 'eject') { feel.noise(0.18, 0.09); feel.tone(320, 0.12, 'square', 0.05); feel.buzz([20, 30, 20]); k.flash('#ffffff'); k.announce('Chute out. Tap to open it.'); }
-        if (e === 'open') { feel.tone(260, 0.45, 'sine', 0.05, 0, 900); feel.buzz(25); k.flash('#ffd23f'); k.announce(`Chute open at ${Math.round(g.openH)} metres.`); }
-        if (e === 'land') { landPuff = performance.now(); feel.noise(0.25, g.landV > R.SAFE_MS ? 0.12 : 0.05); k.shake(g.landV > R.SAFE_MS ? 10 : 3); }
+        if (e === 'launch') { feel.noise(0.65, 0.038); feel.tone(155, 0.62, 'triangle', 0.03, 0, 78); feel.buzz(40); k.shake(4); }
+        if (e === 'eject') {
+          lastBeep = g.flightT;
+          feel.noise(0.11, 0.05);
+          feel.tone(880, 0.18, 'triangle', 0.043, 0, 490);
+          feel.buzz([20, 30, 20]);
+          k.flash('#ffffff');
+          k.announce('Chute out. Tap to open it.');
+        }
+        if (e === 'open') { feel.tone(440, 0.27, 'sine', 0.048, 0, 940); feel.buzz(25); k.flash('#ffd23f'); k.announce(`Chute open at ${Math.round(g.openH)} metres.`); }
+        if (e === 'land') { landPuff = performance.now(); feel.noise(0.16, g.landV > R.SAFE_MS ? 0.07 : 0.03); k.shake(g.landV > R.SAFE_MS ? 10 : 3); }
       }
       // Altimeter beeps while the wrapped rocket falls: faster as the ground gets close.
       if (g.phase === 'falling') {
-        const gap = Math.max(0.12, Math.min(0.8, g.h / 200));
-        if (g.flightT - lastBeep > gap) { lastBeep = g.flightT; feel.tone(g.h < 40 ? 1400 : 1000, 0.04, 'square', 0.025); }
+        const gap = Math.max(0.26, Math.min(0.8, g.h / 200));
+        if (g.flightT - lastBeep > gap) { lastBeep = g.flightT; feel.tone(g.h < 40 ? 1160 : 760, 0.06, 'sine', 0.03); }
       }
       if (trail.length === 0 || Math.hypot(g.x - trail[trail.length - 1].x, g.h - trail[trail.length - 1].h) > 4) {
         trail.push({ x: g.x, h: g.h }); if (trail.length > 220) trail.shift();

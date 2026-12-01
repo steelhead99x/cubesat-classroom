@@ -1,7 +1,9 @@
 import { FIELD_GAMES, FIELD_PRACTICE, latestPressure, pressureBytes } from './field-games.mjs';
 import { ClassRoom } from './hold-the-point/net';
+import { bindFieldAudio } from './field-audio';
 
 const root = document.querySelector<HTMLElement>('[data-field]')!;
+const { audio } = bindFieldAudio(root);
 const game = FIELD_GAMES.find(g => g.id === root.dataset.field)!;
 const sampleRounds = FIELD_PRACTICE[game.id as keyof typeof FIELD_PRACTICE];
 const pressure = game.id === 'balloon-watch';
@@ -65,8 +67,13 @@ function updateCount() {
   if (undoCount) undoCount.disabled = !(observed.valueAsNumber > 0);
 }
 function adjustCount(by: number) {
-  observed.value = String(Math.max(0, Math.min(game.max, (observed.valueAsNumber || 0) + by)));
+  const current = observed.valueAsNumber || 0;
+  const next = Math.max(0, Math.min(game.max, current + by));
+  if (next === current) return;
+  observed.value = String(next);
   updateCount();
+  audio.unlock();
+  audio.tone(by > 0 ? 680 : 390, 0.055, 'triangle', 0.03);
 }
 addCount?.addEventListener('click', () => adjustCount(1));
 undoCount?.addEventListener('click', () => adjustCount(-1));
@@ -76,16 +83,29 @@ root.querySelector<HTMLInputElement>('[data-csv]')?.addEventListener('change', a
   const pending = ++fileLoad;
   const file = (event.currentTarget as HTMLInputElement).files?.[0];
   if (!file) return;
+  audio.unlock();
   const sampleRound = round;
   const value = await (file.size <= pressureBytes ? file.text().then(latestPressure).catch(() => null) : null);
   if (pending !== fileLoad || sampleRound !== round || completed) return;
   if (value === null) {
     measure.textContent = 'Could not load a reading. Use a station CSV under 2 MB with a final sample marked ok.';
+    audio.tone(310, 0.16, 'triangle', 0.035, 0, 225);
     return;
   }
   observed.value = String(value);
   measure.textContent = `Loaded ${withUnit(value)} from the final sample. Share it if it belongs to this round.`;
+  audio.tone(600, 0.15, 'sine', 0.04, 0, 800);
 });
+
+function soundRoundOpen() {
+  audio.unlock();
+  audio.stop();
+  if (pressure) audio.tone(360, 0.21, 'sine', 0.04, 0, 620);
+  else {
+    audio.tone(460, 0.075, 'triangle', 0.03);
+    audio.tone(690, 0.075, 'triangle', 0.035, 0.08);
+  }
+}
 
 function begin(id: string, owner: string, practice: Sample | null = null) {
   round = id;
@@ -152,6 +172,19 @@ function finish(value: number) {
     : difference <= game.tolerance ? `Within ${withUnit(game.tolerance)}. Goal met!`
     : `Off by ${withUnit(difference)}. Try another round.`;
   if (observer === 'practice') get('[data-observer-note]').textContent = 'Sample revealed. Compare it with your prediction.';
+  if (difference === null) {
+    if (observer === 'local') audio.tone(580, 0.10, 'sine', 0.03);
+    return;
+  }
+  audio.stop();
+  if (difference <= game.tolerance) {
+    audio.tone(523, 0.1, 'sine', 0.04);
+    audio.tone(784, 0.14, 'sine', 0.04, 0.09);
+    if (difference === 0) audio.tone(1047, 0.17, 'sine', 0.04, 0.21);
+  } else {
+    audio.tone(440, 0.1, 'triangle', 0.035);
+    audio.tone(330, 0.15, 'triangle', 0.035, 0.09);
+  }
 }
 
 function waitForPeers(rechecking = false) {
@@ -210,13 +243,18 @@ const room = new ClassRoom({
 
 if (privateCrew) get<HTMLDetailsElement>('[data-crew-panel]').open = true;
 join.onclick = () => { if (!localPractice()) void room.start(); };
-open.onclick = () => { begin(crypto.randomUUID(), 'local'); room.sendEvent({ kind: 'round', text: round }); };
+open.onclick = () => { begin(crypto.randomUUID(), 'local'); soundRoundOpen(); room.sendEvent({ kind: 'round', text: round }); };
 practiceButton.onclick = () => {
   if (networkBusy() || localPractice()) return;
   begin(crypto.randomUUID(), 'practice', sampleRounds[practiceIndex % sampleRounds.length]);
+  soundRoundOpen();
   practiceIndex++;
 };
-reveal.onclick = () => { if (sample && localPractice() && estimate !== null) finish(sample.reading); };
+reveal.onclick = () => {
+  if (!sample || !localPractice() || estimate === null) return;
+  audio.unlock();
+  finish(sample.reading);
+};
 
 function sendHeartbeat() {
   if (room.status !== 'live') return;
@@ -241,6 +279,8 @@ prediction.onsubmit = event => {
   estimate = guess.valueAsNumber;
   lock.disabled = true;
   guess.disabled = true;
+  audio.unlock();
+  audio.tone(600, 0.12, 'sine', 0.04, 0, 790);
   setStep('compare');
   if (sample) {
     reveal.disabled = false;
@@ -252,6 +292,7 @@ report.onsubmit = event => {
   if (completed || observer !== 'local' || !validObservation(observed.valueAsNumber)) return;
   const value = observed.valueAsNumber;
   lastReading = value;
+  audio.unlock();
   room.sendEvent({ kind: 'reading', text: round + '/' + value });
   finish(value);
 };

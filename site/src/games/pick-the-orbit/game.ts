@@ -3,47 +3,11 @@ import { flashGuard } from '../flash-guard.mjs';
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
+import { createGameAudio } from '../../lib/game-audio';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-pto]');
 if (root) init(root);
-
-function makeSound(key: string) {
-  let ctx: AudioContext | null = null;
-  let muted = true;
-  try { muted = localStorage.getItem(key) !== '0'; } catch { /* private mode */ }
-  const ensure = () => {
-    if (muted) return null;
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return null;
-    ctx ??= new AC();
-    if (ctx.state === 'suspended') void ctx.resume();
-    return ctx;
-  };
-  const tone = (freq: number, dur: number, type: OscillatorType, gain = 0.04, slide = 0) => {
-    const ac = ensure(); if (!ac) return;
-    const o = ac.createOscillator(); const g = ac.createGain();
-    o.type = type; o.frequency.setValueAtTime(freq, ac.currentTime);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), ac.currentTime + dur);
-    g.gain.setValueAtTime(gain, ac.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
-    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
-  };
-  return {
-    get muted() { return muted; },
-    setMuted(v: boolean) {
-      muted = v;
-      try { localStorage.setItem(key, muted ? '1' : '0'); } catch { /* private mode */ }
-      if (!muted) ensure();
-    },
-    tick() { tone(520, 0.04, 'sine', 0.02); },
-    launch() { tone(200, 0.18, 'sawtooth', 0.05, 400); setTimeout(() => tone(880, 0.12, 'square', 0.035), 160); },
-    win() { tone(392, 0.12, 'square', 0.04); setTimeout(() => tone(523, 0.12, 'square', 0.04), 100); setTimeout(() => tone(659, 0.2, 'square', 0.045), 200); },
-    fail() { tone(180, 0.32, 'triangle', 0.05, -80); },
-    hit() { tone(990, 0.1, 'square', 0.035); },
-  };
-}
-const buzz = (ms: number) => { try { navigator.vibrate?.(ms); } catch { /* no haptic */ } };
 
 function init(root: HTMLElement) {
   const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -51,7 +15,8 @@ function init(root: HTMLElement) {
   const statusLine = $('[data-status]');
   const canvas = $<HTMLCanvasElement>('canvas[data-stage]');
   const ctx = canvas.getContext('2d')!;
-  const sound = makeSound('pick-the-orbit:muted');
+  const sound = createGameAudio();
+  const { tone } = sound;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const bestKey = 'pick-the-orbit:best';
   const best: Record<string, number> = (() => {
@@ -70,7 +35,7 @@ function init(root: HTMLElement) {
 
   let levelIndex = 0, game: Game | null = null, running = false, helpOpen = false;
   let raf = 0, lastTs = 0, drag: 'alt' | 'inc' | 'raan' | null = null, hover: 'alt' | 'inc' | 'raan' | null = null;
-  let animT = 0, flashHit = 0;
+  let animT = 0, flashHit = 0, lastPreviewCue = -Infinity;
   const mayFlash = flashGuard();
   /** Until the player first moves the orbit, the guidance line shows the mission brief. */
   let touched = false;
@@ -110,12 +75,16 @@ function init(root: HTMLElement) {
   };
 
   function paintMute() {
-    const btn = root.querySelector<HTMLButtonElement>('[data-mute]');
-    if (!btn) return;
+    const btn = $<HTMLButtonElement>('[data-mute]');
     btn.setAttribute('aria-pressed', String(!sound.muted));
-    btn.setAttribute('aria-label', sound.muted ? 'Sound is off' : 'Sound is on');
     btn.title = sound.muted ? 'Sound off' : 'Sound on';
-    btn.innerHTML = icon(sound.muted ? 'sound-off' : 'sound-on', 18);
+    btn.innerHTML = icon(sound.muted ? 'sound-off' : 'sound-on');
+  }
+  function toggleSound() {
+    if (!sound.muted) navigator.vibrate?.(0);
+    sound.setMuted(!sound.muted);
+    paintMute();
+    if (!sound.muted) tone(600, 0.08, 'sine', 0.035);
   }
 
   let orbitReadout: { key: string; evaluation: ReturnType<typeof G.evaluate> } | null = null;
@@ -345,8 +314,14 @@ function init(root: HTMLElement) {
     lastTs = ts;
     if (running && game && !game.ended && !helpOpen) {
       const before = game.launched;
+      const beforeWindow = G.windowLeft(game);
       G.tick(game, dt);
       if (game.launched && !before) afterLaunch();
+      const remaining = G.windowLeft(game);
+      if (beforeWindow !== null && beforeWindow > 3000 && remaining !== null && remaining <= 3000) {
+        tone(460, 0.07, 'triangle');
+        tone(460, 0.07, 'triangle', 0.045, 0.12);
+      }
       if (game.launched) animT += reduced.matches ? 0 : dt;
       publish();
     }
@@ -366,14 +341,15 @@ function init(root: HTMLElement) {
 
   function afterLaunch() {
     if (!game) return;
-    sound.launch();
-    buzz(12);
+    sound.stop();
+    tone(180, 0.19, 'triangle', 0.05, 0, 480);
     if (game.won) {
-      sound.win();
+      tone(523, 0.12, 'sine', 0.05, 0.19);
+      tone(659, 0.13, 'sine', 0.05, 0.3);
+      tone(784, 0.19, 'sine', 0.05, 0.43);
       if (mayFlash(performance.now(), reduced.matches)) flashHit = 0.28;
-      const hits = game.sim?.hits.filter(h => h.ok).length ?? 0;
-      if (hits) sound.hit();
-    } else { sound.fail(); buzz(30); }
+    } else tone(280, 0.27, 'triangle', 0.05, 0.18, 140);
+    if (!sound.muted && !document.hidden) navigator.vibrate?.(game.won ? 12 : 30);
     saveBest(game);
     resultEl.innerHTML = endCard(game); resultEl.hidden = false; root.dataset.ended = 'true';
     announce(game.message);
@@ -382,9 +358,10 @@ function init(root: HTMLElement) {
   }
 
   function start() {
+    sound.stop();
     const level = G.LEVELS[levelIndex];
     game = G.createGame(level, (Math.random() * 0xffff) | 0);
-    running = true; helpOpen = false; lastTs = 0; animT = 0; touched = false;
+    running = true; helpOpen = false; lastTs = 0; animT = 0; touched = false; lastPreviewCue = -Infinity;
     startOrbit = { alt: game.altKm, inc: game.incDeg, raan: game.raanDeg };
     setOverlay(null);
     resultEl.hidden = true; resultEl.innerHTML = ''; root.dataset.ended = 'false';
@@ -394,13 +371,31 @@ function init(root: HTMLElement) {
   }
 
   function doLaunch() {
-    if (!game || game.launched || !running) return;
+    if (!game || game.launched || !running || helpOpen) return;
+    sound.unlock();
     G.launch(game);
     afterLaunch();
   }
 
-  function openHelp() { helpOpen = true; setOverlay(helpCard()); }
+  function openHelp() { sound.stop(); helpOpen = true; setOverlay(helpCard()); }
   function closeHelp() { helpOpen = false; setOverlay(null); if (!running) start(); }
+
+  function adjustOrbit(change: (g: Game) => void) {
+    if (!game || game.launched || !running || helpOpen) return;
+    const before = sound.muted ? null : evaluateOrbit(game);
+    change(game);
+    paintHud();
+    if (!before) return;
+    const after = evaluateOrbit(game);
+    if (before === after) return;
+    const now = performance.now();
+    if (now - lastPreviewCue < 200) return;
+    if (!before.ok && after.ok) tone(620, 0.14, 'sine', 0.045, 0, 920);
+    else if (before.ok && !after.ok) tone(410, 0.13, 'triangle', 0.035, 0, 300);
+    else if (after.hits.some((hit, i) => hit.ok && !before.hits[i]?.ok)) tone(720, 0.085, 'sine', 0.04);
+    else return;
+    lastPreviewCue = now;
+  }
 
   canvas.addEventListener('pointerdown', ev => {
     if (!game || game.launched || !running || helpOpen) return;
@@ -418,17 +413,15 @@ function init(root: HTMLElement) {
     const { cy, r } = layout();
     if (drag === 'inc') {
       const next = Math.max(G.INC_MIN, Math.min(G.INC_MAX, 90 - ((p.y - cy) / r) * 70));
-      if (Math.abs(next - game.incDeg) >= 0.4) sound.tick();
-      G.setInc(game, next);
+      adjustOrbit(g => G.setInc(g, next));
     } else if (drag === 'alt') {
       const d = Math.hypot(p.x - layout().cx, p.y - cy);
       const next = G.ALT_MIN + (d / (r * 1.5) - 0.8) * (G.ALT_MAX - G.ALT_MIN);
-      G.setAlt(game, next);
+      adjustOrbit(g => G.setAlt(g, next));
     } else if (drag === 'raan') {
       const { cx } = layout();
-      G.setRaan(game, Math.atan2(p.x - cx, cy - p.y) * 180 / Math.PI);
+      adjustOrbit(g => G.setRaan(g, Math.atan2(p.x - cx, cy - p.y) * 180 / Math.PI));
     }
-    paintHud();
   });
   canvas.addEventListener('pointerup', () => { drag = null; });
   canvas.addEventListener('pointercancel', () => { drag = null; });
@@ -436,12 +429,12 @@ function init(root: HTMLElement) {
   $('[data-pause]').addEventListener('click', () => start());
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
-  $('[data-mute]').addEventListener('click', () => { sound.setMuted(!sound.muted); paintMute(); if (!sound.muted) sound.tick(); });
+  $('[data-mute]').addEventListener('click', toggleSound);
   $('[data-launch]').addEventListener('click', () => doLaunch());
-  $('[data-inc-up]').addEventListener('click', () => { if (game && !game.launched) { G.setInc(game, game.incDeg + 2); paintHud(); } });
-  $('[data-inc-dn]').addEventListener('click', () => { if (game && !game.launched) { G.setInc(game, game.incDeg - 2); paintHud(); } });
-  $('[data-alt-up]').addEventListener('click', () => { if (game && !game.launched) { G.setAlt(game, game.altKm + 25); paintHud(); } });
-  $('[data-alt-dn]').addEventListener('click', () => { if (game && !game.launched) { G.setAlt(game, game.altKm - 25); paintHud(); } });
+  $('[data-inc-up]').addEventListener('click', () => adjustOrbit(g => G.setInc(g, g.incDeg + 2)));
+  $('[data-inc-dn]').addEventListener('click', () => adjustOrbit(g => G.setInc(g, g.incDeg - 2)));
+  $('[data-alt-up]').addEventListener('click', () => adjustOrbit(g => G.setAlt(g, g.altKm + 25)));
+  $('[data-alt-dn]').addEventListener('click', () => adjustOrbit(g => G.setAlt(g, g.altKm - 25)));
   levelButtons.forEach((b, i) => b.addEventListener('click', () => {
     if (!unlocked(i)) return;
     levelIndex = i; paintLevels(); start();
@@ -472,15 +465,15 @@ function init(root: HTMLElement) {
       if (ev.target instanceof HTMLElement && ev.target.closest('button, a, summary')) return;
       ev.preventDefault(); if (helpOpen) closeHelp(); else if (!running || game?.ended) start(); else doLaunch(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (k === 'm' || k === 'M') { ev.preventDefault(); sound.setMuted(!sound.muted); paintMute(); }
+    else if (k === 'm' || k === 'M') { ev.preventDefault(); if (!ev.repeat) toggleSound(); }
     else if (k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); }
     else if (!game || game.launched || helpOpen || !running) return;
-    else if (k === 'ArrowUp') { ev.preventDefault(); G.setAlt(game, game.altKm + (ev.shiftKey ? 50 : 15)); paintHud(); }
-    else if (k === 'ArrowDown') { ev.preventDefault(); G.setAlt(game, game.altKm - (ev.shiftKey ? 50 : 15)); paintHud(); }
-    else if (k === 'ArrowLeft') { ev.preventDefault(); G.setInc(game, game.incDeg - (ev.shiftKey ? 5 : 1)); paintHud(); }
-    else if (k === 'ArrowRight') { ev.preventDefault(); G.setInc(game, game.incDeg + (ev.shiftKey ? 5 : 1)); paintHud(); }
-    else if (k === '[') { ev.preventDefault(); G.setRaan(game, game.raanDeg - 8); paintHud(); }
-    else if (k === ']') { ev.preventDefault(); G.setRaan(game, game.raanDeg + 8); paintHud(); }
+    else if (k === 'ArrowUp') { ev.preventDefault(); adjustOrbit(g => G.setAlt(g, g.altKm + (ev.shiftKey ? 50 : 15))); }
+    else if (k === 'ArrowDown') { ev.preventDefault(); adjustOrbit(g => G.setAlt(g, g.altKm - (ev.shiftKey ? 50 : 15))); }
+    else if (k === 'ArrowLeft') { ev.preventDefault(); adjustOrbit(g => G.setInc(g, g.incDeg - (ev.shiftKey ? 5 : 1))); }
+    else if (k === 'ArrowRight') { ev.preventDefault(); adjustOrbit(g => G.setInc(g, g.incDeg + (ev.shiftKey ? 5 : 1))); }
+    else if (k === '[') { ev.preventDefault(); adjustOrbit(g => G.setRaan(g, g.raanDeg - 8)); }
+    else if (k === ']') { ev.preventDefault(); adjustOrbit(g => G.setRaan(g, g.raanDeg + 8)); }
   });
 
   // ---- The class room over MoQ ----
@@ -575,6 +568,7 @@ function init(root: HTMLElement) {
     if (classroom.status === 'off' || classroom.status === 'offline') void classroom.start();
   }
   function leaveClass() {
+    sound.stop();
     classroom?.stop();
     classroom = null;
     peers.clear();
