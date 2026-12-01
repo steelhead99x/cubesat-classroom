@@ -20,17 +20,16 @@ const art = [radio, power, picture];
     <header class="hero">
       <Image src={hero} alt="" class="hero-art" widths={[640, 960, 1440]} sizes="100vw" loading="eager" fetchpriority="high" />
       <div class="shell hero-content">
-        <p class="station-label"><span aria-hidden="true"></span> CubeSat Classroom</p>
         <h1>CubeSat<br />Missions</h1>
-        <p class="pitch">Take a seat in mission control. Tune a signal, keep a satellite alive in shadow, and bring home a picture of Earth.</p>
+        <p class="pitch">Tune a weak signal, keep a satellite powered in shadow, or bring back a picture of Earth.</p>
         <a class="primary" href="#choose-mission">Choose a mission <span aria-hidden="true">↓</span></a>
       </div>
     </header>
     <section class="shell roster" id="choose-mission" aria-labelledby="mission-roster">
       <div class="roster-head">
         <div>
-          <h2 id="mission-roster">Choose your mission</h2>
-          <p>Each mission is a solo simulation you can replay in your browser.</p>
+          <h2 id="mission-roster">Mission roster</h2>
+          <p>Fly each solo simulation in your browser.</p>
         </div>
         <p class="progress" data-progress-total hidden></p>
       </div>
@@ -42,10 +41,10 @@ const art = [radio, power, picture];
                 <Image src={art[index]} alt="" width={640} height={360} />
               </div>
               <div class="card-body">
-                <p class="role">{mission.role}</p>
+                <p class="role">{mission.role} <span aria-hidden="true">·</span> {mission.skill}</p>
                 <h3>{mission.name}</h3>
                 <p>{mission.summary}</p>
-                <span class="card-action">Play mission <span aria-hidden="true">↗</span></span>
+                <span class="card-action">Play mission <span aria-hidden="true">→</span></span>
               </div>
             </a>
             <span class="card-status" data-mission-progress={mission.id}></span>
@@ -55,7 +54,7 @@ const art = [radio, power, picture];
       <div class="classroom">
         <div>
           <h2>Play it together</h2>
-          <p>Have one person operate the controls while another watches the readings. Swap roles on the next run, then compare your decisions using the debrief on each mission page.</p>
+          <p>Take turns at the controls. One person flies while the other records a reading. Compare your notes in the debrief.</p>
         </div>
         <a href={base + '/quests/'}>Explore the classroom lessons <span aria-hidden="true">→</span></a>
       </div>
@@ -67,29 +66,27 @@ const art = [radio, power, picture];
 </Base>
 
 <style>
-  .mission-hub { background: #0c1520; color: #f4f1e8; }
-  .hero { position: relative; isolation: isolate; min-height: 36rem; display: grid; align-items: center; background: #0a1722; overflow: hidden; border-bottom: 1px solid #314355; }
+  .mission-hub { background: #111a32; color: #f6f7fc; }
+  .hero { position: relative; isolation: isolate; min-height: 30rem; display: grid; align-items: center; background: #0a1722; overflow: hidden; border-bottom: 3px solid #b42f43; }
   .hero-art { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 56%; }
   .hero::after { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, #07131e 0%, #07131ef0 25%, #07131e70 53%, transparent 77%), linear-gradient(0deg, #07131e 0%, transparent 23%); }
   .hero-content { padding-block: clamp(3rem, 8vw, 6rem); }
-  .station-label, .progress, .role, .card-status { font: 600 .8rem var(--font-mono); letter-spacing: .075em; text-transform: uppercase; }
-  .station-label { color: #a7e1d4; display: flex; gap: .6rem; align-items: center; margin-bottom: 1rem; }
-  .station-label span { width: .5rem; aspect-ratio: 1; border-radius: 50%; background: #98e8d6; }
+  .progress, .role, .card-status { font: 600 .8rem var(--font-mono); letter-spacing: .075em; text-transform: uppercase; }
   .hero h1 { font-size: clamp(3.6rem, 8.7vw, 7.6rem); font-weight: 790; line-height: .92; letter-spacing: -.075em; margin: 0; }
   .pitch { max-width: 31ch; margin: 1.4rem 0 1.65rem; color: #d4dce0; font-size: clamp(1rem, 2.4vw, 1.26rem); line-height: 1.55; }
-  .primary { display: inline-flex; align-items: center; gap: 1rem; min-height: 3rem; padding: .66rem 1.12rem; border-radius: .3rem; background: #a7e1d4; color: #082322; font-weight: 750; text-decoration: none; }
-  .primary:hover { background: #d3fff1; }
+  .primary { display: inline-flex; align-items: center; gap: 1rem; min-height: 3rem; padding: .66rem 1.12rem; border-radius: .3rem; background: #f6f7fc; color: #172641; font-weight: 750; text-decoration: none; }
+  .primary:hover { background: #dde8ff; }
   .roster { padding-block: clamp(2.25rem, 6.5vw, 5rem) 2.2rem; }
   .roster-head { display: flex; align-items: end; flex-wrap: wrap; justify-content: space-between; gap: .65rem 1.2rem; margin-bottom: 1.35rem; }
   .roster h2 { font-size: clamp(1.55rem, 3.75vw, 2.5rem); letter-spacing: -.04em; }
   .roster-head p:not(.progress), .classroom p { color: #c0cbd1; margin-top: .4rem; }
-  .progress { color: #a7e1d4; }
+  .progress { color: #c2d5ff; }
   .mission-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.85rem, 2.2vw, 1.35rem); padding: 0; margin: 0; list-style: none; }
-  .mission-card { --tone: #a7e1d4; position: relative; border: 1px solid #344651; border-radius: .6rem; background: #142231; display: grid; min-width: 0; }
-  .mission-1 { --tone: #ffcd87; }
-  .mission-2 { --tone: #d9c9ff; }
+  .mission-card { --tone: #c2d5ff; position: relative; border: 1px solid #40516f; border-bottom: 3px solid #834155; border-radius: .6rem; background: #1a2641; display: grid; min-width: 0; }
+  .mission-1 { --tone: #f5c6cd; }
+  .mission-2 { --tone: #e0e8ff; }
   .card-link { display: grid; grid-template-rows: auto 1fr; height: 100%; color: inherit; text-decoration: none; }
-  .card-link:hover { color: inherit; }
+  .card-link:hover { color: inherit; background: #233457; }
   .card-link:focus-visible, .primary:focus-visible, .classroom a:focus-visible, .credit a:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
   .card-image { overflow: hidden; border-radius: .55rem .55rem 0 0; border-bottom: 1px solid #344651; }
   .card-image img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; transition: transform 180ms ease; }
@@ -100,19 +97,19 @@ const art = [radio, power, picture];
   .role, .card-action { color: var(--tone); }
   .card-action { padding-top: .65rem; display: flex; gap: .55rem; margin-top: auto; font-weight: 720; }
   .card-link:hover .card-action { text-decoration: underline; }
-  .card-status[data-completed] { position: absolute; top: .55rem; right: .55rem; color: #081f19; background: #a7e1d4; padding: .26rem .48rem; border-radius: .2rem; pointer-events: none; }
+  .card-status[data-completed] { position: absolute; top: .55rem; right: .55rem; color: #081f19; background: #c2d5ff; padding: .26rem .48rem; border-radius: .2rem; pointer-events: none; }
   .classroom { margin-top: clamp(1.8rem, 5vw, 3.6rem); padding-top: 1.4rem; border-top: 1px solid #344651; display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: .7rem 1.5rem; }
   .classroom h2 { font-size: 1.4rem; }
   .classroom p { max-width: 69ch; }
-  .classroom a { font-weight: 700; color: #a7e1d4; padding-block: .5rem; }
+  .classroom a { font-weight: 700; color: #c2d5ff; padding-block: .5rem; }
   .credit { margin-top: 2rem; color: #aebbc4; font-size: .81rem; }
   .credit a { color: inherit; text-decoration: underline; }
   @media (max-width: 680px) {
     .mission-grid { grid-template-columns: 1fr; }
-    .hero { align-items: end; min-height: 35rem; }
+    .hero { align-items: end; min-height: 29rem; }
     .hero-art { height: 61%; object-position: 79% bottom; }
     .hero::after { background: linear-gradient(0deg, #07131e 10%, #07131e 39%, #07131eb0 63%, transparent 91%); }
-    .hero-content { padding-block: 12.5rem 2rem; }
+    .hero-content { padding-block: 10rem 2rem; }
   }
   @media (prefers-reduced-motion: reduce) { .card-image img { transition: none; } }
 </style>

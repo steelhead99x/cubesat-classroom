@@ -64,10 +64,10 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
         <article id="lesson-steps" class="lesson-workspace space-y-6" tabindex="-1" aria-label="Lesson instructions">
           <div class="lesson-ways" role="group" aria-label="How to do this lesson">
             <button type="button" data-way="click" aria-pressed="true">Click through</button>
-            <button type="button" data-way="si" aria-pressed="false">With a real-time intelligence tutor</button>
+            <button type="button" data-way="si" aria-pressed="false">Use a tutor</button>
           </div>
           <div data-way-panel="click" class="space-y-6">
-            <p class="text-sm text-muted">Tick each step when you finish it, or press <strong class="text-ink">Done, next step</strong>. Your ticks are saved in this browser only. Keep your notes on paper or in a file, with your team nickname, not your name.</p>
+            <p class="text-sm text-muted">Use paper and pencil for your notes. Tick each step or press <strong class="text-ink">Done, next step</strong>. Progress stays in this browser. Use your crew nickname on shared notes.</p>
             {levels.map(level => {
               const data = quest.data[level.id];
               return (
@@ -85,11 +85,11 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
             <span class="shrink-0"><Patch id={quest.id} name={quest.data.title} label={quest.data.patch} size={96} /></span>
             <div>
               <p class="text-sm font-bold text-ink">Mission patch: {quest.data.patch}</p>
-              <p class="mt-1 text-sm text-muted"><span data-patch-note>Finish the quest and mark it done to earn it.</span> Your patches are saved only in this browser. <a class="font-bold text-ink underline underline-offset-4" href={`${base}/patches/#${quest.id}`}>Print this patch</a></p>
+              <p class="mt-1 text-sm text-muted"><span data-patch-note>Mark the lesson done to earn it.</span> Your patches are saved only in this browser. <a class="font-bold text-ink underline underline-offset-4" href={`${base}/patches/#${quest.id}`}>Print this patch</a></p>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-3">
-            <button type="button" data-complete={quest.id} class="button quiet disabled:cursor-default disabled:border-transparent disabled:bg-mint">Mark this quest done</button>
+            <button type="button" data-complete={quest.id} class="button quiet disabled:cursor-default disabled:border-transparent disabled:bg-mint">Mark lesson done</button>
             {next
               ? <a class="button primary" href={`${base}/quests/${next.id}/`}>Next lesson: {next.data.title}</a>
               : <a class="button primary" href={base + '/quests/'}>Back to all lessons</a>}
@@ -137,9 +137,9 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
     if (!button) return;
     const done = earned().has(button.dataset.complete!);
     button.disabled = done;
-    button.textContent = done ? 'Lesson complete' : 'Mark this quest done';
+    button.textContent = done ? 'Lesson complete' : 'Mark lesson done';
     const note = document.querySelector('[data-patch-note]');
-    if (note) note.textContent = done ? 'Earned. It is on your patch shelf.' : 'Finish the quest and mark it done to earn it.';
+    if (note) note.textContent = done ? 'Earned. It is on your patch shelf.' : 'Mark the lesson done to earn it.';
   }
   button?.addEventListener('click', () => earn(button.dataset.complete!));
   document.addEventListener('patchearned', sync);
@@ -245,39 +245,40 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
 </script>
 
 <style>
-  .lesson-hero { position: relative; isolation: isolate; background: #0b1722; color: #f4f1e8; border-bottom: 1px solid #314355; overflow: hidden; }
+  .lesson-hero { position: relative; isolation: isolate; background: #0b1722; color: #f4f1e8; border-bottom: 3px solid #b42f43; overflow: hidden; }
   .lesson-art { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 52%; }
   .lesson-hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #07131e 0%, #07131ee8 33%, #07131ea0 65%, #07131e16 100%); }
   .lesson-hero-inner { padding-block: 1rem clamp(1.75rem, 5vw, 3.6rem); }
-  .all-lessons { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; font-weight: 730; color: #a7e1d4; }
+  .all-lessons { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; font-weight: 730; color: #c2d5ff; }
   .all-lessons:hover { text-decoration: underline; }
   .all-lessons:focus-visible, .practice-card :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-  .lesson-meta, .companion-role { margin-top: .8rem; color: #a7e1d4; font: 600 .78rem/1.4 var(--font-mono); letter-spacing: .045em; text-transform: uppercase; }
+  .lesson-meta, .companion-role { margin-top: .8rem; color: #c2d5ff; font: 600 .78rem/1.4 var(--font-mono); letter-spacing: .045em; text-transform: uppercase; }
   .lesson-hero h1 { max-width: 20ch; margin-top: .35rem; font-size: clamp(2.45rem, 7vw, 5.1rem); letter-spacing: -.064em; }
   .lesson-summary { color: #e1e9ed; max-width: 50ch; line-height: 1.5; margin-top: .85rem; font-size: clamp(1rem, 2.2vw, 1.18rem); }
   .lesson-skill { color: #a7bdc9; font-size: .9rem; margin-top: .65rem; }
-  .lesson-page { background: #f0f4f6; }
+  .lesson-page { background: #f2f4fa; }
   .lesson-shell { display: grid; gap: clamp(1rem, 2.6vw, 2rem); padding-block: clamp(1rem, 2.8vw, 2.25rem); }
-  .lesson-dock { display: flex; align-items: end; justify-content: space-between; gap: .65rem 1.2rem; flex-wrap: wrap; padding: .8rem 1rem; border: 1px solid #d5dce2; background: #fff; border-radius: .65rem; }
+  .lesson-dock { display: flex; align-items: end; justify-content: space-between; gap: .65rem 1.2rem; flex-wrap: wrap; padding: .8rem 1rem; border: 1px solid #d4dbed; background: #fff; border-radius: .65rem; }
   .lesson-jump { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
   .lesson-jump a { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: .2rem; color: var(--color-accent); font-weight: 720; font-size: .94rem; text-decoration: underline; }
   .lesson-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: clamp(1rem, 2.6vw, 2rem); }
-  .lesson-workspace { min-width: 0; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid #d5dce2; border-radius: .65rem; background: #fff; }
+  .lesson-workspace { min-width: 0; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid #d4dbed; border-radius: .65rem; background: #fff; }
   .lesson-workspace, .lesson-practice { scroll-margin-block-start: 1rem; }
-  .quest-patch { display: flex; gap: .85rem; align-items: center; padding: .8rem; border: 1px solid #d5dce2; border-radius: .45rem; background: #f0f4f6; }
+  .lesson-workspace { border-top: 3px solid #254479; }
+  .quest-patch { display: flex; gap: .85rem; align-items: center; padding: .8rem; border: 1px solid #d4dbed; border-radius: .45rem; background: #f2f4fa; }
   .quest-patch :global(svg) { width: clamp(3.2rem, 10vw, 5rem); height: auto; }
   .lesson-practice { display: grid; gap: 1rem; min-width: 0; container-type: inline-size; }
   @container (max-width: 42rem) {
     .lesson-practice :global(.hud > .grid) { grid-template-columns: minmax(0, 1fr); }
     .lesson-practice :global(.hud > .grid > div + div) { border-left-width: 0; border-top-width: 1px; }
   }
-  .practice-card { min-width: 0; padding: clamp(1rem, 2.5vw, 1.55rem); border: 1px solid #354c5b; border-radius: .65rem; background: #142332; color: #f4f1e8; }
+  .practice-card { min-width: 0; padding: clamp(1rem, 2.5vw, 1.55rem); border: 1px solid #475879; border-radius: .65rem; background: #1a2641; color: #f4f1e8; }
   .practice-title { font-size: clamp(1.34rem, 2.6vw, 1.85rem); }
   .practice-card p:not(.companion-role) { margin-top: .65rem; color: #c6d1d8; line-height: 1.5; }
-  .practice-button { min-height: 2.75rem; display: inline-flex; gap: .55rem; align-items: center; margin-top: .9rem; color: #a7e1d4; }
-  .practice-button:hover { color: #daf9ef; }
+  .practice-button { min-height: 2.75rem; display: inline-flex; gap: .55rem; align-items: center; margin-top: .9rem; color: #c2d5ff; }
+  .practice-button:hover { color: #edf3ff; }
   .mission-companion { padding: 0; overflow: hidden; }
-  .mission-companion img { display: block; width: 100%; height: auto; aspect-ratio: 21 / 9; object-fit: cover; border-bottom: 1px solid #354c5b; }
+  .mission-companion img { display: block; width: 100%; height: auto; aspect-ratio: 21 / 9; object-fit: cover; border-bottom: 1px solid #475879; }
   .mission-companion > div { padding: clamp(1rem, 2.5vw, 1.55rem); }
   .companion-role { margin-top: 0; margin-bottom: .35rem; }
   @media (min-width: 58rem) {

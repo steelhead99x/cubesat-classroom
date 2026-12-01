@@ -1,5 +1,14 @@
 /* Shared game chrome: instrument colour, breadcrumbs, and the one-screen play shell. */
-.game-page {--instrument:#88cffa;--site-header-h:4rem;--play-chrome-h:8.75rem;padding-block:.3rem 1.5rem}
+.game-page {
+  --instrument:#88cffa;
+  --game-shell-navy:#172b45;
+  --game-shell-line:#30496b;
+  --game-label-blue:#bed7fe;
+  --game-rule:#d56670;
+  --site-header-h:4rem;
+  --play-chrome-h:8.75rem;
+  padding-block:.3rem 1.5rem;
+}
 .game-power {--instrument:#ffdb76}
 .game-point {--instrument:#c3b1ff}
 .game-beacon {--instrument:#91ebca;--play-chrome-h:7.25rem}
@@ -11,7 +20,7 @@
 .game-page .dash .numbers > div {min-width:0;padding:.3rem .55rem;border-left:2px solid var(--instrument);background:#ffffff08}
 .game-page .dash .numbers dd {color:#fff;font-variant-numeric:tabular-nums}
 .game-page .stage {outline:1px solid #7488b455;outline-offset:-1px}
-.game-page .class-board:not([hidden]) {margin-top:1rem;border-inline-start:4px solid #456a99;padding:.85rem 1rem;background:color-mix(in srgb,currentColor 5%,transparent);border-radius:.45rem}
+.game-page .class-board:not([hidden]) {margin-top:1rem;border-inline-start:3px solid #648abd;padding:.85rem 1rem;background:color-mix(in srgb,currentColor 5%,transparent);border-radius:.45rem}
 .game-rockoon details[data-pressure]:not([hidden]) {padding:.35rem .7rem;background:#182548;border-radius:.6rem;color:white}
 .game-rockoon details[data-pressure] summary {cursor:pointer;font-weight:650}
 .game-page .play-controls {min-width:0}
@@ -33,10 +42,10 @@
   margin-top: .35rem;
 }
 @media (orientation: landscape) and (max-height: 540px) {
-  .game-page .play-shell .game-heading,
   .game-page .play-shell nav.crumbs,
   .game-page .levels,
   .game-page [data-missions] { display: none; }
+  .game-page .play-shell .game-heading { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .game-page { --play-chrome-h: 12rem; }
 }
 
@@ -103,8 +112,8 @@
   .game-page .play-controls,
   .game-page .play .side {
     padding: .65rem;
-    background: #080e2d;
-    border: 1px solid #36466a;
+    background: #0c1930;
+    border: 1px solid var(--game-shell-line);
     border-radius: .75rem;
   }
   .game-page .play-controls .deck { margin: 0; }
@@ -223,9 +232,10 @@
   color: var(--color-ink, #14183a);
   text-decoration: none;
 }
-.game-page nav.crumbs .all {
+.game-page nav.crumbs .debrief-jump {
   margin-left: auto;
-  padding: 0 0.9rem;
+  gap: .35rem;
+  padding: 0 .7rem;
   border-radius: 999px;
   background: var(--color-mist, #f3f4fa);
   border: 1px solid var(--color-line, #d5d8ea);
@@ -268,11 +278,10 @@
 .game-pass .receiver,
 .game-pass .panels { order: 6; }
 
-/* One-line crumbs on a narrow phone, still 44px tall, with the whole game name.
-   The Games crumb already goes back to all games, so the extra pill steps aside. */
+/* Keep the full game name on narrow screens. */
 @media (max-width: 480px) {
   .game-page nav.crumbs { column-gap: 0.35rem; }
-  .game-page nav.crumbs .all { display: none; }
+  .game-page nav.crumbs .debrief-jump { display: none; }
 }
 .game-page nav.crumbs a { min-width: 2.75rem; }
 

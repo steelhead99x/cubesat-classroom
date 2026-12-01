@@ -18,7 +18,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell game-page game-link">
     <div class="play-shell">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Make the Link</span><a class="all" href={base + '/games/'}>← All games</a></nav>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Make the Link</span><a class="debrief-jump" href="#game-debrief">Debrief <span aria-hidden="true">↓</span></a></nav>
     <GameHeading name="Make the Link" art="link">Aim your antenna and adjust the radio to receive data from a passing satellite.</GameHeading>
 
     <section class="mtl mt-5" data-mtl aria-labelledby="mtl-title">

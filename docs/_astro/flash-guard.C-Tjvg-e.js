@@ -1,0 +1,1 @@
+function e(e=340){let t=-1/0;return(n,r=!1)=>r||n-t<e?!1:(t=n,!0)}export{e as t};

@@ -1,0 +1,1 @@
+function e(e,t,n,r,i,a){let o=r-a,s=i+a-o;return o+((e+t*n-o)%s+s)%s}function t(e,t,n,r){e.beginPath();for(let[i,a,o,s]of[[0,0,1.55,.46],[-.72,-.16,.73,.51],[.12,-.38,.82,.66],[.87,-.1,.65,.43]]){let c=t+i*r,l=n+a*r;e.moveTo(c+o*r,l),e.ellipse(c,l,o*r,s*r,0,0,Math.PI*2)}e.fill()}export{e as n,t};

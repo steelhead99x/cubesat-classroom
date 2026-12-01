@@ -1,0 +1,40 @@
+---
+interface Props {
+  items: ReadonlyArray<{ id: string; label: string }>;
+}
+
+const { items } = Astro.props;
+---
+<nav class="reference-nav" aria-label="On this page">
+  <p>On this page</p>
+  <ul>
+    {items.map(item => <li><a href={`#${item.id}`}>{item.label}</a></li>)}
+  </ul>
+</nav>
+
+<style>
+  .reference-nav {
+    display: grid;
+    align-items: baseline;
+    gap: .25rem clamp(.8rem, 3vw, 1.5rem);
+    padding: .55rem .9rem;
+    border-block: 1px solid var(--color-line);
+    border-inline-start: 3px solid var(--color-flag);
+    background: var(--color-ground);
+  }
+  p { color: var(--color-ink); font: 600 .81rem/1.4 var(--font-mono); }
+  ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; min-width: 0; }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    color: var(--color-accent);
+    font-size: .9rem;
+    font-weight: 650;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+  }
+  a:hover { color: var(--color-flag-ink); }
+  @media (min-width: 640px) { .reference-nav { grid-template-columns: auto minmax(0, 1fr); } }
+</style>

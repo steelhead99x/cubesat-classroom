@@ -107,20 +107,19 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <style>
   .game-debrief {
-    --tone: var(--instrument, #a7e1d4);
+    --tone: var(--game-label-blue, #bed7fe);
     display: grid;
     gap: 1rem;
     margin-block: 1.5rem .75rem;
     padding: clamp(1rem, 3vw, 1.8rem);
-    border: 1px solid #34505c;
-    border-inline-start: 3px solid var(--tone);
+    border: 1px solid var(--game-shell-line, #30496b);
+    border-inline-start: 3px solid var(--game-rule, #d56670);
     border-radius: .65rem;
-    color: #f4f1e8;
-    background: #122230;
+    color: #f8faff;
+    background: var(--game-shell-navy, #172b45);
+    scroll-margin-block-start: 1.25rem;
   }
 
-  .game-debrief[data-art="balloon"] { --tone: #ffce88; }
-  .game-debrief[data-art="swarm"] { --tone: #c3b1ff; }
   .debrief-brief { display: flex; align-items: center; gap: .8rem; }
   .debrief-mark { width: 2.65rem; flex: none; }
   .debrief-mark :global(svg) { display: block; width: 100%; }
@@ -132,8 +131,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   }
   h2 { margin: .18rem 0 0; font-size: clamp(1.3rem, 3vw, 1.95rem); }
   .debrief-plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem 1rem; margin: 0; }
-  .debrief-plan div { border-top: 1px solid #3b5361; padding-block-start: .7rem; }
-  dd { margin: .35rem 0 0; color: #dae3e8; line-height: 1.55; }
+  .debrief-plan div { border-top: 1px solid #466185; padding-block-start: .7rem; }
+  dd { margin: .35rem 0 0; color: #dbe5f4; line-height: 1.55; }
   .debrief-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
   .debrief-links a { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; color: var(--tone); }
   .debrief-links a:focus-visible { outline-color: #fff; }

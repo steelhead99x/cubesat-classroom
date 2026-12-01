@@ -9,27 +9,33 @@ export function getStaticPaths() {
   return hubs.filter(hub => hub.slug !== 'volunteer').map(hub => ({ params: { slug: hub.slug }, props: { hub } }));
 }
 
-const { hub } = Astro.props;
+const { hub } = Astro.props as { hub: typeof hubs[number] };
+const classroom = 'https://' + classroomHost;
 const homeFor = (item: typeof hubs[number]) => item.home ?? 'https://' + item.host + (item.path ?? '/');
-// The public, indexed site is cubesatclass.org, so this page's canonical is the
-// org hub URL even when the same HTML is the home page of a hub host. The Worker
-// rewrites the canonical back to the hub origin when serving cubesatclass.io or
-// cubesatclass.dev at /, so those hubs stay unchanged.
-const canonical = 'https://' + classroomHost + '/hub/' + hub.slug + '/';
+// The Worker rewrites the org canonical for the station and developer hosts at /.
+const canonical = classroom + '/hub/' + hub.slug + '/';
+const start = {
+  mobile: ['Open cubesat.app', 'https://cubesat.app/'],
+  lessons: ['Browse classroom lessons', classroom + '/quests/'],
+  station: ['Try the station in your browser', classroom + '/#demo'],
+  develop: hub.links.find(([label]) => label === 'Run a private relay demo'),
+}[hub.slug] ?? hub.links[0];
+const resources = hub.links.filter(([, url]) => url !== start[1]);
 ---
 <Base title={hub.name + ' | CubeSat Classroom'} description={hub.description} canonical={canonical}>
-  <SiteHeader slot="header" home={'https://' + classroomHost + '/'} label="Project sites"
-    links={[...hubs.map(item => ({ label: item.name, href: homeFor(item), current: item.host === hub.host })), { label: 'Games', href: 'https://' + classroomHost + '/games/' }]} />
+  <SiteHeader slot="header" home={classroom + '/'} label="Project sites"
+    links={[...hubs.map(item => ({ label: item.name, href: homeFor(item), current: item.slug === hub.slug })), { label: 'Games', href: classroom + '/games/' }]} />
   <PageHero>
     <h1 class="max-w-3xl">{hub.heading}</h1>
-    <p class="lede mt-5">{hub.description}</p>
+    <p class="lede mt-4">{hub.description}</p>
+    <a class="button launch mt-6" href={start[1]}>{start[0]}</a>
   </PageHero>
-  <div class="shell py-12">
-    <section aria-labelledby="resources" class="max-w-2xl rounded-[1.5rem] bg-white p-6 ring-1 ring-line sm:p-8">
-      <h2 id="resources">Resources</h2>
-      <ul class="mt-3 divide-y divide-line">
-        {hub.links.map(([label, url]) => (
-          <li><a class="flex items-center justify-between gap-4 py-3 font-semibold hover:text-blue-700" href={url}>{label}</a></li>
+  <div class="shell py-10 sm:py-14">
+    <section aria-labelledby="resources" class="grid items-start gap-4 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-8">
+      <h2 id="resources" class="text-2xl">Guides and tools</h2>
+      <ul class="divide-y divide-line border border-line bg-ground px-4 sm:px-6">
+        {resources.map(([label, url]) => (
+          <li><a class="tap w-full py-3 font-semibold text-accent" href={url}>{label}</a></li>
         ))}
       </ul>
     </section>
