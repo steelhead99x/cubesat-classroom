@@ -317,7 +317,8 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   const classStatus = $('[data-class-status]');
   const retryCrew = $<HTMLButtonElement>('[data-retry-crew]');
   const feedEl = $('[data-class-feed]');
-  const peersEl = $('[data-class-total]');
+  const panel = root.closest('.game-page')?.querySelector<HTMLElement>('[data-class-panel]');
+  const peersEl = panel?.querySelector('[data-class-total]') ?? $('[data-class-total]');
   const feed: string[] = [];
   const peers = new Map<string, number>();
   const privateCrew = new URL(location.href).searchParams.has('crew');
@@ -521,7 +522,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     mode = next;
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = $('[data-live]'); if (live) live.hidden = mode !== 'live';
-    const panel = root.parentElement?.querySelector<HTMLElement>('[data-class-panel]'); if (panel) panel.hidden = mode !== 'live';
+    if (panel) panel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
   window.addEventListener('pagehide', () => {

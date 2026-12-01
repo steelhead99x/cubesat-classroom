@@ -369,6 +369,11 @@ function init(root: HTMLElement) {
     classroom.sendStation(snapshot(), force);
     paintClassBoard();
   }
+  const classPanel = root.closest('.game-page')?.querySelector<HTMLElement>('[data-class-panel]');
+  const classBoard = classPanel?.querySelector('[data-class-board]');
+  const classTotal = classPanel?.querySelector('[data-class-total]');
+  const classFeed = classPanel?.querySelector('[data-class-feed]');
+  const classResult = classPanel?.querySelector('[data-crew-result]');
   let nextBoardPaint = 0;
   let boardTimer = 0;
   function paintClassBoard() {
@@ -378,27 +383,23 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
-    const total = root.querySelector('[data-class-total]');
-    const feedEl = root.querySelector('[data-class-feed]');
-    if (total) total.textContent = classroom?.status === 'live'
+    if (classTotal) classTotal.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
     const local = snapshot();
     const crew = [local, ...peers.values()].filter(s => s.level === local.level);
     const { shooting: first, relaying: second, paired } = G.crewGoal(crew);
-    const result = root.querySelector('[data-crew-result]');
-    if (result) result.textContent = classroom?.status === 'live'
+    if (classResult) classResult.textContent = classroom?.status === 'live'
       ? (paired ? 'One station is shooting, another is relaying over a ground station.' : `Same mission: ${crew.length} station${crew.length === 1 ? '' : 's'}. Camera in sunlight: ${first.length}. Radio on in a contact window: ${second.length}.`)
       : 'Join the live class to try the team goal.';
-    if (board) {
-      board.replaceChildren(...[...peers.values()].slice(0, 12).map(s => {
+    if (classBoard) {
+      classBoard.replaceChildren(...[...peers.values()].slice(0, 12).map(s => {
         const li = document.createElement('li');
         li.textContent = `${s.cs}: battery ${Math.round(s.battery * 100)}%${s.safe ? ' · safe mode' : s.sunlit ? ' · sunlit' : ' · eclipse'}`;
         return li;
       }));
     }
-    if (feedEl) feedEl.replaceChildren(...feed.map(t => Object.assign(document.createElement('li'), { textContent: t })));
+    if (classFeed) classFeed.replaceChildren(...feed.map(t => Object.assign(document.createElement('li'), { textContent: t })));
   }
   async function joinClass() {
     peers.clear(); feed.length = 0; paintClassBoard();
@@ -453,9 +454,8 @@ function init(root: HTMLElement) {
     root.dataset.levels = next === 'missions' ? '0' : '0';
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
-    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
     if (live) live.hidden = mode !== 'live';
-    if (panel) panel.hidden = mode !== 'live';
+    if (classPanel) classPanel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 
