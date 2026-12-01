@@ -6,7 +6,7 @@ import { inviteKey, setupInvite } from '../room-invite';
 // written into a player's snapshot and room.mjs decides what happens next, so both modes run
 // the very same rules.
 import * as G from './logic.mjs';
-import { playDisplay } from './play-display';
+import { centeredRelease, checkoutSummary, playDisplay, pointsLeft } from './play-display';
 import { createRockoonSound, type Cue } from './sound';
 import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
@@ -43,7 +43,7 @@ function start(root: HTMLElement) {
   const toast = $<HTMLDivElement>('[data-toast]');
   const hud = {
     launch: $<HTMLButtonElement>('[data-fire]'), air: $('[data-air]'), angle: $('[data-angle]'), power: $('[data-power]'), rocket: $('[data-rocket]'), rocketIcon: $('[data-rocket-icon]'),
-    round: $('[data-round]'), board: $('[data-board]'), controls: $('[data-controls]'), wait: $('[data-wait]'), now: $('[data-now]'),
+    round: $('[data-round]'), controls: $('[data-controls]'), wait: $('[data-wait]'), now: $('[data-now]'),
   };
   const pauseBtn = $<HTMLButtonElement>('[data-pause]');
   const soundBtn = $<HTMLButtonElement>('[data-sound]');
@@ -71,7 +71,7 @@ function start(root: HTMLElement) {
   let ascent: { turn: number; elapsed: number; meterMs: number } | null = null;
   /** Another crew's balloon seen rising (from their `rising` flag): which turn, and since when. */
   let remoteRise: { key: string; since: number } | null = null;
-  let anim: null | { phase: 'lift' | 'flight' | 'boom' | 'settle' | 'rest'; t: number; pos: number; path: number[][]; flightSamples: number; before: Field; after: Field; blast: ReturnType<typeof G.fire>['blast']; weapon: string; hit: ReturnType<typeof G.fire>['hit']; scored: boolean; shooter: number } = null;
+  let anim: null | { phase: 'lift' | 'flight' | 'boom' | 'settle' | 'rest'; t: number; pos: number; path: number[][]; before: Field; after: Field; blast: ReturnType<typeof G.fire>['blast']; weapon: string; hit: ReturnType<typeof G.fire>['hit']; scored: boolean; shooter: number } = null;
   /** Each player's last shot this round, drawn faintly so they can correct for the wind. */
   let ghosts: { round: number; paths: Record<number, number[][]> } = { round: -1, paths: {} };
   let banner: null | { title: string; text: string } = null; // round or match results, until dismissed
@@ -83,7 +83,7 @@ function start(root: HTMLElement) {
   // The room this tab is in: from the link, or, after an in-page link (such as a help step) has
   // replaced the #room fragment, from this tab's session (see startOnline).
   let joinCode = new URLSearchParams(location.hash.slice(1)).get('room') ?? '';
-  if (!joinCode) { try { joinCode = sessionStorage.getItem('rockoon-room') ?? ''; } catch { /* storage blocked */ } }
+  if (!joinCode) { try { joinCode = sessionStorage.getItem('rockoon-501-room') ?? ''; } catch { /* storage blocked */ } }
   let shareUrl: URL | null = null;
   if (joinCode) menuStep = 'join';
   let lastTurnKey = '';
@@ -183,8 +183,6 @@ function start(root: HTMLElement) {
   /** Records the next turn if this screen is the committer, and keeps a copy of the history. */
   const display = playDisplay(root);
   const turnNow = () => Date.now() + (mode === 'online' ? link?.clockOffset ?? 0 : 0);
-  const meter = $('[data-accuracy]');
-  const marker = $('[data-accuracy-marker]');
   const meterPosition = () => 1 - 4 * Math.abs(((ascent?.meterMs ?? 0) % METER_CYCLE_MS) / METER_CYCLE_MS - 0.5);
   const clockOwner = () => mode === 'online' ? snaps.get(me)?.follows?.id ?? host!.order[0] : host!.order[0];
   let remembered: { match: Match; clock: NonNullable<Snap["clock"]> } | undefined;
@@ -225,7 +223,7 @@ function start(root: HTMLElement) {
     // Replay the history in the acknowledgements before the first write on a new claim.
     const claim = Room.canCommit(host, snaps, room) ? snapOf(me).claim : undefined;
     const takingOver = claim !== undefined && claim !== replayedClaim;
-    const caughtUp = conflict || takingOver ? Room.replay(host, snaps, room).match : null;
+    const caughtUp = conflict || takingOver ? Room.replay(host, snaps, room, '501').match : null;
     if (takingOver) replayedClaim = claim;
     if (caughtUp && (conflict || Object.keys(caughtUp.played ?? {}).length > Object.keys(match.played ?? {}).length)) {
       anim = null; banner = null; ghosts = { round: -1, paths: {} };
@@ -265,7 +263,7 @@ function start(root: HTMLElement) {
         if (ghosts.round !== match.round) ghosts = { round: match.round, paths: {} };
         ghosts.paths[shooterIndex] = result.path;
         // match.field is the same object until the next round starts, so keep a copy to draw.
-        anim = { phase: staged ? 'flight' : 'lift', t: 0, pos: 0, path: result.path, flightSamples: result.flightSamples, before, after: match.field!, blast: result.blast, weapon: result.weapon, hit: result.hit, scored: false, shooter: shooterIndex };
+        anim = { phase: staged ? 'flight' : 'lift', t: 0, pos: 0, path: result.path, before, after: match.field!, blast: result.blast, weapon: result.weapon, hit: result.hit, scored: false, shooter: shooterIndex };
         drag = null;
         if (staged) cue('release');
         return render();
@@ -330,7 +328,7 @@ function start(root: HTMLElement) {
     const u = shooter();
     u.weapon = G.readyWeapon(match, match.turn);
     const position = meterPosition();
-    const offset = Math.abs(position) <= 0.16 ? 0 : Math.round(position * 12);
+    const offset = centeredRelease(position) ? 0 : Math.round(position * 12);
     const angle = Math.max(0, Math.min(180, u.angle + offset));
     say(offset === 0 ? 'Centered release.' : `Release drifted by ${Math.abs(offset)} degrees.`, true);
     snapOf(id).turns[match.log.length] = { angle, power: u.power, weapon: u.weapon };
@@ -346,8 +344,9 @@ function start(root: HTMLElement) {
     const frameMs = now - last;
     const dt = Math.min(0.05, frameMs / 1000);
     last = now;
-    if (anim && !paused) advance(dt);
-    if (ascent && !paused && ascent.elapsed < LIFT_TIME) {
+    const held = paused || (howto && mode === 'local');
+    if (anim && !held) advance(dt);
+    if (ascent && !held && ascent.elapsed < LIFT_TIME) {
       ascent.elapsed = Math.min(LIFT_TIME, ascent.elapsed + dt);
       if (ascent.elapsed === LIFT_TIME) {
         cue('ready');
@@ -357,8 +356,9 @@ function start(root: HTMLElement) {
     } else if (ascent && canAct()) {
       ascent.meterMs += frameMs;
     }
-    meter.hidden = !ascent || ascent.elapsed < LIFT_TIME || !canAct();
-    if (!meter.hidden) marker.style.left = `${50 + 50 * meterPosition()}%`;
+    const ready = !!ascent && ascent.elapsed >= LIFT_TIME && canAct();
+    const climb = ascent && ascent.elapsed < LIFT_TIME && canAct() ? ascent.elapsed / LIFT_TIME : undefined;
+    display.release(ready ? meterPosition() : undefined, climb);
     if (host && match?.phase === 'play' && !anim) {
       const committer = clockOwner();
       if (snaps.get(committer)?.clock?.turn !== match.log.length && !banner && !howto && mine.includes(committer) && (mode === 'local' || roomView().committing)) {
@@ -366,15 +366,15 @@ function start(root: HTMLElement) {
         publish();
       }
       const clock = turnClock();
-      if (clock && paused && mode === 'local') clock.until += frameMs;
+      if (clock && held && mode === 'local') clock.until += frameMs;
       const remaining = clock ? clock.until - turnNow() : undefined;
       display.timer(remaining, TURN_MS);
-      if (remaining !== undefined && remaining <= 0 && mine.includes(committer) && !paused && !banner) {
+      if (remaining !== undefined && remaining <= 0 && mine.includes(committer) && !held && !banner) {
         say('Time expired. Turn passed to the next crew.', true);
         step();
       }
     } else display.timer(undefined, TURN_MS);
-    view.draw(scene(), paused ? 0 : dt, sceneSeed());
+    view.draw(scene(), held ? 0 : dt, sceneSeed());
   }
   requestAnimationFrame(frame);
 
@@ -405,10 +405,12 @@ function start(root: HTMLElement) {
 
   function hitFeedback(a: NonNullable<typeof anim>) {
     const { hit } = a;
-    if (hit.points) cue(hit.bullseye ? 'bullseye' : 'ring');
-    const frame = hit.points ? hit.at : a.pos;
-    const { x, y } = G.targetPosition(a.before, frame / G.FLIGHT_SAMPLES_PER_SECOND);
-    view.float(x, y + 22, hit.points ? `${hit.label} +${hit.points}` : 'Miss', hit.bullseye ? '#fff4af' : '#ffdd87');
+    const shooter = match!.players[a.shooter];
+    const checkout = hit.points > 0 && !hit.bust && pointsLeft(shooter.score) === 0;
+    if (hit.points) cue(hit.bust ? 'bust' : checkout ? 'checkout' : 'point');
+    const [x, y] = a.path[Math.min(a.path.length - 1, Math.floor(hit.points ? hit.at : a.pos))];
+    const label = checkout ? 'Checkout!' : hit.bust ? 'Bust' : hit.points ? `−${hit.points}` : 'No score';
+    view.float(x, y + 16, label, hit.bust ? '#ff9ea9' : '#ffdd87');
   }
 
   /** What the canvas shows right now, including a shot in progress. */
@@ -435,7 +437,7 @@ function start(root: HTMLElement) {
           : { ...pad, ...G.balloonPosition(before.units[i], before.wind, lift) };
       });
       const away = phase === 'flight' || phase === 'boom' || phase === 'settle';
-      return { ...before, target: G.targetPosition(before, Math.min(anim.pos, anim.flightSamples) / G.FLIGHT_SAMPLES_PER_SECOND), terrain: reshaped ? after.terrain : before.terrain, pads, units, colors, names, released: away ? shooter : undefined, active: -1, preview: null, drag: null,
+      return { ...before, terrain: reshaped ? after.terrain : before.terrain, pads, units, colors, names, released: away ? shooter : undefined, active: -1, preview: null, drag: null,
         shot: phase === 'flight' ? { path: anim.path, pos: anim.pos } : null };
     }
     const act = canAct() && match.phase === 'play';
@@ -453,18 +455,18 @@ function start(root: HTMLElement) {
     const units = progress > 0 ? pads.map((u, i) => i === match!.turn
       ? { ...u, ...G.balloonPosition(u, match!.field!.wind, progress) } : u) : pads;
     return {
-      target: G.targetPosition(match.field), terrain: match.field.terrain, pads, units, wind: match.field.wind, colors, names,
+      terrain: match.field.terrain, pads, units, wind: match.field.wind, colors, names,
       active: match.phase === 'play' ? match.turn : -1,
       preview: act ? G.aimPreview(match, 40) : null,
-      targetPreview: act ? Array.from({ length: 9 }, (_, i) => G.targetPosition(match!.field!, i / 4)) : undefined, drag: act ? drag : null, shot: null,
+      drag: act ? drag : null, shot: null,
       ghost: act && ghosts.round === match.round ? ghosts.paths[match.turn] ?? null : null,
     };
   }
   function finishShot() {
-    const { blast, weapon, hit } = anim!;
-    const score = hit.bullseye ? `Bullseye award! +${hit.points} points.`
-      : hit.points ? `${hit.label}! +${hit.points} point${hit.points === 1 ? '' : 's'}.` : 'Missed the target.';
-    const impact = blast?.air ? 'Rocket burst at the target.' : blast?.cutDepth
+    const { blast, weapon, hit, shooter } = anim!;
+    const opponent = hit.opponent === undefined ? undefined : match!.players[hit.opponent]?.name;
+    const score = checkoutSummary(hit, match!.players[shooter], opponent);
+    const impact = blast?.air ? '' : blast?.cutDepth
       ? `${G.WEAPON[weapon].name} impact: ${G.WEAPON[weapon].impact.name.toLowerCase()}.`
       : blast ? 'Hit bedrock.' : '';
     const moved = blast?.moved.map(({ crew }) => match!.players[crew].name) ?? [];
@@ -541,16 +543,18 @@ function start(root: HTMLElement) {
       hud.rocket.title = rocket.impact.name;
       if (hud.rocketIcon.dataset.w !== u.weapon) { hud.rocketIcon.innerHTML = rocketSvg(u.weapon, 30); hud.rocketIcon.dataset.w = u.weapon; }
     }
-    hud.round.textContent = match ? `Round ${Math.max(1, match.round)}/${match.rounds}` : '';
+    hud.round.textContent = match ? `Round ${Math.max(1, match.round)}` : '';
     const board = match ? match.players.map((pl, i) => {
       const cls = i === turn && !anim ? 'now' : '';
-      return `<li${cls ? ` class="${cls}"` : ''} style="--c:${pl.color}"><b>${esc(pl.name)}</b><span class="cr" title="Credits">${icon('credit', 15)}<span class="sr-only">Credits</span> ${pl.credits}</span><span class="pt" title="Points">${icon('star', 15)}<span class="sr-only">Points</span> ${pl.score}</span></li>`;
+      return `<li${cls ? ` class="${cls}" aria-current="true"` : ''} style="--c:${pl.color}"><b>${esc(pl.name)}</b><span class="cr" title="Credits">${icon('credit', 15)}<span class="sr-only">Credits</span> ${pl.credits}</span><span class="pt">${pointsLeft(pl.score)} <span class="left">left</span></span></li>`;
     }).join('') : '';
-    if (hud.board.dataset.html !== board) { hud.board.innerHTML = board; hud.board.dataset.html = board; }
+    display.players(board);
     const act = canAct();
     for (const b of hud.controls.querySelectorAll('button')) (b as HTMLButtonElement).disabled = !act;
     root.dataset.playing = String(playing || !!anim);
     const rising = !!ascent && ascent.elapsed < LIFT_TIME;
+    display.shotStep(anim ? (anim.phase === 'lift' ? 0 : anim.phase === 'flight' ? 1 : 2)
+      : playing ? (ascent && !rising ? 1 : 0) : undefined);
     display.phase(howto || banner ? '' : paused ? 'Paused' : anim ? 'Shot in play'
       : playing ? (!act ? 'Waiting' : rising ? 'Balloon rising' : ascent ? 'Ready to release' : 'Your turn')
       : match?.phase === 'shop' ? 'Shop' : '');
@@ -571,7 +575,7 @@ function start(root: HTMLElement) {
     // The "what to do now" line: one instruction, and a link to that step on the page.
     const now = playing && act && p ? (rising ? 'Wait for the balloon to reach the top.' : ascent
       ? 'Press Release rocket when the marker is in the center.'
-      : `${p.name}: aim at the gold ring, then press Launch balloon.`)
+      : `${p.name}: aim at another crew, then press Launch balloon.`)
       : playing && wait ? wait
       : match?.phase === 'shop' && !banner && !howto ? 'Each crew chooses rockets, then presses Done.'
       : '';
@@ -628,7 +632,7 @@ function start(root: HTMLElement) {
 
   function howtoHtml() {
     return `<h3>How to play</h3>
-      <p>Wind carries the balloon, then bends the rocket and drifts the gold ring. Aim at the ring, set power, launch the balloon, and release the rocket at the top. Outside in, the rings score 2, 4, 6 and 10.</p>
+      <p>Aim at another crew’s balloon or pad. Launch your balloon, then release in the green zone. Score exactly what you have left to win.</p>
       <div class="row"><button type="button" class="go big" data-act="howto">Back to the hill</button></div>`;
   }
 
@@ -648,7 +652,7 @@ function start(root: HTMLElement) {
         <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     }
     return `<div class="logo">${patch('rockoon', 'Rockoon Battle')}</div><h3 class="title">Rockoon Battle</h3>
-      <p>Lift off from the hillside. Send your rocket through the sky ring. Highest score after the last round wins.</p>
+      <p>Score on another crew’s balloon or pad. Start on 501 and reach exactly zero to win.</p>
       <div class="row col"><button type="button" class="go big" data-act="to-local">${icon('crew')} Play on this computer</button><button type="button" class="go big alt" data-act="to-online">${icon('globe')} Play online</button></div>`;
   }
 
@@ -680,7 +684,7 @@ function start(root: HTMLElement) {
 
   function scoresHtml() {
     return `<ol class="round-scores" aria-label="Standings">${[...match!.players].sort((a, b) => b.score - a.score)
-      .map(p => `<li><h4><i style="background:${p.color}" aria-hidden="true"></i>${esc(p.name)}</h4><dl><div><dt>Points</dt><dd>${p.score}</dd></div><div><dt>Bullseyes</dt><dd>${p.bullseyes}</dd></div><div><dt>Credits</dt><dd>${p.credits}</dd></div></dl></li>`).join('')}</ol>`;
+      .map(p => `<li><h4><i style="background:${p.color}" aria-hidden="true"></i>${esc(p.name)}</h4><dl><div><dt>Left</dt><dd>${pointsLeft(p.score)}</dd></div><div><dt>Scored</dt><dd>${p.score}</dd></div><div><dt>Credits</dt><dd>${p.credits}</dd></div></dl></li>`).join('')}</ol>`;
   }
 
   function shopHtml() {
@@ -783,9 +787,9 @@ function start(root: HTMLElement) {
     host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], rounds: roundsFor(order.length), order, names };
     mine = order;
     mode = 'local';
-    match = Room.matchFor(host);
+    match = Room.matchFor(host, '501');
     banner = null; shopPick = {}; paused = false; lastTurnKey = '';
-    say('Round 1. Aim at the gold ring, then launch the balloon.');
+    say('Round 1. Aim at another crew, then launch the balloon.');
     bringIntoView();
     step();
   }
@@ -865,8 +869,8 @@ function start(root: HTMLElement) {
     // the same tab, nothing else.)
     firstLive = true; notLiveSince = null;
     try {
-      rejoiningRoom = sessionStorage.getItem('rockoon-room') === code;
-      sessionStorage.setItem('rockoon-room', code);
+      rejoiningRoom = sessionStorage.getItem('rockoon-501-room') === code;
+      sessionStorage.setItem('rockoon-501-room', code);
     } catch { rejoiningRoom = false; }
     const thisLink: RoomLink = link = new RoomLink(code, {
       status(s: LinkStatus, detail?: string) {
@@ -962,7 +966,7 @@ function start(root: HTMLElement) {
     // (nothing recorded yet, as when this screen starts it) is not.
     if (carriers.some(([, s]) => Room.sameHost(host, s.host) && (Object.keys(s.log ?? {}).length || Object.keys(s.shopLog ?? {}).length))) catchUpUntil = Date.now() + 30_000;
     // Catch up without animating everything that already happened.
-    match = Room.replay(host, snaps, roomView()).match;
+    match = Room.replay(host, snaps, roomView(), '501').match;
     say(host.order.includes(me) ? 'The game has started.' : 'The game has started. You are watching.');
   }
 
@@ -985,7 +989,7 @@ function start(root: HTMLElement) {
     link?.stop(); link = null; shareUrl = null;
     joinAttempt++; joining = false;
     releaseSeat?.(); releaseSeat = null; keepSeat = null;
-    try { sessionStorage.removeItem('rockoon-room'); } catch { /* storage blocked */ }
+    try { sessionStorage.removeItem('rockoon-501-room'); } catch { /* storage blocked */ }
     mode = 'menu'; menuStep = 'home'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
     snaps.clear(); seen.clear(); mine = []; me = ''; lastTurnKey = '';
     pauseBtn.setAttribute('aria-pressed', 'false');

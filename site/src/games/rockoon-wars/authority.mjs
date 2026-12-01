@@ -15,9 +15,9 @@ const knownWeapon = id => typeof id === 'string' && Object.hasOwn(WEAPON, id);
 const inRange = (value, hi) => Number.isInteger(value) && value >= 0 && value <= hi;
 const error = (status, error) => ({ status, body: { error } });
 
-function newRoom(now) {
+function newRoom(now, rules) {
   return { expires: now + ROOM_LIFETIME_MS, creator: null, seats: [], host: null, match: null,
-    actions: [], picks: {}, rising: null, deadline: null, awaitingReady: false };
+    actions: [], picks: {}, rising: null, deadline: null, awaitingReady: false, ...(rules && { rules }) };
 }
 
 function addSeat(room, now, ticket = randomHex(24)) {
@@ -60,7 +60,8 @@ function command(room, seat, input, now) {
         !players.every(id => room.seats.some(current => current.player === id))) return 'The lobby changed. Review the crew list and try Start again.';
     const order = players;
     const names = Object.fromEntries(room.seats.filter(s => order.includes(s.player)).map(s => [s.player, s.callsign]));
-    room.host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], order, names, rounds: Math.max(3, order.length) };
+    room.host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], order, names, rounds: Math.max(3, order.length),
+      ...(room.rules && { rules: room.rules }) };
     room.match = matchFor(room.host);
     room.deadline = now + SHOP_MS;
   } else if (room.match && input.version === room.actions.length) {
@@ -98,8 +99,9 @@ function snapshot(room) {
 export function handleRoom(previous, input, now) {
   let room = previous && previous.expires > now ? previous : null;
   if (!room && input.kind !== 'create') return { room, ...error(404, 'That room is closed or does not exist.') };
+  if (room && room.rules !== input.rules) return { room, ...error(404, 'That room uses a different ruleset.') };
   if (room && input.kind === 'create' && (!input.ticket || room.seats.find(s => s.player === room.creator)?.ticket !== input.ticket)) return { room, ...error(409, 'That room code is in use. Try creating a room again.') };
-  room ??= newRoom(now);
+  room ??= newRoom(now, input.rules);
   const joining = input.kind === 'join' || input.kind === 'create';
   const existing = room.seats.find(s => s.ticket === input.ticket);
   if (!joining && !existing) return { room, ...error(403, 'This seat could not be found. Join the room again.') };

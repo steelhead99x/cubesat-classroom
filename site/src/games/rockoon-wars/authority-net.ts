@@ -1,14 +1,14 @@
 // Same-origin link to the room's authoritative history. Each tab serializes its own requests,
 // keeping a command queued until the Worker replies. The room checks the phase of every retry.
 import { RoomLink as RelayLink } from './net';
-import { ROOM_PROTOCOL } from './room.mjs';
+import { AUTHORITY_NOTICE_NAMESPACE, CHECKOUT_RULES, ROOM_PROTOCOL } from './room.mjs';
 import type { NextAction } from './room.mjs';
 
 export type LinkStatus = 'off' | 'connecting' | 'live' | 'offline';
 export interface RoomState {
   creator: string;
   people: { player: string; callsign: string }[];
-  host: { order: string[]; names: Record<string, string>; rounds: number; seed: number } | null;
+  host: { order: string[]; names: Record<string, string>; rounds: number; seed: number; rules?: typeof CHECKOUT_RULES } | null;
   actions: Extract<NextAction, { kind: 'fire' | 'skip' | 'shop' }>[];
   waiting: Extract<NextAction, { kind: 'wait' | 'over' }>;
   rising: string | null;
@@ -63,7 +63,7 @@ export class RoomLink {
         if (!this.#busy && !this.#retryDelay) this.#schedule();
       },
       leave: id => { this.#seen.delete(id); },
-    }, undefined, undefined, 'rockoon-authority-notices');
+    }, undefined, undefined, AUTHORITY_NOTICE_NAMESPACE);
     this.#relay = relay;
     void relay.start();
   }
@@ -75,7 +75,7 @@ export class RoomLink {
       turns: {}, shops: {}, notice: ++this.#notice });
   }
 
-  constructor(room: string, events: Events) {
+  constructor(room: string, events: Events, private readonly rules: typeof CHECKOUT_RULES = CHECKOUT_RULES) {
     this.room = room;
     this.#events = events;
   }
@@ -90,7 +90,7 @@ export class RoomLink {
     const sentAt = performance.now();
     const response = await fetch('/api/games/rockoon-room', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...input, room: this.room, ticket: this.ticket }),
+      body: JSON.stringify({ ...input, kind: `${this.rules}:${input.kind}`, room: this.room, ticket: this.ticket }),
       credentials: 'same-origin', cache: 'no-store',
       signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(8_000)]),
     });

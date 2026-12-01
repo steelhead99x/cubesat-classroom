@@ -30,9 +30,9 @@ const labs = [
   { name: 'Printable CubeSat', text: 'Explore the AMSAT CubeSatSim frame and the classroom payload plate.', href: base + '/hardware/', action: 'Find the print files' },
 ];
 const practice = {
-  beginner: ['Press Ask for a reading. Write down the temperature and its unit.', 'Press Take pictures. Check how many frames arrive.'],
-  intermediate: ['Press Start video. Pause contact after two frames. Record the final count.', 'Restore contact and run the video again. Compare the counts.'],
-  professional: ['Press Get sensor reading. Copy the capture timestamp from Raw telemetry and the reply ID from the log.', 'Take two more readings. Use the log to find the mean and range of the round-trip times.'],
+  beginner: ['Press Ask for a reading. Write down the temperature and its unit.', 'Press Take pictures. Count the frames that arrive.'],
+  intermediate: ['Press Start video. Pause contact after two frames and record the final count.', 'Restore contact and start the video again. Compare the counts.'],
+  professional: ['Press Get sensor reading. Find the capture timestamp in Raw telemetry and the reply ID in the log.', 'Take two more readings. Calculate the mean and range of the round-trip times.'],
 };
 ---
 <Base
@@ -90,24 +90,34 @@ const practice = {
     </div>
   </section>
 
-  <div class="section-band" id="demo">
-    <section class="shell py-12 sm:py-16" aria-labelledby="simulator-title">
-      <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
+  <section class="section-band" id="demo" aria-labelledby="simulator-title">
+    <div class="shell demo-shell">
+      <header class="demo-header">
         <div>
           <h2 id="simulator-title">Ground station simulator</h2>
-          <p class="mt-2 text-muted">Practise with simulated readings and a test camera.</p>
+          <p>Read sensors and take pictures in your browser.</p>
         </div>
-        <LevelPicker />
-      </div>
-      <div class="practice-note mb-5">
-        <h3>Try this</h3>
-        {Object.entries(practice).map(([level, steps]) => <ol data-show={level} class="mt-2 list-decimal space-y-1 pl-5">{steps.map(step => <li>{step}</li>)}</ol>)}
-      </div>
+        <nav class="demo-nav" aria-label="Practice shortcuts">
+          <a href="#station-controls"><span set:html={icon('dish', 18)} />Station controls</a>
+          <a href="#pedal-pass"><span set:html={icon('knob', 18)} />Pedal trainer</a>
+          <a href={base + '/games/'}><span set:html={icon('trophy', 18)} />Games</a>
+        </nav>
+      </header>
+      <details class="practice-note">
+        <summary>Practice steps and levels</summary>
+        <div class="practice-body">
+          <LevelPicker />
+          <div>
+            <p>Keep a pencil and paper for your notes.</p>
+            {Object.entries(practice).map(([level, steps]) => <ol data-show={level} class="list-decimal space-y-1 pl-5">{steps.map(step => <li>{step}</li>)}</ol>)}
+          </div>
+        </div>
+      </details>
       <StationDemo heading={false} anchor="station-controls" />
-      <a class="tap mt-3 text-accent" href={base + '/quests/first-contact/'}>Open the sensor lesson</a>
+      <a class="tap mt-2 text-accent" href={base + '/quests/first-contact/'}>Open the first contact lesson</a>
       <PedalLab />
-    </section>
-  </div>
+    </div>
+  </section>
 
   <section id="labs" class="shell scroll-mt-6 py-12 sm:py-16" aria-labelledby="labs-title">
     <div class="home-section-grid">
@@ -197,8 +207,23 @@ const practice = {
   .activity-icon { display: grid; place-items: center; width: 2.35rem; height: 2.35rem; color: var(--color-accent); background: var(--color-mist); border-radius: .3rem; }
   .activity-arrow { color: var(--color-flag-ink); }
   .home-section-grid { display: grid; gap: clamp(1.3rem, 4vw, 3.5rem); align-items: start; }
-  .practice-note, .home-resource { border: 1px solid var(--color-line); border-radius: var(--surface-radius); background: var(--color-paper); padding: 1.1rem; }
-  .practice-note { border-inline-start: 3px solid var(--color-flag); }
+  .demo-shell { padding-block: clamp(1.1rem, 3vw, 3rem); }
+  .demo-header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .65rem 1.35rem; margin-bottom: .65rem; }
+  .demo-header p { margin: .35rem 0 0; color: var(--color-muted); }
+  .demo-nav { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .demo-nav a {
+    display: inline-flex; align-items: center; min-height: 2.75rem; gap: .3rem; padding: .25rem .6rem;
+    border: 1px solid var(--color-line); border-radius: .35rem; background: var(--color-paper);
+    color: var(--color-ink); font-size: .875rem; font-weight: 700; text-decoration: none;
+  }
+  .demo-nav a:hover { border-color: var(--color-accent); color: var(--color-accent); }
+  .demo-nav a span { display: grid; place-items: center; color: var(--color-accent); }
+  .practice-note, .home-resource { border: 1px solid var(--color-line); border-radius: var(--surface-radius); background: var(--color-paper); }
+  .practice-note { margin-bottom: .65rem; border-inline-start: 3px solid var(--color-flag); }
+  .practice-note summary { min-height: 2.75rem; padding: .55rem .8rem; cursor: pointer; font-weight: 700; }
+  .practice-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .7rem 1.6rem; padding: .15rem .8rem .8rem; font-size: .9rem; }
+  .practice-body p { margin: 0 0 .25rem; color: var(--color-muted); }
+  .home-resource { padding: 1.1rem; }
   .home-resource h2 { font-size: 1.35rem; }
   .home-resource p { margin: .55rem 0 .25rem; color: var(--color-muted); }
   @media (min-width: 52rem) {
@@ -209,5 +234,11 @@ const practice = {
   @media (max-width: 32rem) {
     .hero-model { justify-self: start; width: min(100%, 19rem); }
     .model-image img { width: min(100%, 15rem); }
+  }
+  @media (max-width: 28rem) {
+    .demo-nav a span { display: none; }
+  }
+  @media (max-width: 24rem) {
+    .demo-nav a { padding-inline: .45rem; font-size: .8125rem; }
   }
 </style>

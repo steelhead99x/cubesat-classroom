@@ -12,18 +12,21 @@ import { siteOrigin } from '../../origin';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
-<Base title="Rockoon Battle | CubeSat Classroom games" description="Launch a balloon from the ground and send its rocket through a sky ring. Play on one computer or online with an invite." canonical={siteOrigin + '/games/rockoon-wars/'}>
+<Base title="Rockoon Battle | CubeSat Classroom games" description="Launch your balloon and play a head-to-head 501 match. Hit another crew’s setup and reach exactly zero to win." canonical={siteOrigin + '/games/rockoon-wars/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
   <div class="shell game-page game-rockoon">
     <div class="play-shell">
     <nav class="crumbs" aria-label="Breadcrumb"><a href={base + '/'}>Home</a><span aria-hidden="true">›</span><a href={base + '/games/'}>Games</a><span aria-hidden="true">›</span><span aria-current="page">Rockoon Battle</span><a class="debrief-jump" href="#game-debrief">Debrief <span aria-hidden="true">↓</span></a></nav>
-    <GameHeading name="Rockoon Battle" art="rockoon">Lift your balloon, then aim and fire at the moving ring. Hit the center for 10 points.</GameHeading>
+    <GameHeading name="Rockoon Battle" art="rockoon">Challenge another crew. Start on 501 and hit exactly zero to win.</GameHeading>
 
     <section class="rw mt-5" data-rw data-playing="false" aria-labelledby="rw-title">
       <h2 id="rw-title" class="sr-only">Game</h2>
       <div class="bar">
         <ol class="board" data-board aria-label="Players" tabindex="0"></ol>
-        <span class="round" data-round></span><span class="turn-clock" data-turn-clock aria-label="Turn time remaining" hidden></span>
+        <div class="match-meta">
+          <span class="round" data-round></span>
+          <span class="turn-clock" data-turn-clock aria-label="Turn time remaining" hidden></span>
+        </div>
         <div class="tools">
           <button type="button" data-help aria-label="How to play" title="How to play" set:html={icon('help')} />
           <button type="button" data-sound aria-pressed="false" aria-label="Sound effects" title="Sound effects off (M)" set:html={icon('sound-off')} />
@@ -35,29 +38,27 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       <div class="turn-guide">
         <span class="turn-phase" data-turn-phase hidden></span>
         <p class="now" data-now></p>
-        <p class="last-shot" data-last-shot hidden></p>
+        <div class="last-shot" data-last-shot-panel hidden><strong>Last shot</strong><p data-last-shot></p></div>
       </div>
       <div class="play-layout">
       <div class="stage">
-        <canvas tabindex="0" aria-label="Launch field. On your turn, drag from your rockoon to aim." aria-describedby="rw-keys"></canvas>
+        <canvas tabindex="0" aria-label="Launch field with each crew’s balloon and pad. On your turn, drag from your rockoon to aim." aria-describedby="rw-keys"></canvas>
         <div class="toast" data-toast aria-hidden="true"></div>
         <p class="net" data-net aria-live="polite"></p>
-        <p class="sideways" aria-hidden="true">↻ Turn your phone sideways for a bigger view</p>
         <div class="overlay" data-overlay hidden></div>
       </div>
       <div class="instruments">
-      <p class="air" data-air hidden></p>
-      <details data-pressure hidden><summary>Barometer challenge</summary>
-        <p>Will the balloon reach release above or below 900 hPa? Pick a forecast and compare with the crew.</p>
-        <button type="button" data-forecast="high">900 hPa or higher</button>
-        <button type="button" data-forecast="low">Below 900 hPa</button>
-        <p data-forecast-result role="status"></p>
-      </details>
+      <ol class="shot-steps" aria-label="Shot progress" data-shot-steps hidden>
+        <li>Balloon</li><li>Release</li><li>Result</li>
+      </ol>
       <div class="controls play-controls" data-controls role="group" aria-label="Aim and launch">
-      <div class="accuracy" data-accuracy hidden>
-        <span>Release in the center</span>
-        <div class="accuracy-track" aria-hidden="true"><i data-accuracy-marker></i></div>
-      </div>
+        <div class="lift" data-lift hidden>
+          <span>Balloon ascent</span><progress aria-label="Balloon ascent" max="1" value="0" data-lift-progress></progress>
+        </div>
+        <div class="accuracy" data-accuracy hidden>
+          <div class="accuracy-label"><span>Release timing</span><strong data-timing-label>Wait for center</strong></div>
+          <div class="accuracy-track" aria-hidden="true"><i data-accuracy-marker></i></div>
+        </div>
         <div class="grp">
           <button type="button" data-adj="angle:1" aria-label="Aim more to the left">◀</button>
           <div class="val"><small>Aim</small><b data-angle>—</b></div>
@@ -72,6 +73,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <button type="button" data-fire class="fire">Launch balloon</button>
         <p class="wait" data-wait aria-hidden="true"></p>
       </div>
+      <p class="target-legend" data-target-legend hidden><Fragment set:html={icon('balloon', 17)} /> Balloon 40 or 60 <span>·</span> Near a pad 1–20 <span>·</span> <strong>Exact zero wins</strong></p>
+      <details data-pressure hidden><summary>Barometer challenge</summary>
+        <p class="air" data-air></p>
+        <p>Will the balloon reach release at 900 hPa or above, or below 900 hPa?</p>
+        <button type="button" data-forecast="high">900 hPa or higher</button>
+        <button type="button" data-forecast="low">Below 900 hPa</button>
+        <p data-forecast-result role="status"></p>
+      </details>
       </div>
       </div>
       <p class="sr-only" data-status role="status" aria-live="polite"></p>
@@ -86,7 +95,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <h2 id="know-title">Good to know</h2>
         <ul class="mt-3 list-disc space-y-1.5 pl-5">
           <li>Each crew has 15 seconds to launch and release. Release in the green part of the accuracy meter to keep your aim.</li>
-          <li>Target rings score 2, 4, 6 or 10 points, and a near scan scores 1. Each point earns 50 credits, and everyone starts with {START_CREDITS}. A match has three rounds, or one per crew with four crews, so every crew launches once from every spot on the hill.</li>
+          <li>Hits on another crew subtract points from your total. If a shot would take you below zero, it busts and your total stays put. When your total is low, land farther from the other pad to score fewer points.</li>
+          <li>Each crew gets three launches per round and starts with {START_CREDITS} shop credits. Valid points earn shop credits.</li>
           <li>The barometer reads from pad to release. Altitudes are simulated metres above sea level, and pressure follows the <a href="https://www.weather.gov/index.php/ama/conversions">standard atmosphere</a>. Local weather can give a different reading.</li>
           <li><strong>Online:</strong> players get random names like GS-AB1. There is no chat.</li>
         </ul>
@@ -95,7 +105,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <h2 id="arms-title">The shop</h2>
         <ul class="mt-3 list-disc space-y-1.5 pl-5">
           {WEAPONS.map(w => (
-            <li><strong>{w.name}:</strong> {w.price ? `${w.pack} for ${w.price} credits` : 'free, never runs out'}. Scan range beyond the ring: {w.radius} pixels. Ground impact: {w.impact.name.toLowerCase()}.</li>
+            <li><strong>{w.name}</strong> · {w.price ? `${w.pack} for ${w.price} credits` : 'free, never runs out'}. Ground scan range: {w.radius} pixels. Ground impact: {w.impact.name.toLowerCase()}.</li>
           ))}
         </ul>
       </section>
@@ -128,11 +138,23 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .turn-guide { display:flex; align-items:baseline; flex-wrap:wrap; gap:.3rem .6rem; padding:.4rem .7rem; border-bottom:1px solid var(--line); border-inline-start:2px solid #c44b5b; background:#132942; }
   .turn-guide:not(:has(.turn-phase:not([hidden]), .now:not(:empty), .last-shot:not([hidden]))) { display:none; }
   .turn-phase { flex:none; padding:.12rem .38rem; background:#d7e7fb; border-radius:.25rem; color:#192f4b; font:700 .73rem/1.4 var(--font-mono); }
-  .last-shot { flex:0 0 100%; margin:0; color:#c6d8ee; font-size:.78rem; line-height:1.3; }
+  .last-shot { display:flex; flex-wrap:wrap; flex:0 0 100%; align-items:baseline; column-gap:.45rem; color:#d7e6f7; font-size:.8rem; line-height:1.35; }
+  .last-shot[hidden], .shot-steps[hidden], .target-legend[hidden], .lift[hidden], .accuracy[hidden], details[hidden] { display:none; }
+  .last-shot strong { color:#ffdf86; }
+  .last-shot p { margin:0; }
   @media (orientation:landscape) and (max-height:540px) { .turn-guide { display:none; } }
-  .accuracy { grid-column: 1 / -1; padding:.35rem .75rem; font-weight:700; }
+  .shot-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.25rem; margin:.55rem .55rem 0; padding:0; list-style:none; font-size:.76rem; }
+  .shot-steps li { padding:.27rem .4rem; color:#c6d8ee; text-align:center; border-bottom:2px solid #45627d; }
+  .shot-steps li[aria-current="step"] { background:#1a3855; border-color:#ffc96b; color:white; font-weight:750; }
+  .lift,.accuracy { grid-column:1/-1; padding:.25rem .5rem; font-size:.83rem; }
+  .lift progress { display:block; width:100%; height:.6rem; margin-top:.25rem; accent-color:#85bfed; }
+  .accuracy-label { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.25rem .5rem; }
+  .accuracy-label strong { color:#ffdb91; }
+  [data-centered="true"] .accuracy-label strong { color:#b4fac9; }
   .accuracy-track { position:relative; margin-top:.2rem; height:.8rem; border-radius:.4rem; background:linear-gradient(90deg,#aa465c 0 42%,#76e7a2 42% 58%,#aa465c 58%); }
   .accuracy-track i { position:absolute; left:0; top:-.15rem; width:.24rem; height:1.1rem; background:white; box-shadow:0 0 0 1px #0b1240; transform:translateX(-50%); }
+  .target-legend { display:flex; align-items:center; flex-wrap:wrap; gap:.18rem .35rem; margin:.55rem .65rem; color:#c6d8ee; font-size:.76rem; }
+  .target-legend strong,.target-legend :global(svg) { color:#ffd98c; }
   .rw-h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); }
   .rw {
     --ink: #edf4ff; --panel: #18334f; --line: #3e5b7c; --gold: #ffd23f;
@@ -153,7 +175,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .board :global(li.out) { opacity: .45; }
   .board :global(.cr), .board :global(.pt) { display: inline-flex; align-items: center; gap: .25rem; font: 600 .8rem var(--font-mono); }
   .board :global(.ico) { color: var(--gold); }
+  .board :global(.left) { color:#c6d8ee; font:.65rem var(--font-sans); }
   .round { font: 700 .8rem var(--font-mono); opacity: .8; white-space: nowrap; }
+  .match-meta { display:flex; align-items:center; gap:.5rem; }
+  .match-meta:has(.round:empty):has(.turn-clock[hidden]) { display:none; }
   .tools { display: flex; flex: none; gap: .3rem; }
   .tools button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .6rem; background: var(--panel); border: 1px solid var(--line); line-height: 1; }
   .tools button:hover { background: #1d2b6b; }
@@ -165,12 +190,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); opacity: 0; pointer-events: none; padding: .6rem 1.4rem; border-radius: 999px; background: rgb(8 12 36 / .8); border: 3px solid var(--c, var(--gold)); font: 900 clamp(1.3rem, 4.5vw, 2.2rem)/1.1 var(--font-sans); white-space: nowrap; text-shadow: 0 2px 0 rgb(0 0 0 / .4); }
   .toast :global(small) { display: block; margin-top: .3rem; max-width: min(80vw, 28rem); white-space: normal; font: 700 clamp(.8rem, 2.6vw, 1rem)/1.3 var(--font-sans); text-align: center; color: #e8ecff; }
   .net { position: absolute; left: .6rem; bottom: .4rem; margin: 0; font-size: .75rem; opacity: .75; pointer-events: none; }
-  .sideways { display: none; position: absolute; top: 3.4rem; left: 50%; transform: translateX(-50%); margin: 0; font-size: .8rem; padding: .2rem .7rem; border-radius: 999px; background: rgb(8 12 36 / .55); white-space: nowrap; pointer-events: none; }
-  @media (orientation: portrait) and (max-width: 600px) { .rw[data-playing="true"] .sideways { display: block; } }
   /* Portrait phones: the world is wide, so give it a sky-sized stage instead of a tall empty one while playing. */
   @media (orientation: portrait) and (max-width: 600px) {
     .rw[data-playing="true"]:not(:fullscreen) { height: auto; min-height: 0; }
-    .rw[data-playing="true"]:not(:fullscreen) .stage { flex: none; aspect-ratio: 640 / 540; }
+    .rw[data-playing="true"]:not(:fullscreen) .stage { flex:none; aspect-ratio:640 / 455; }
   }
 
   /* Menus, the shop and results: a card over the (dimmed) playfield. */
@@ -246,6 +269,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .rocket .val b { font: 800 1rem var(--font-sans); }
   .rocket .ico { display: grid; }
   .fire { min-height: 52px; border-radius: .8rem; border: 0; background: #a73448; box-shadow: inset 0 0 0 1px #e07c87; font-size: 1rem !important; font-weight: 800 !important; letter-spacing: .01em; }
+  [data-centered="true"] .fire { background:#216240; box-shadow:inset 0 0 0 1px #81d8a7; }
   .fire:active:not([aria-disabled="true"]):not(:disabled) { transform: translateY(2px); box-shadow: inset 0 0 0 2px #f5b8c0; }
   .controls button:disabled, .fire[aria-disabled="true"] { opacity: .45; }
   /* After a while at the release point the button pulses (a steady ring with reduced motion). */
@@ -257,7 +281,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     .grp { grid-template-columns: 3rem 4.4rem 3rem; }
   }
   @media (max-width: 720px) {
-    .round { display: none; }
+    .bar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem .5rem; }
+    .match-meta { justify-self:end; flex-wrap:wrap; justify-content:flex-end; }
+    .tools { grid-column:1/-1; justify-self:end; }
+    .board :global(li) { padding-inline:.42rem; }
     .board :global(.cr) { display: none; }
   }
   @media (max-width: 360px) {

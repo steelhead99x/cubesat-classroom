@@ -4,6 +4,7 @@ import panelMark from '../assets/classroom-mark-reversed.svg?url';
 import board from '../../../hardware/sdr-receiver/kicad/csc-r1-top.png';
 import { repo } from '../hubs.mjs';
 import { EXPERIMENTS } from '../lib/pedal.mjs';
+import { icon } from '../games/icons.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const wiki = (slug: string) => `${base}/wiki/${slug}/`;
@@ -30,8 +31,55 @@ const parts = [
   <p class="mt-2 max-w-2xl text-muted">Practice on the CSC-R1P satellite receiver before you use the pedal. Start with the bench setup, then follow a satellite pass. Both are desk simulations.</p>
   <div class="console mt-4">
     <header><img src={panelMark} width="44" height="44" alt="" /><strong>CSC-R1P / RECEIVER LAB</strong></header>
-    <p id="pedal-task" aria-live="polite">1 of 3 · Tap ENGAGE to unmute the receiver.</p>
     <div class="rig">
+      <section class="operating" id="pedal-pass" aria-labelledby="pedal-controls-title">
+        <h3 id="pedal-controls-title">Receiver controls</h3>
+        <div class="tuning" role="group" aria-label="Tune receiver">
+          <button type="button" data-down aria-label="Tune down">−</button>
+          <div class="dial">
+            <span class="control-label" aria-hidden="true">TUNE</span>
+            <output data-display aria-live="off"><span data-display-frequency>145.795 MHz</span><span data-display-detail> · muted</span></output>
+          </div>
+          <button type="button" data-up aria-label="Tune up">+</button>
+        </div>
+        <div class="output-switches" role="group" aria-label="Receiver audio">
+          <button type="button" data-engage aria-pressed="false"><span class="led" aria-hidden="true"></span>ENGAGE</button>
+          <button type="button" data-monitor aria-pressed="false" aria-describedby="pedal-monitor-help"><Fragment set:html={icon('sound-on', 18)} /> Audio monitor</button>
+        </div>
+        <p id="pedal-monitor-help" class="monitor-state" data-monitor-state="off" role="status">Audio monitor off. Turn it on to listen.</p>
+        <p data-monitor-error class="note" role="status"></p>
+
+        <div class="controls">
+          <div class="setting"><label for="pedal-band">BAND</label><select id="pedal-band" data-band><option value="2">2 m</option><option value="70">70 cm</option></select></div>
+          <div class="setting"><label for="pedal-gain">GAIN</label><input id="pedal-gain" data-gain type="range" min="0" max="42" step="1" value="0" aria-valuetext="0 dB" /><output for="pedal-gain" data-gain-label aria-live="off">0 dB (×1)</output></div>
+          <div class="setting"><label for="pedal-level">LEVEL</label><input id="pedal-level" data-volume type="range" min="0" max="100" value="25" aria-valuetext="25%" /><output for="pedal-level" data-level-label aria-live="off">25%</output></div>
+        </div>
+
+        <div class="pass" data-pass-panel>
+          <h4>Pass mode</h4>
+          <p class="note">Follow the 145.800 MHz beacon as it drifts. The pass runs 20 times faster than real time.</p>
+          <div class="actions"><button type="button" data-pass-start>Start a pass</button><button type="button" data-step aria-pressed="false">TUNE step: 5 kHz</button><button type="button" data-pass-pause hidden>Pause pass</button></div>
+          <output data-pass-readout aria-live="off">For your first pass, turn on ENGAGE and choose 1 kHz steps.</output>
+          <p data-pass-guide role="status"></p>
+          <svg class="sky" viewBox="0 0 400 60" preserveAspectRatio="none" role="img" aria-label="Elevation of the simulated satellite over the pass" hidden><path data-sky-path d="M0 60" fill="none" stroke="#7092b7" vector-effect="non-scaling-stroke"/><circle data-sky-sat cx="-10" cy="60" r="4" fill="#ffd36b"/></svg>
+          <p data-pass-result role="status"></p>
+          <figure class="pass-chart" data-pass-chart hidden>
+            <svg viewBox="0 0 400 120" preserveAspectRatio="none" role="img" aria-labelledby="pass-chart-label">
+              <title id="pass-chart-label">After the pass: the satellite's Doppler shift against your tuning. The shaded band is what you could hear.</title>
+              <g data-pass-chart-body></g>
+            </svg>
+            <figcaption><span class="k dop"></span>satellite (Doppler) <span class="k you"></span>your tuning ±1.5 kHz <span class="k miss"></span>not heard · desk simulation</figcaption>
+          </figure>
+          <p data-pass-tip class="pass-tip"></p>
+        </div>
+
+        <div class="bench">
+          <h4>Bench setup</h4>
+          <p id="pedal-task" aria-live="polite">1 of 3 · Tap ENGAGE to unmute the receiver.</p>
+          <div class="actions"><button type="button" data-check aria-describedby="pedal-task">Check setting</button><button type="button" data-reset>Restart</button></div>
+          <p data-feedback role="status"></p>
+        </div>
+      </section>
       <figure class="pedal">
         <svg data-pedal viewBox="-34 -50 134 182" role="img" aria-labelledby="pedal-svg-title">
           <title id="pedal-svg-title">Top view of the CSC-R1P pedal. GAIN, TUNE and LEVEL knobs in a row at the top, the OLED display under them, the ENGAGE light, the BAND toggle and the ENGAGE footswitch at the bottom. The OUT jack is on the left side, the antenna input on the right, and the 9 V jack, USB-C and Wi-Fi antenna on the top end.</title>
@@ -106,62 +154,26 @@ const parts = [
           </g>
           <text class="face" x="32.75" y="116.5" text-anchor="middle">ENGAGE</text>
         </svg>
-        <figcaption>Drawn to scale from the <a href={pedalDoc}>pedal’s drilling template</a> on a 125B box, 121 × 66 mm: knobs up top, footswitch at the bottom, signal flowing right to left. Drag a knob sideways to turn it, tap BAND or stomp ENGAGE. In pass mode, tap TUNE to switch between 5 kHz and 1 kHz steps.</figcaption>
+        <figcaption>Drag the knobs sideways. Tap BAND or ENGAGE. During a pass, tap TUNE to change the step size. The 121 × 66 mm case is drawn from the <a href={pedalDoc}>pedal’s drilling template</a>.</figcaption>
       </figure>
-      <div class="rig-controls">
-        <div class="operating" id="pedal-pass">
-          <div class="operating-heading">
-            <h3>Receiver controls</h3>
-            <output data-display aria-live="off">145.795 MHz · muted</output>
+      <div class="diagnostics">
+        <div class="traces">
+          <div class="scope">
+            <h3>Output waveform</h3>
+            <svg viewBox="0 0 400 80" preserveAspectRatio="none" role="img" aria-label="Simulated receiver waveform"><path d="M0 40H400 M100 0V80 M200 0V80 M300 0V80" stroke="#264239" fill="none" vector-effect="non-scaling-stroke"/><polyline data-wave points="0,40 400,40" fill="none" stroke="#8dffb6" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
           </div>
-          <div class="tuning">
-            <fieldset><legend>TUNE</legend><div class="actions"><button data-down aria-label="Tune down">−</button> <button data-up aria-label="Tune up">+</button></div></fieldset>
-            <button data-engage aria-pressed="false">ENGAGE</button>
+          <div class="spectrum">
+            <h3>Receiver spectrum</h3>
+            <svg viewBox="0 0 400 64" preserveAspectRatio="none" role="img" aria-labelledby="spec-label">
+              <title id="spec-label">Spectrum around the tuning: the shaded window is what the receiver hears, the spike is the satellite's carrier.</title>
+              <rect data-pb x="185" y="0" width="30" height="52" fill="#1d4a33"/>
+              <line x1="200" x2="200" y1="0" y2="52" stroke="#8dffb6" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>
+              <polyline data-spec-noise points="0,48 400,48" fill="none" stroke="#3f6f56" vector-effect="non-scaling-stroke"/>
+              <line data-spec-carrier x1="-10" x2="-10" y1="48" y2="10" stroke="#ffd36b" stroke-width="3" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <div class="spec-axis"><span>−20 kHz</span><span>tuned here</span><span>+20 kHz</span></div>
+            <p data-spec-note class="spec-note">The carrier is 5 kHz above your tuning, outside the window.</p>
           </div>
-          <div class="monitor">
-            <button type="button" data-monitor aria-pressed="false" aria-describedby="pedal-monitor-help">Audio monitor <span aria-hidden="true" data-monitor-state>off</span></button>
-            <p id="pedal-monitor-help" class="note">Listen for static or the carrier. ENGAGE and LEVEL control the output.</p>
-            <p data-monitor-error class="note" role="status"></p>
-          </div>
-          <div class="pass" data-pass-panel>
-            <h3>Pass mode</h3>
-            <p class="note">Follow the 145.800 MHz beacon as it drifts. The pass runs 20 times faster than real time.</p>
-            <div class="actions"><button data-pass-start>Start a pass</button><button data-step aria-pressed="false">TUNE step: 5 kHz</button><button data-pass-pause hidden>Pause pass</button></div>
-            <output data-pass-readout aria-live="off">For your first pass, turn on ENGAGE and choose 1 kHz steps.</output>
-            <p data-pass-guide role="status"></p>
-            <svg class="sky" viewBox="0 0 400 60" preserveAspectRatio="none" role="img" aria-label="Elevation of the simulated satellite over the pass" hidden><path data-sky-path d="M0 60" fill="none" stroke="#7092b7" vector-effect="non-scaling-stroke"/><circle data-sky-sat cx="-10" cy="60" r="4" fill="#ffd36b"/></svg>
-            <p data-pass-result role="status"></p>
-            <figure class="pass-chart" data-pass-chart hidden>
-              <svg viewBox="0 0 400 120" preserveAspectRatio="none" role="img" aria-labelledby="pass-chart-label">
-                <title id="pass-chart-label">After the pass: the satellite's Doppler shift against your tuning. The shaded band is what you could hear.</title>
-                <g data-pass-chart-body></g>
-              </svg>
-              <figcaption><span class="k dop"></span>satellite (Doppler) <span class="k you"></span>your tuning ±1.5 kHz <span class="k miss"></span>not heard · desk simulation</figcaption>
-            </figure>
-            <p data-pass-tip class="pass-tip"></p>
-          </div>
-          <div class="controls">
-            <label>BAND<select data-band><option value="2">2 m</option><option value="70">70 cm</option></select></label>
-            <label>GAIN <output data-gain-label aria-live="off">0 dB (×1)</output><input data-gain type="range" min="0" max="42" step="1" value="0" /></label>
-            <label>LEVEL <output data-level-label aria-live="off">25%</output><input data-volume type="range" min="0" max="100" value="25" /></label>
-          </div>
-          <div class="actions"><button data-check aria-describedby="pedal-task">Check setting</button><button data-reset>Restart</button></div>
-          <p data-feedback role="status"></p>
-        </div>
-        <div class="scope">
-          <h3>Output waveform</h3>
-          <svg viewBox="0 0 400 80" preserveAspectRatio="none" role="img" aria-label="Simulated receiver waveform"><path d="M0 40H400 M100 0V80 M200 0V80 M300 0V80" stroke="#264239" fill="none" vector-effect="non-scaling-stroke"/><polyline data-wave points="0,40 400,40" fill="none" stroke="#8dffb6" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
-        </div>
-        <div class="spectrum">
-          <svg viewBox="0 0 400 64" preserveAspectRatio="none" role="img" aria-labelledby="spec-label">
-            <title id="spec-label">Spectrum around the tuning: the shaded window is what the receiver hears, the spike is the satellite's carrier.</title>
-            <rect data-pb x="185" y="0" width="30" height="52" fill="#1d4a33"/>
-            <line x1="200" x2="200" y1="0" y2="52" stroke="#8dffb6" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>
-            <polyline data-spec-noise points="0,48 400,48" fill="none" stroke="#3f6f56" vector-effect="non-scaling-stroke"/>
-            <line data-spec-carrier x1="-10" x2="-10" y1="48" y2="10" stroke="#ffd36b" stroke-width="3" vector-effect="non-scaling-stroke"/>
-          </svg>
-          <div class="spec-axis"><span>−20 kHz</span><span>tuned here</span><span>+20 kHz</span></div>
-          <p data-spec-note class="spec-note">The carrier is 5 kHz above your tuning, outside the window.</p>
         </div>
         <div class="chain" role="group" aria-label="Signal chain, antenna to output. Tap a stage to see what it is doing.">
           <ol data-chain></ol>
@@ -227,13 +239,18 @@ const parts = [
   </div>
 </section>
 <style>
-  .console { background:#0b1b31; color:#dce8f5; border:1px solid #345370; border-radius:.65rem; padding:clamp(1rem,3vw,2rem); font-family:var(--font-mono); }
+  .console { background:#0b1b31; color:#dce8f5; border:1px solid #345370; border-radius:.65rem; padding:clamp(.75rem,2.5vw,1.65rem); font-family:var(--font-mono); }
   header,.actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-  header { letter-spacing:.09em; }
-  #pedal-task { margin:1rem 0; color:white; }
-  .rig { display:grid; gap:1.25rem; align-items:start; }
-  @media (min-width: 48rem) { .rig { grid-template-columns:minmax(14rem,19rem) 1fr; } }
-  .pedal { margin:0 auto; width:100%; max-width:19rem; }
+  header { letter-spacing:.07em; margin-bottom:.8rem; }
+  .rig { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; align-items:start; }
+  .diagnostics { min-width:0; }
+  .traces { display:grid; grid-template-columns:minmax(0,1fr); gap:.65rem; }
+  @media (min-width: 48rem) {
+    .rig { grid-template-columns:minmax(0,1fr) minmax(12rem,17.5rem); }
+    .diagnostics { grid-column:1/-1; }
+    .traces { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  .pedal { margin:0 auto; width:100%; max-width:19rem; padding:.6rem; border:1px solid #345370; border-radius:.5rem; background:#0d2037; }
   .pedal svg { display:block; width:100%; height:auto; touch-action:pan-y; user-select:none; }
   .pedal figcaption { margin-top:.5rem; font-size:.75rem; line-height:1.4; color:#b2c5da; font-family:var(--font-sans, inherit); }
   .pedal figcaption a { text-decoration:underline; }
@@ -250,37 +267,50 @@ const parts = [
   .hit:active [data-footswitch-cap] { transform:scale(.9); }
   [data-status-led] { transition:fill .15s; }
   .oled .tiny { font-size:2.3px; }
-  .rig-controls { min-width:0; }
-  .operating { padding:.8rem; background:#122842; border:1px solid #43617f; border-radius:.5rem; scroll-margin-top:8rem; }
-  .operating-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem .75rem; }
-  .operating h3,.scope h3 { color:#fff; font-size:.95rem; }
-  [data-display] { color:#abecd0; font-size:.82rem; }
-  .tuning { margin:.65rem 0; display:flex; align-items:end; flex-wrap:wrap; gap:.5rem; }
-  .tuning legend { color:#b2c5da; font-size:.75rem; }
-  .tuning [data-engage] { margin-left:auto; min-width:6.5rem; }
-  .monitor { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .65rem; margin-bottom:.65rem; }
-  .monitor button { font-size:.82rem; }
-  .monitor .note { flex:1 1 12rem; color:#b2c5da; font:.8rem/1.4 var(--font-sans, inherit); }
+  .operating { min-width:0; padding:clamp(.55rem,2vw,1rem); background:#122842; border:1px solid #43617f; border-radius:.5rem; scroll-margin-top:6rem; }
+  .operating h3 { color:#fff; font-size:1rem; }
+  .operating h4,.traces h3 { color:#fff; font-size:.9rem; font-weight:700; }
+  .tuning { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:.4rem; margin:.65rem 0; align-items:stretch; }
+  .tuning button { font-size:1.35rem; line-height:1; }
+  .dial { display:grid; align-content:center; justify-items:center; gap:.1rem; min-height:4.1rem; padding:.3rem .25rem; color:#abecd0; text-align:center; background:#08182e; border:1px solid #43617f; border-radius:.3rem; }
+  .control-label,.setting label { color:#c2d5eb; font-size:.78rem; font-weight:700; letter-spacing:.05em; }
+  [data-display] { color:#dce8f5; font-size:.78rem; line-height:1.3; }
+  [data-display-frequency] { color:#abecd0; font-size:clamp(1rem,4vw,1.65rem); font-weight:700; letter-spacing:-.035em; white-space:nowrap; }
+  [data-display][data-clipping] [data-display-detail] { color:#ffb7bc; }
+  .output-switches { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; }
+  .output-switches button { display:flex; justify-content:center; align-items:center; gap:.35rem; padding:.35rem .3rem; font-size:.81rem; }
+  .output-switches button :global(svg) { flex:none; }
+  .led { width:.55rem; height:.55rem; flex:none; border:1px solid #cedbec; border-radius:50%; }
+  [data-engage][aria-pressed="true"] .led { background:#662034; border-color:#662034; }
+  .monitor-state,[data-monitor-error] { margin:.4rem 0 0; color:#c2d5eb; font:.8rem/1.4 var(--font-sans, inherit); }
+  .monitor-state[data-monitor-state="standby"] { color:#ffdc8d; }
+  .monitor-state[data-monitor-state="on"] { color:#abecd0; }
+  [data-monitor-error] { color:#ffb7bc; }
   [data-monitor-error]:empty { display:none; }
-  [data-monitor-state] { text-transform:uppercase; font-size:.7rem; font-weight:700; }
-  .pass { padding:.65rem 0; border-top:1px solid #43617f; border-bottom:1px solid #43617f; }
-  .pass .note { margin:.2rem 0 .5rem; font-size:.8rem; color:#b2c5da; font-family:var(--font-sans, inherit); }
+  .pass { padding:.55rem .65rem; border:1px solid #43617f; border-radius:.35rem; background:#0d2037; }
+  .pass .note { margin:.2rem 0 .5rem; font:.8rem/1.4 var(--font-sans, inherit); color:#c2d5eb; }
+  .pass .actions button { font-size:.82rem; }
   [data-pass-start] { background:#8e283e; border-color:#d16c83; color:#fff; font-weight:700; }
-  .operating button:focus-visible { outline:2px solid #ffdc8d; outline-offset:2px; }
+  .operating :is(button,input,select):focus-visible { outline:2px solid #ffdc8d; outline-offset:2px; }
   [data-pass-readout] { display:block; color:#f1f6fb; margin-top:.55rem; font-size:.78rem; }
   [data-pass-guide]:not(:empty),[data-pass-result]:not(:empty) { margin-top:.35rem; color:#fff; font: .85rem/1.45 var(--font-sans, inherit); }
   .sky { display:block; width:100%; height:2.75rem; margin-top:.5rem; background:#08182e; border:1px solid #43617f; border-radius:.25rem; }
   .sky[hidden] { display:none; }
   @media (prefers-reduced-motion: reduce) { .knob,[data-toggle-bat],[data-footswitch-cap] { transition:none; } }
-  .scope { margin-top:.75rem; background:#08182e; border:1px solid #43617f; border-radius:.25rem; padding:.7rem; }
+  .scope,.spectrum { min-width:0; background:#08182e; border:1px solid #43617f; border-radius:.25rem; padding:.6rem .7rem; }
   .scope svg { display:block; width:100%; height:5rem; }
-  .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:.45rem .65rem; margin:.65rem 0; align-items:start; }
-  .controls select,.controls input { display:block; width:100%; }
+  .controls { display:grid; grid-template-columns:minmax(3.85rem,.75fr) repeat(2,minmax(0,1fr)); gap:.4rem; margin:.65rem 0; }
+  .setting { display:grid; grid-template-rows:auto 44px auto; gap:.12rem; min-width:0; padding:.35rem; border:1px solid #43617f; border-radius:.3rem; }
+  .setting select,.setting input { width:100%; min-width:0; }
+  .setting select { padding:.3rem .15rem; font-size:.82rem; }
+  .setting output { font-size:.78rem; color:#dce8f5; }
   button,select { border:1px solid #708eb0; color:#f0f5fb; background:#203b59; border-radius:.25rem; min-height:44px; min-width:44px; padding:.4rem .65rem; cursor:pointer; }
   input { min-height:44px; accent-color:#93f5aa; }
   button[aria-pressed=true] { background:#bdf5ce; color:#081410; }
   button:disabled { color:#aabacb; cursor:default; }
-  [data-feedback]:not(:empty) { margin-top:1rem; }
+  .bench { margin-top:.7rem; }
+  #pedal-task { margin:.2rem 0 .45rem; color:#f1f6fb; font:.86rem/1.45 var(--font-sans, inherit); }
+  [data-feedback]:not(:empty) { margin-top:.45rem; font-size:.83rem; }
   .inside summary { cursor:pointer; font-weight:700; min-height:44px; display:flex; align-items:center; }
   .board-img { position:relative; max-width:47.5rem; border-radius:.4rem; overflow:hidden; }
   .board-img :global(img) { display:block; width:100%; height:auto; }
@@ -292,7 +322,6 @@ const parts = [
   .parts li:target { outline:2px solid currentColor; }
   .num { flex:none; width:1.6rem; height:1.6rem; border-radius:999px; background:#081410; color:#fff; font:700 .8rem/1.6rem var(--font-mono); text-align:center; }
   /* Spectrum: what the tuner hears (shaded) and where the carrier is (gold) */
-  .spectrum { margin-top:.6rem; background:#08182e; border:1px solid #43617f; border-radius:.25rem; padding:.4rem .5rem .5rem; }
   .spectrum svg { display:block; width:100%; height:4rem; }
   .spec-axis { display:flex; justify-content:space-between; font-size:.75rem; color:#7fae90; }
   .spec-note { margin-top:.25rem; font-size:.8rem; color:#dcffe6; font-family:var(--font-sans, inherit); }
@@ -346,7 +375,11 @@ const parts = [
   const band = get<HTMLSelectElement>('[data-band]');
   const gain = get<HTMLInputElement>('[data-gain]');
   const volume = get<HTMLInputElement>('[data-volume]');
+  const display = get<HTMLElement>('[data-display]');
+  const displayFrequency = get('[data-display-frequency]');
+  const displayDetail = get('[data-display-detail]');
   const monitorButton = get<HTMLButtonElement>('[data-monitor]');
+  const monitorStatus = get<HTMLElement>('[data-monitor-state]');
   const monitor = createPedalAudio();
   const passStartButton = get<HTMLButtonElement>('[data-pass-start]');
   const pauseButton = get<HTMLButtonElement>('[data-pass-pause]');
@@ -387,7 +420,7 @@ const parts = [
 
   function render() {
     const state = passS === null ? null : passStateAt(passS);
-    let tuned: boolean, samples: number[], peak: number, frequency: number, fill: number, note: string;
+    let tuned: boolean, samples: number[], peak: number, frequency: number, fill: number, note: string, input: string;
     if (state) {
       // Pass mode: the carrier's size follows the simulated SNR; noise stays put.
       tuned = state.heard;
@@ -399,28 +432,35 @@ const parts = [
       fill = (state.adcDbfs + 100) / 100;
       note = ''; // renderPass writes the pass status here
       frequency = passFrequency() / 1e6;
-      write(get('[data-display]'), `${frequency.toFixed(3)} MHz · ${state.adcDbfs.toFixed(0)} dBFS · ${engaged ? 'output on' : 'muted'}`);
+      input = `${state.adcDbfs.toFixed(0)} dBFS${state.clipping ? ' · clipping' : ''}`;
     } else {
       ({ tuned, samples, peak } = signal());
       fill = peak;
       note = 'input ' + inputPercent(peak) + '%';
       if (stage === 2 && engaged && tuned && peak > 1) sawClip = true;
       frequency = frequencyMHz(band.value, offset);
-      get('[data-display]').textContent = frequency.toFixed(3) + ' MHz · input ' + (peak > 1 ? 'over 100' : inputPercent(peak)) + '% · ' +
-        (peak > 1 ? 'CLIPPING' : 'within range') + (engaged ? ' · output on' : ' · muted');
+      input = 'input ' + (peak > 1 ? 'over 100% · clipping' : inputPercent(peak) + '%');
     }
+    write(displayFrequency, `${frequency.toFixed(3)} MHz`);
+    write(displayDetail, ` · ${input} · ${engaged ? 'output on' : 'muted'}`);
     get('[data-wave]').setAttribute('points', samples.map((raw, i) => {
       // Clip at the input, before LEVEL: turning LEVEL down shrinks a clipped wave, it can't unflatten it.
       const sample = Math.max(-1, Math.min(1, raw));
       return (2 * i) + ',' + (40 - (engaged ? sample * Number(volume.value) / 100 * 37 : 0));
     }).join(' '));
     get('[data-engage]').setAttribute('aria-pressed', String(engaged));
-    get('[data-gain-label]').textContent = `${gain.value} dB (×${gainTimes(Number(gain.value))})`;
+    const gainValue = `${gain.value} dB`;
+    const levelValue = `${volume.value}%`;
+    gain.setAttribute('aria-valuetext', gainValue);
+    volume.setAttribute('aria-valuetext', levelValue);
+    write(get('[data-gain-label]'), `${gainValue} (×${gainTimes(Number(gain.value))})`);
+    write(get('[data-level-label]'), levelValue);
     // Where the carrier is relative to the tuning, in kHz (null: the band filter blocks it).
     const offsetKhz = state
       ? (band.value === '2' && state.inView ? state.offsetHz / 1000 : null)
       : carrierOffsetKhz(band.value, offset);
     const clipping = state?.clipping ?? peak > 1;
+    display.toggleAttribute('data-clipping', clipping);
     monitor.update({
       active: engaged && (!state || passTimer !== 0),
       level: Number(volume.value),
@@ -428,11 +468,12 @@ const parts = [
       strength: state ? Math.max(0.25, Math.min(1, state.snrDb / 20)) : Math.max(0.25, Math.min(1, peak)),
       clipping,
     });
+    renderMonitorStatus();
     renderSpectrum(offsetKhz, peak, state?.inPassband ?? tuned, state?.heard ?? tuned);
     renderChain(chain({ band: band.value, offsetKhz, peak, gainDb: Number(gain.value), level: Number(volume.value), engaged, passbandKhz: PASSBAND_HZ / 1000, noCarrier: !!state && !state.inView, pass: state ?? undefined }));
     if (!state) watchExperiments({ band: band.value, offset, gainDb: Number(gain.value), level: Number(volume.value), engaged, peak, tuned });
-    get('[data-level-label]').textContent = volume.value + '%';
     write(get('#pedal-task'), state ? 'The bench setup is paused during the pass.' : TASKS[stage]);
+    get('[data-feedback]').toggleAttribute('hidden', state !== null);
     write(get('[data-tune-label]'), state && stepIndex === 1 ? 'TUNE 1k' : 'TUNE');
     renderPedal(tuned, fill, note, frequency, clipping);
     if (state) renderPass(state);
@@ -708,25 +749,29 @@ const parts = [
   get('[data-down]').addEventListener('click', () => tune(-1));
   get('[data-up]').addEventListener('click', () => tune(1));
   panel.addEventListener('input', render);
-  function showMonitor(enabled: boolean) {
-    monitorButton.setAttribute('aria-pressed', String(enabled));
-    write(get('[data-monitor-state]'), enabled ? 'on' : 'off');
+  function renderMonitorStatus() {
+    monitorButton.setAttribute('aria-pressed', String(monitor.enabled));
+    const standby = passS !== null && !passTimer ? 'Resume the pass to listen.'
+      : !engaged ? 'Turn on ENGAGE to listen.'
+      : Number(volume.value) === 0 ? 'Raise LEVEL to listen.' : '';
+    monitorStatus.dataset.monitorState = !monitor.enabled ? 'off' : standby ? 'standby' : 'on';
+    write(monitorStatus, !monitor.enabled ? 'Audio monitor off. Turn it on to listen.'
+      : standby ? `Audio monitor on. ${standby}` : 'Audio monitor on. LEVEL adjusts the volume.');
   }
   function stopMonitor() {
     monitor.stop();
-    showMonitor(false);
+    renderMonitorStatus();
   }
   monitorButton.addEventListener('click', (event) => {
     if (!event.isTrusted) return;
     if (monitor.enabled) stopMonitor();
     else {
       const unavailable = () => {
-        showMonitor(false);
+        renderMonitorStatus();
         write(get('[data-monitor-error]'), 'Audio is unavailable in this browser.');
       };
       const enabled = monitor.start(unavailable);
       if (!enabled) return unavailable();
-      showMonitor(enabled);
       write(get('[data-monitor-error]'), '');
       render();
     }
