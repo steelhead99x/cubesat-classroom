@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
+import ReferenceNav from '../components/ReferenceNav.astro';
 import FlightChart from '../components/FlightChart.astro';
 import { repo } from '../hubs.mjs';
 import { siteOrigin } from '../origin';
@@ -22,6 +23,12 @@ const gates = [
   ['Rehearse', 'Time the switch-on, logging, switch-off and data hand-back.'],
   ['Fly and share', 'Publish the measurements next to the predictions.'],
 ];
+const sections = [
+  { id: 'ride-title', label: 'Flight profile' },
+  { id: 'kit-title', label: 'Sensors' },
+  { id: 'rides-title', label: 'Compare flights' },
+  { id: 'gates-title', label: 'Review steps' },
+];
 ---
 <Base title="The research flight | CubeSat Classroom" description="How a classroom can prepare a sensor kit for a suborbital research flight." canonical={siteOrigin + '/mission/'}>
   <SiteHeader slot="header" home={base + '/'} current="mission" />
@@ -30,13 +37,16 @@ const gates = [
     <div class="shell py-11 sm:py-16">
       <p class="field-label">Flight preparation</p>
       <h1 class="mt-3 max-w-3xl">A classroom experiment for a research flight</h1>
-      <p class="lede mt-5">What would a small sensor kit record on a suborbital research flight? This page helps a class predict it.</p>
+      <p class="lede mt-5">Predict what a small sensor kit would record on a suborbital research flight, then compare the prediction with a bench run.</p>
       <div class="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
         <a class="button primary" href={doc('docs/suborbital-flight-plan.md')}>Read the flight plan</a>
+        <a class="tap font-semibold text-accent" href={base + '/missions/'}>Try a browser mission</a>
       </div>
       <p class="mt-5 max-w-2xl text-sm text-muted">An independent volunteer project. Flight details come from public sources. The flight host decides what flies and when.</p>
     </div>
   </section>
+
+  <div class="shell pt-8"><ReferenceNav items={sections} /></div>
 
   <section class="shell py-12 sm:py-16" aria-labelledby="ride-title">
     <div class="grid gap-8 lg:grid-cols-[.8fr_1.2fr] lg:gap-16">
@@ -55,7 +65,7 @@ const gates = [
       <h2 id="kit-title">What the kit measures</h2>
       <p class="mt-3 max-w-2xl text-muted">A small printed CubeSat with an Arduino, a rechargeable battery and a clock that time-stamps every reading.</p>
       <ul class="mt-6 grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-        {['Temperature', 'Pressure', 'Acceleration', 'Rotation', 'Magnetic field', 'Carbon dioxide', 'Humidity', 'Light'].map(s => <li class="resource font-semibold text-ink">{s}</li>)}
+        {['Temperature', 'Pressure', 'Acceleration', 'Rotation', 'Magnetic field', 'Carbon dioxide', 'Humidity', 'Light'].map(s => <li class="border border-line bg-paper px-3 py-2 font-semibold text-ink">{s}</li>)}
       </ul>
     </section>
   </div>
@@ -65,7 +75,7 @@ const gates = [
     <p class="mt-3 max-w-2xl text-muted">Each ride teaches something different about the same measurements.</p>
     <div class="mt-6 grid gap-x-8 gap-y-8 md:grid-cols-3">
       {rides.map(r => (
-        <article class="resource">
+        <article class="flex flex-col border border-line bg-paper p-5 sm:p-6">
           <h3>{r.name}</h3>
           <p class="my-3 text-muted">{r.text}</p>
           <dl class="space-y-1 text-sm">
@@ -73,7 +83,7 @@ const gates = [
             <div><dt class="inline font-semibold text-ink">Air on the sensor: </dt><dd class="inline text-muted">{r.air}</dd></div>
             <div><dt class="inline font-semibold text-ink">Weightlessness: </dt><dd class="inline text-muted">{r.float}</dd></div>
           </dl>
-          <a class="mt-3 inline-block text-accent" href={r.href}>{r.action}</a>
+          <a class="tap self-start pt-3 text-accent" href={r.href}>{r.action}</a>
         </article>
       ))}
     </div>

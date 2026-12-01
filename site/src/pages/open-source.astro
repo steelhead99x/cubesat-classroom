@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
+import ReferenceNav from '../components/ReferenceNav.astro';
 import PageHero from '../components/PageHero.astro';
 import { repo } from '../hubs.mjs';
 import { siteOrigin } from '../origin';
@@ -78,15 +79,23 @@ const groups = [
     ],
   },
 ];
+const sections = [
+  { id: 'how-we-build', label: 'How we build' },
+  { id: 'with-ai', label: 'Tool-assisted work' },
+  { id: 'human-only', label: 'Human-written work' },
+  { id: 'more-space', label: 'Satellite projects' },
+  { id: 'add-project', label: 'Suggest a project' },
+];
 ---
 <Base title="Open-source neighbours | CubeSat Classroom" description="Open-source projects that welcome real-time intelligence help, and projects that accept only human-written work. Both choices are respected." canonical={siteOrigin + '/open-source/'}>
   <SiteHeader slot="header" home={base + '/'} current="open-source" />
   <PageHero>
-    <h1 class="max-w-3xl">Two ways to build in the open, both respected</h1>
-    <p class="lede mt-5">Some open-source projects work with real-time intelligence assistants, and some even fly it in orbit. Others accept only code and text written by people. Both are careful choices made by their communities. We learn from both, and we follow each project's own rules when we contribute to it.</p>
+    <h1 class="max-w-3xl">Open-source satellite projects and policies</h1>
+    <p class="lede mt-5">Explore satellite projects and read their contribution policies. Each project decides whether and how contributors can use coding assistants.</p>
   </PageHero>
 
   <div class="shell space-y-14 py-12 sm:py-16">
+    <ReferenceNav items={sections} />
     <section aria-labelledby="every-level">
       <h2 id="every-level">Every level of learning and experience</h2>
       <p class="mt-3 max-w-3xl text-muted">This project is for first-time learners and for people with decades of engineering, teaching and radio experience, and for everyone in between. Ask beginner questions. Guide a hands-on demo with the <a class="text-accent" href={repo + '/blob/main/quest/README.md#mentor-quests'}>mentor quests</a>. Share a failed test. Review someone else's work. Write every line by hand, or work with a real-time intelligence assistant and say so. Each of these is a real contribution.</p>
@@ -103,10 +112,10 @@ const groups = [
         <p class="mt-3 max-w-3xl text-muted">{group.summary}</p>
         <ul class="mt-6 grid gap-5 md:grid-cols-2">
           {group.projects.map(project => (
-            <li class="rounded-[1.25rem] bg-white p-6 ring-1 ring-line">
+            <li class="flex min-w-0 flex-col items-start border border-line bg-paper p-5 sm:p-6">
               <h3>{project.name}</h3>
               <p class="mt-2 text-muted">{project.note}</p>
-              <a class="mt-3 inline-block text-accent" href={project.url}>{project.link ?? 'Read the'} {project.policy}</a>
+              <a class="tap mt-auto pt-3 text-accent" href={project.url}>{project.link ?? 'Read the'} {project.policy}</a>
             </li>
           ))}
         </ul>

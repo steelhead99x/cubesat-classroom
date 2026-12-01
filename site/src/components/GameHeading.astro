@@ -8,7 +8,6 @@ const { name, art } = Astro.props;
 </header>
 <style>
   .game-heading {
-    --brief-tone: var(--instrument, #a7e1d4);
     position: relative;
     isolation: isolate;
     display: flex;
@@ -17,36 +16,34 @@ const { name, art } = Astro.props;
     min-width: 0;
     padding: .6rem clamp(.8rem, 3vw, 1.1rem);
     overflow: hidden;
+    border: 1px solid var(--game-shell-line, #30496b);
+    border-inline-start: 3px solid var(--game-rule, #d56670);
     border-radius: .6rem;
-    color: #f4f1e8;
-    background: linear-gradient(110deg, #162b38, #101e2d 68%);
-    box-shadow: inset 3px 0 var(--brief-tone);
+    color: #f8faff;
+    background: linear-gradient(110deg, var(--game-shell-navy, #172b45), #101d31 72%);
   }
   .game-heading::after {
     content: '';
     position: absolute;
     z-index: -1;
     inset: 0 0 0 53%;
-    background: repeating-radial-gradient(ellipse at 100% 145%, transparent 0 1.6rem, #7daab02e 1.625rem 1.68rem, transparent 1.7rem 2rem);
+    background: repeating-radial-gradient(ellipse at 100% 145%, transparent 0 1.6rem, #9bbcf032 1.625rem 1.68rem, transparent 1.7rem 2rem);
     mask-image: linear-gradient(90deg, transparent, #000);
   }
-  .game-heading[data-art="balloon"] { --brief-tone: #ffce88; }
-  .game-heading[data-art="swarm"] { --brief-tone: #c3b1ff; }
   .brief { min-width: 0; }
   .emblem { width: clamp(3.15rem, 8vw, 6rem); flex: none; filter: drop-shadow(0 3px 4px #080f1a90); }
   .emblem :global(svg) { width: 100%; display: block; }
   h1 { font-size: clamp(1.8rem, 4vw, 3rem); line-height: 1.05; letter-spacing: -.04em; }
-  p { max-width: 76ch; margin: .4rem 0 0; color: #d5e2e8; line-height: 1.4; }
+  p { max-width: 68ch; margin: .4rem 0 0; color: #dbe5f4; line-height: 1.4; }
   :global(.play-shell) .game-heading { padding: .25rem clamp(.6rem, 2.4vw, .95rem); gap: .65rem; }
   :global(.play-shell) .emblem { width: clamp(2.5rem, 6vw, 3.5rem); }
   :global(.play-shell) h1 { font-size: clamp(1.35rem, 3.2vw, 2.1rem); }
   :global(.play-shell) p { margin: .15rem 0 0; }
   /* Keep short screens focused on the controls. The brief remains available to readers. */
-  @media (max-height: 850px) and (max-width: 640px) {
+  @media (max-height: 690px) and (max-width: 640px) {
     :global(.play-shell) p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
   }
   @media (max-height: 540px) {
-    :global(.play-shell) p { display: none; }
     :global(.play-shell) .game-heading { padding-block: .15rem; }
     :global(.play-shell) .emblem { width: 2.25rem; }
   }

@@ -24,7 +24,7 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
       <Image src={deck} alt="" class="catalog-art" widths={[640, 960, 1440]} sizes="100vw" loading="eager" fetchpriority="high" />
       <div class="shell hero-inner">
         <h1>Classroom<br />lessons</h1>
-        <p>Start with a signal from a satellite. Then try radio, orbits, power, and flight through short activities you can do in your browser.</p>
+        <p>Read your first signal, then practice radio, orbits, power, and flight in your browser.</p>
         <a class="catalog-primary" href={base + '/quests/first-contact/'}>Start with first contact <span aria-hidden="true">→</span></a>
       </div>
     </header>
@@ -33,7 +33,7 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
       <div class="catalog-heading">
         <div>
           <h2 id="catalog-list-title">Find a lesson</h2>
-          <p>Pick the topic you want to try. Each lesson has three levels.</p>
+          <p>Pick a topic and a level. Have paper and pencil ready.</p>
         </div>
         <LevelPicker describe />
       </div>
@@ -58,16 +58,16 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
                   <p class="card-topic">{topic?.name ?? 'Classroom lesson'} <span aria-hidden="true">·</span> {quest.data.minutes} min</p>
                   <h3>{quest.data.title}</h3>
                   <p>{quest.data.summary}</p>
-                  <p class="card-action">Open lesson <span aria-hidden="true">→</span></p>
+
                 </div>
               </a>
-              <p class="card-progress" data-lesson-state={quest.id} data-steps={JSON.stringify({ beginner: quest.data.beginner.steps.length, intermediate: quest.data.intermediate.steps.length, professional: quest.data.professional.steps.length })}>&nbsp;</p>
+              <p class="card-progress" hidden data-lesson-state={quest.id} data-steps={JSON.stringify({ beginner: quest.data.beginner.steps.length, intermediate: quest.data.intermediate.steps.length, professional: quest.data.professional.steps.length })}></p>
             </li>
           );
         })}
       </ul>
 
-      <div class="catalog-next">
+      <div class="catalog-next" id="play-and-learn">
         <div>
           <h2>Learn by playing</h2>
           <p>Try a short game or take on a full mission with a briefing and debrief.</p>
@@ -110,7 +110,8 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
       let raw: string | null = null;
       try { raw = localStorage.getItem(progressKey(id, level)); } catch {}
       const ticked = parseProgress(raw, count).done.length;
-      el.textContent = done.has(id) ? 'Complete' : ticked ? `${ticked} of ${count} steps` : '\u00a0';
+      el.textContent = done.has(id) ? 'Complete' : ticked ? `${ticked} of ${count} steps` : '';
+      el.hidden = !done.has(id) && !ticked;
       el.toggleAttribute('data-done', done.has(id));
     }
   }
@@ -141,15 +142,15 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
 </script>
 
 <style>
-  .lesson-catalog { --sky-text: #f4f1e8; --catalog-muted: #c6d1d8; --catalog-accent: #a7e1d4; background: #0c1520; color: var(--sky-text); }
-  .catalog-hero { position: relative; isolation: isolate; min-height: 27rem; display: grid; align-items: center; background: #0b1722; overflow: hidden; border-bottom: 1px solid #314355; }
+  .lesson-catalog { --sky-text: #f6f7fc; --catalog-muted: #ced7eb; --catalog-accent: #c2d5ff; background: #111a32; color: var(--sky-text); }
+  .catalog-hero { position: relative; isolation: isolate; min-height: 23rem; display: grid; align-items: center; background: #0b1722; overflow: hidden; border-bottom: 3px solid #b42f43; }
   .catalog-art { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
   .catalog-hero::after { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, #07131e 0%, #07131edd 29%, #07131e26 63%, transparent 78%), linear-gradient(0deg, #07131e 0%, transparent 25%); }
   .hero-inner { padding-block: clamp(3rem, 7vw, 5.25rem); }
   .hero-inner h1 { font-size: clamp(3.2rem, 8.3vw, 6.6rem); line-height: .93; letter-spacing: -.07em; }
   .hero-inner p { color: var(--catalog-muted); max-width: 35ch; margin: 1.15rem 0 1.35rem; font-size: clamp(1rem, 2vw, 1.18rem); line-height: 1.55; }
-  .catalog-primary { display: inline-flex; align-items: center; gap: .82rem; min-height: 2.8rem; border-radius: .3rem; padding: .65rem .95rem; background: var(--catalog-accent); color: #082322; font-weight: 750; text-decoration: none; }
-  .catalog-primary:hover { background: #d3fff1; }
+  .catalog-primary { display: inline-flex; align-items: center; gap: .82rem; min-height: 2.8rem; border-radius: .3rem; padding: .65rem .95rem; background: #f6f7fc; color: #172641; font-weight: 750; text-decoration: none; }
+  .catalog-primary:hover { background: #dde8ff; }
   .lesson-catalog :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   .catalog-list { padding-block: clamp(2rem, 5.5vw, 4.25rem); }
   .catalog-heading { display: flex; align-items: start; flex-wrap: wrap; justify-content: space-between; gap: 1rem 2rem; margin-bottom: 1.4rem; }
@@ -157,26 +158,25 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
   .catalog-heading :global(.level-picker legend), .catalog-heading :global(.level-picker p) { color: var(--catalog-muted); }
   .catalog-heading :global(.level-picker label span:focus-visible) { outline-color: #082322; }
   .catalog-filters { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1rem; margin-bottom: 1rem; }
-  .catalog-filters[hidden], .catalog-grid li[hidden] { display: none; }
+  .catalog-filters[hidden], .catalog-grid [hidden] { display: none; }
   .topic-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
-  .topic-filters button { min-height: 2.75rem; border-radius: .3rem; padding: .35rem .75rem; border: 1px solid #49616f; background: #152433; color: var(--catalog-muted); font-weight: 700; font-size: .86rem; }
-  .topic-filters button:hover { background: #203947; color: var(--sky-text); }
-  .topic-filters button[aria-pressed="true"] { color: #0b2530; background: var(--catalog-accent); border-color: var(--catalog-accent); }
+  .topic-filters button { min-height: 2.75rem; border-radius: .3rem; padding: .35rem .75rem; border: 1px solid #576988; background: #1b2945; color: var(--catalog-muted); font-weight: 700; font-size: .86rem; }
+  .topic-filters button:hover { background: #263c63; color: var(--sky-text); }
+  .topic-filters button[aria-pressed="true"] { color: #172641; background: var(--catalog-accent); border-color: var(--catalog-accent); }
   .catalog-count, .card-topic { color: var(--catalog-accent); font: 600 .75rem/1.4 var(--font-mono); }
   .catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: 0; padding: 0; }
-  .catalog-card { min-width: 0; display: grid; grid-template-rows: 1fr auto; border: 1px solid #354c5b; border-radius: .6rem; background: #142332; }
-  .catalog-card:has(.lesson-card-link:hover) { background: #192d3d; border-color: #6f989b; }
-  .catalog-card a.lesson-card-link { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .85rem; padding: .85rem 1rem 0; text-decoration: none; color: var(--sky-text); font-weight: 400; border-radius: .55rem; }
+  .catalog-card { min-width: 0; display: grid; grid-template-rows: 1fr auto; border: 1px solid #40516f; border-radius: .6rem; background: #1a2641; }
+  .catalog-card:has(.lesson-card-link:hover) { background: #233457; border-color: #8ba1ce; }
+  .catalog-card a.lesson-card-link { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .85rem; padding: .9rem 1rem; text-decoration: none; color: var(--sky-text); font-weight: 400; border-radius: .55rem; }
   .card-patch { display: block; align-self: start; }
   .card-patch :global(svg) { width: clamp(3rem, 7vw, 4.5rem); height: auto; }
   .catalog-card-body { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
   .catalog-card-body h3 { font-size: clamp(1.12rem, 2.3vw, 1.48rem); }
   .catalog-card-body p:not(.card-topic):not(.card-action) { color: var(--catalog-muted); line-height: 1.5; font-size: .94rem; }
-  .card-action { color: var(--catalog-accent); font-size: .91rem; font-weight: 730; margin-top: auto; padding-top: .2rem; }
-  .lesson-card-link:hover .card-action { text-decoration: underline; }
-  .card-progress { min-height: 1.3rem; margin: .15rem 1rem .5rem calc(1.85rem + clamp(3rem, 7vw, 4.5rem)); color: #c2cdc8; font-size: .76rem; font-weight: 680; }
+  .lesson-card-link:hover h3, .lesson-card-link:focus-visible h3 { text-decoration: underline; }
+  .card-progress { min-height: 1.3rem; margin: .15rem 1rem .5rem calc(1.85rem + clamp(3rem, 7vw, 4.5rem)); color: #d2dcf1; font-size: .76rem; font-weight: 680; }
   .card-progress[data-done] { color: var(--catalog-accent); }
-  .catalog-next { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1.3rem; border-top: 1px solid #354c5b; margin-top: 2.2rem; padding-top: 1.3rem; }
+  .catalog-next { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1.3rem; border-top: 1px solid #40516f; margin-top: 2.2rem; padding-top: 1.3rem; }
   .catalog-next h2 { font-size: 1.45rem; }
   .catalog-next a { color: var(--catalog-accent); min-height: 2.75rem; display: inline-flex; align-items: center; gap: .45rem; font-weight: 720; }
   .catalog-resources { padding-block: clamp(1.5rem, 4.5vw, 3rem); }

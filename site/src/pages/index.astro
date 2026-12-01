@@ -6,209 +6,208 @@ import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import LevelPicker from '../components/LevelPicker.astro';
 import PedalLab from '../components/PedalLab.astro';
-import PlayLearn from '../components/PlayLearn.astro';
 import StationDemo from '../components/StationDemo.astro';
 import MissionFanout from '../components/MissionFanout.astro';
 import ProposalCard from '../components/ProposalCard.astro';
 import QuickStart from '../components/QuickStart.astro';
-import MissionEmblem from '../components/MissionEmblem.astro';
+import assembled from '../../../hardware/amsat-cubesatsim/render-assembled.png';
 import exploded from '../../../hardware/amsat-cubesatsim/render-exploded.png';
-import preview from '../../../hardware/amsat-cubesatsim/render-exploded-navy.png';
+import { icon } from '../games/icons.mjs';
 import { missionBriefing, repo } from '../hubs.mjs';
 import { siteOrigin } from '../origin';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const site = siteOrigin;
-const labs = [
-  { name: 'Ground station', text: 'Run the Rust station locally and see how commands and data move through two Media over QUIC relays.', href: '#start', action: 'Install the station' },
-  { name: 'Balloon lab', text: 'Log pressure and temperature, then compare your measurements with data from a balloon flight.', href: repo + '/blob/main/docs/balloon-lab.md', action: 'Open the lab' },
-  { name: 'Printable CubeSat', text: 'Print the AMSAT-based 1U frame and Arduino payload plate. Start with the test coupons and measure the fit.', href: base + '/hardware/', action: 'View drawings and print files' },
+const lessons = (await getCollection('quests')).sort((a, b) => a.data.order - b.data.order).slice(0, 5);
+const minutes = lessons.reduce((sum, lesson) => sum + lesson.data.minutes, 0);
+const activities = [
+  { name: 'Lessons', href: '/quests/', icon: 'check', text: 'Follow short exercises in the simulator, games and receiver trainer.' },
+  { name: 'Games', href: '/games/', icon: 'trophy', text: 'Track a pass, read a beacon or compare scores with your crew.' },
+  { name: 'Missions', href: '/missions/', icon: 'satellite', text: 'Catch a drifting signal, manage power or bring back a picture.' },
 ];
-const lessons = (await getCollection('quests')).sort((a, b) => a.data.order - b.data.order);
-const lessonMinutes = lessons.reduce((sum, lesson) => sum + lesson.data.minutes, 0);
+const labs = [
+  { name: 'Ground station', text: 'Run the Rust station locally and follow commands and data through two relays.', href: '#start', action: 'Install the station' },
+  { name: 'Balloon lab', text: 'Log pressure and temperature. Compare your readings with recorded flight data.', href: repo + '/blob/main/docs/balloon-lab.md', action: 'Open the lab' },
+  { name: 'Printable CubeSat', text: 'Explore the AMSAT CubeSatSim frame and the classroom payload plate.', href: base + '/hardware/', action: 'Find the print files' },
+];
+const practice = {
+  beginner: ['Press Ask for a reading. Write down the temperature and its unit.', 'Press Take pictures. Check how many frames arrive.'],
+  intermediate: ['Press Start video. Pause contact after two frames. Record the final count.', 'Restore contact and run the video again. Compare the counts.'],
+  professional: ['Press Get sensor reading. Copy the capture timestamp from Raw telemetry and the reply ID from the log.', 'Take two more readings. Use the log to find the mean and range of the round-trip times.'],
+};
 ---
 <Base
   title="CubeSat Classroom | Satellite operations for ages 13 and up"
-  description="Run a simulated satellite ground station in your classroom. Start with free, open-source lessons and games, then explore the Rust station and hands-on bench labs."
-  canonical={site + '/'}
-  image={site + preview.src.replace(base, '')}
+  description="Try a satellite ground station in your browser. Explore free classroom lessons, games, the Rust station and AMSAT CubeSatSim-based hardware."
+  canonical={siteOrigin + '/'}
 >
   <SiteHeader slot="header" home={base + '/'} />
 
-  <section class="briefing" aria-labelledby="home-title">
-    <svg class="orbits" viewBox="0 0 800 800" fill="none" aria-hidden="true">
-      <circle cx="400" cy="400" r="390" stroke="#fff" />
-      <circle cx="400" cy="400" r="300" stroke="#fff" stroke-dasharray="2 8" />
-      <circle cx="400" cy="400" r="210" stroke="#fff" />
-      <ellipse cx="400" cy="400" rx="390" ry="140" transform="rotate(-24 400 400)" stroke="#fff" />
-    </svg>
-    <div class="shell relative grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-[1fr_auto] lg:gap-16 lg:py-20">
-      <div class="min-w-0">
-        <h1 id="home-title" class="mt-4"><span class="md:block">Run a ground station</span> <span class="md:block">in your classroom.</span></h1>
-        <p class="lede mt-6">Read a satellite’s sensors, receive a picture, and see what happens when the signal drops.</p>
-
-        <section class="panel mt-8 max-w-[38rem]" aria-labelledby="flight-plan">
-          <div class="panel-head">
-            <p id="flight-plan" class="t-label flex items-center gap-2.5 text-white/85">First five lessons</p>
-            <p class="t-label hidden sm:block">Desk simulation</p>
-          </div>
-          <dl class="readouts">
-            <div class="flex flex-col-reverse"><dt class="t-label">Lessons</dt><dd class="readout">5</dd></div>
-            <div class="flex flex-col-reverse"><dt class="t-label">Total time</dt><dd class="readout">35<small>min</small></dd></div>
-            <div class="flex flex-col-reverse"><dt class="t-label">Ages</dt><dd class="readout">13<small>+</small></dd></div>
-            <div class="flex flex-col-reverse"><dt class="t-label">To start</dt><dd class="readout">$0</dd></div>
-          </dl>
-        </section>
-
-        <div class="mt-8 flex flex-wrap items-center gap-3">
+  <section class="briefing home-hero" aria-labelledby="home-title">
+    <div class="shell hero-grid">
+      <div class="hero-copy">
+        <h1 id="home-title">Run a ground station in your classroom.</h1>
+        <p class="lede mt-5">Read a CubeSat’s sensors, receive a picture, and see what happens when the signal drops.</p>
+        <div class="mt-7 flex flex-wrap gap-3">
           <a class="button launch" href="#demo">Try the simulator <span class="arrow" aria-hidden="true">→</span></a>
-          <a class="button ghost" href="#pedal-lab">Try the receiver pedal <span class="arrow" aria-hidden="true">→</span></a>
+          <a class="button ghost" href={base + '/quests/first-contact/'}>Start the first lesson</a>
         </div>
-        <p class="t-label note mt-5">No account or equipment needed.</p>
-        <p class="note mt-3 max-w-[40rem] text-[.92rem] leading-relaxed">For learners 13 and up, guided by teachers, guardians and mentors. <a class="text-inherit underline underline-offset-4" href={missionBriefing}>Read the Summer 2027 mission briefing.</a></p>
+        <p class="hero-note mt-5">For learners 13 and up. No account or equipment needed.</p>
       </div>
-      <MissionEmblem class="mx-auto lg:w-[19rem] xl:w-[21rem]" />
+      <figure class="hero-model">
+        <div class="model-image">
+          <Image src={assembled} alt="Assembled 1U classroom model showing the printed CubeSatSim frame and blue payload plate" widths={[360, 540, 720]} sizes="(min-width: 900px) 28rem, (min-width: 540px) 25rem, 90vw" format="webp" loading="eager" fetchpriority="high" />
+        </div>
+        <figcaption><span>Classroom CubeSat</span><span>AMSAT CubeSatSim frame</span></figcaption>
+      </figure>
     </div>
   </section>
 
-  <div class="shell pt-12 sm:pt-16"><PlayLearn /></div>
+  <section id="play-and-learn" class="shell activity-section py-10 sm:py-14" aria-labelledby="activity-title">
+    <h2 id="activity-title">Choose an activity</h2>
+    <ul class="activity-grid mt-5">
+      {activities.map(activity => (
+        <li>
+          <a class="activity" href={base + activity.href}>
+            <span class="activity-icon" aria-hidden="true" set:html={icon(activity.icon, 22)} />
+            <div><h3>{activity.name}</h3><p>{activity.text}</p></div>
+            <span class="activity-arrow" aria-hidden="true">→</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
 
-  <section id="quests" class="shell scroll-mt-6 py-12 sm:py-16" aria-labelledby="lessons-title">
-    <div class="grid gap-6 lg:grid-cols-[.8fr_1.2fr] lg:gap-16">
+  <section id="quests" class="shell scroll-mt-6 pb-12 sm:pb-16" aria-labelledby="lessons-title">
+    <div class="home-section-grid">
       <div>
-        <p class="eyebrow t-label">01 · Lessons</p>
-        <h2 id="lessons-title">Classroom lessons</h2>
-        <p class="mt-3 max-w-md text-muted">{lessons.length} short lessons, about {Math.round(lessonMinutes / 5) * 5} minutes in all. The first five use the ground station simulator below. The rest take you into the games, the receiver pedal, the rocket workbook and cubesat.app.</p>
-        <a class="mt-4 inline-block text-accent" href={base + '/quests/'}>View the lesson sequence</a>
+        <h2 id="lessons-title">Your first five lessons</h2>
+        <p class="mt-3 max-w-sm text-muted">Learn the ground station in about {minutes} minutes. Use paper and pencil to track your progress.</p>
+        <a class="tap mt-3 text-accent" href={base + '/quests/'}>See all lessons</a>
       </div>
       <ol class="lesson-outline">
-        {lessons.map(lesson => <li><span>{String(lesson.data.order).padStart(2, '0')}</span><div><a class="tap text-ink hover:text-accent" href={`${base}/quests/${lesson.id}/`}>{lesson.data.title}</a><p>{lesson.data.summary}</p></div></li>)}
+        {lessons.map(lesson => <li><span aria-hidden="true">{String(lesson.data.order).padStart(2, '0')}</span><div><a class="tap text-ink hover:text-accent" href={`${base}/quests/${lesson.id}/`}>{lesson.data.title}</a><p>{lesson.data.summary}</p></div></li>)}
       </ol>
     </div>
   </section>
 
   <div class="section-band" id="demo">
-    <div class="shell py-12 sm:py-16">
-      <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <section class="shell py-12 sm:py-16" aria-labelledby="simulator-title">
+      <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p class="eyebrow t-label">02 · Simulator · Desk simulation</p>
-        <h2>Ground station simulator</h2>
-          <p class="mt-2 text-muted">Request a reading or start the test camera. All data is simulated in your browser.</p>
+          <h2 id="simulator-title">Ground station simulator</h2>
+          <p class="mt-2 text-muted">Practise with simulated readings and a test camera.</p>
         </div>
         <LevelPicker />
       </div>
-      <div class="mb-5">
-        <p class="mb-3">Grab a pencil and paper. Write the level at the top. Tick each step after you record what you saw.</p>
-        {[
-          ['beginner', ['Press Ask for a reading. Wait for a temperature to appear.', 'Copy the temperature and its unit onto your paper.', 'Press Take pictures. Write down how many frames arrive. Then try Intermediate.']],
-          ['intermediate', ['Press Start video. After two frames appear, press Pause contact.', 'Copy the frame count. Divide the number received by eight to find the fraction delivered.', 'Press Restore contact, then Start video again. Compare the two counts before trying Professional.']],
-          ['professional', ['Press Get sensor reading. Open Raw telemetry and copy the request ID and capture timestamp.', 'Match that ID to the reply in the mission log. Record the round-trip time in milliseconds.', 'Repeat twice. Calculate the mean round-trip time and write down the range.']]
-        ].map(([id, steps]) => <ol data-show={id} class="ml-6 list-decimal space-y-1">{Array.isArray(steps) && steps.map(step => <li>{step}</li>)}</ol>)}
+      <div class="practice-note mb-5">
+        <h3>Try this</h3>
+        {Object.entries(practice).map(([level, steps]) => <ol data-show={level} class="mt-2 list-decimal space-y-1 pl-5">{steps.map(step => <li>{step}</li>)}</ol>)}
       </div>
       <StationDemo heading={false} anchor="station-controls" />
-      <a class="mt-5 inline-block font-bold text-accent underline underline-offset-4" href={base + '/quests/'}>Continue with the lessons</a>
+      <a class="tap mt-3 text-accent" href={base + '/quests/first-contact/'}>Open the sensor lesson</a>
       <PedalLab />
-    </div>
+    </section>
   </div>
 
   <section id="labs" class="shell scroll-mt-6 py-12 sm:py-16" aria-labelledby="labs-title">
-    <div class="grid items-start gap-8 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
+    <div class="home-section-grid">
       <div>
-        <p class="eyebrow t-label">03 · Labs · Hardware bench</p>
         <h2 id="labs-title">Bench and field labs</h2>
-        <div class="resource-grid mt-6 grid gap-y-6">
-          {labs.map((lab, i) => (
-            <article class="resource grid gap-x-5 sm:grid-cols-[2.2rem_1fr]">
-              <span class="t-src pt-1 text-orbit" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-              <div>
-                <h3>{lab.name}</h3>
-                <p class="my-2 text-muted">{lab.text}</p>
-                <a class="tap text-accent" href={lab.href}>{lab.action}</a>
-              </div>
+        <div class="mt-5 grid gap-4">
+          {labs.map(lab => (
+            <article class="resource">
+              <h3>{lab.name}</h3>
+              <p class="mt-2 text-muted">{lab.text}</p>
+              <a class="tap text-accent" href={lab.href}>{lab.action}</a>
             </article>
           ))}
         </div>
       </div>
       <figure class="bench-figure hud m-0">
-        <Image src={exploded} alt="Exploded view of the classroom CubeSat: AMSAT CubeSatSim frame ends and sides, and a printed payload plate holding an Arduino Uno and Nano 33 BLE Sense" widths={[480, 720, 1080]} sizes="(min-width: 1024px) 32rem, 100vw" />
-        <figcaption><span>AMSAT CubeSatSim frame · Arduino payload</span><span>1U · 100 × 100 × 113.5 mm · 100% printed</span></figcaption>
+        <Image src={exploded} alt="Exploded view of the classroom CubeSat frame and the payload plate holding two Arduino boards" widths={[480, 720, 1080]} sizes="(min-width: 900px) 32rem, 90vw" format="webp" />
+        <figcaption><span>CubeSatSim frame and Arduino payload</span><span>1U · 100 × 100 × 113.5 mm</span></figcaption>
       </figure>
     </div>
     <div id="get-started" class="mt-9"><QuickStart /></div>
   </section>
 
-  <section id="app" class="shell scroll-mt-6 pb-12 sm:pb-16" aria-labelledby="app-title">
-    <div class="grid gap-6 border-t-2 border-line pt-8 lg:grid-cols-[.8fr_1.2fr] lg:gap-16">
-      <div>
-        <p class="eyebrow t-label">04 · App · Every screen</p>
-        <h2 id="app-title">Follow along on every screen</h2>
-        <p class="mt-3 max-w-md text-muted">The CubeSat Classroom app preview lets you follow a practice station, predict satellite passes, and check each reading’s age and source. No student account is needed.</p>
-        <p class="mt-3 max-w-md text-muted">The project is testing a live viewer for phones and browsers. Wearable views and live classroom stations are part of the rollout plan.</p>
-        <a class="mt-5 inline-block font-bold text-accent underline underline-offset-4" href="https://cubesat.app/">Open cubesat.app</a>
-      </div>
-      <div>
-        <h3>Learn the spectrum, then earn your licence</h3>
-        <p class="mt-2 text-muted">We follow the model of <a class="text-accent" href="https://ariss.org/about-ariss-contacts.html">ARISS school contacts</a>: anyone can listen, licensed operators run every transmitter, and students work toward a licence of their own.</p>
-        <ul class="lesson-outline mt-4">
-          <li><span>01</span><div><strong class="text-ink">Listen first</strong><p>Hear satellites and the space station's amateur radio on 145.800 MHz. Listening needs no licence.</p></div></li>
-          <li><span>02</span><div><strong class="text-ink">Take part through a licensed operator</strong><p>Students ask the questions while a licensed control operator runs the radio, as in an ARISS contact.</p></div></li>
-          <li><span>03</span><div><strong class="text-ink">Apply with a local club</strong><p>With a radio club and a mentor, read the ARISS proposal guide and choose a direct or telebridge contact.</p></div></li>
-          <li><span>04</span><div><strong class="text-ink">Get licensed</strong><p>There is no minimum age. Study the published Technician questions, test with Volunteer Examiners, then work satellites with AMSAT.</p></div></li>
-        </ul>
-        <a class="mt-5 inline-block text-accent" href="https://cubesat.app/#learn">Learn the spectrum on cubesat.app</a>
-      </div>
-    </div>
-  </section>
-
-  <section id="fork" class="shell scroll-mt-6 pb-12 sm:pb-16" aria-labelledby="fork-title">
-    <div class="grid gap-6 border-t-2 border-line pt-8 lg:grid-cols-[.8fr_1.2fr] lg:gap-16">
-      <div>
-        <p class="eyebrow t-label">05 · Fork · Your own mission</p>
-        <h2 id="fork-title">Start your own club site</h2>
-        <p class="mt-3 max-w-md text-muted">CubeSat Classroom is a starting kit, not a competitor. Copy it, rename it, and make it your school's, club's or mission's own.</p>
-      </div>
-      <div>
-        <ul class="lesson-outline">
-          <li><span>01</span><div><strong class="text-ink">Fork the repository</strong><p>Lessons, simulator, ground station and print files come with it. MIT or Apache 2.0.</p></div></li>
-          <li><span>02</span><div><strong class="text-ink">Change one settings file</strong><p>Your name, web address and links live in one place.</p></div></li>
-          <li><span>03</span><div><strong class="text-ink">Add your mission</strong><p>Write quests for your balloon, rocket, glider or satellite. Share improvements back if you like.</p></div></li>
-        </ul>
-        <a class="mt-5 inline-block font-bold text-accent underline underline-offset-4" href={repo + '/blob/main/docs/fork-guide.md'}>Read the fork guide</a>
-          <a class="mt-3 block text-accent" href={base + '/open-source/'}>Open-source neighbours: projects with and without real-time intelligence, both respected</a>
-      </div>
-    </div>
-  </section>
-
   <div class="section-band" id="support">
-    <section id="teachers" class="shell grid gap-9 py-12 sm:py-16 md:grid-cols-2" aria-labelledby="teacher-title">
-      <div>
-        <p class="eyebrow t-label">06 · Teachers and mentors</p>
-        <h2 id="teacher-title">For teachers and mentors</h2>
-        <p class="mt-3 max-w-lg text-muted">Start with <a class="text-accent" href={base + '/quests/first-contact/'}>First contact</a>. Ask students to record what they measured and what they would check next. Tell us where the lesson could be clearer.</p>
-        <a class="mt-4 inline-block text-accent" href={repo + '/blob/main/output/pdf/cubesat-classroom-quick-start.pdf'}>Print the one-page guide</a>
-        <a class="mt-2 block text-accent" href={repo + '/blob/main/docs/demo-run-sheet.md'}>Use the five-minute demo run sheet</a>
-      </div>
-      <div id="workshops">
-        <h3>Volunteer and contribute</h3>
-        <p class="mt-3 max-w-lg text-muted">Help review a lesson, run a bench test, or make plans for a workshop with CubeSat Club.</p>
-        <div class="mt-4 flex flex-wrap gap-x-5 gap-y-2">
-          <a class="tap text-accent" href={base + '/volunteer/'}>Volunteer with CubeSat Club</a>
-          <a class="tap text-accent" href={repo + '/blob/main/CONTRIBUTING.md'}>Contribution guide</a>
-        </div>
-      </div>
-    </section>
+    <div class="shell grid gap-5 py-10 sm:py-14 lg:grid-cols-3">
+      <section id="teachers" class="home-resource" aria-labelledby="teacher-title">
+        <h2 id="teacher-title">Teach a lesson</h2>
+        <p>Start with a five-minute ground station exercise.</p>
+        <ul>
+          <li><a class="tap text-accent" href={repo + '/blob/main/output/pdf/cubesat-classroom-quick-start.pdf'}>Print the one-page guide</a></li>
+          <li><a class="tap text-accent" href={repo + '/blob/main/docs/demo-run-sheet.md'}>Open the demo run sheet</a></li>
+        </ul>
+        <div id="workshops"><a class="tap text-accent" href={base + '/volunteer/'}>Volunteer with CubeSat Club</a></div>
+      </section>
+      <section id="app" class="home-resource" aria-labelledby="app-title">
+        <h2 id="app-title">Follow on your phone</h2>
+        <p>View a practice station, predict satellite passes and see the source of each reading.</p>
+        <ul>
+          <li><a class="tap text-accent" href="https://cubesat.app/">Open cubesat.app</a></li>
+          <li><a class="tap text-accent" href="https://cubesat.app/#learn">Browse the radio lessons</a></li>
+        </ul>
+      </section>
+      <section id="fork" class="home-resource" aria-labelledby="fork-title">
+        <h2 id="fork-title">Build with your club</h2>
+        <p>Adapt the lessons, simulator and print files for your group.</p>
+        <ul>
+          <li><a class="tap text-accent" href={repo + '/blob/main/docs/fork-guide.md'}>Read the fork guide</a></li>
+          <li><a class="tap text-accent" href={missionBriefing}>Read the mission briefing</a></li>
+          <li><a class="tap text-accent" href={base + '/open-source/'}>Explore related projects</a></li>
+        </ul>
+      </section>
+    </div>
   </div>
 
-  <div class="shell space-y-6 py-10">
+  <div class="shell space-y-4 py-10">
     <details class="reference-panel">
       <summary>How a ground station shares data</summary>
-      <div class="mt-6"><MissionFanout /></div>
+      <div class="mt-4"><MissionFanout /></div>
     </details>
     <details class="reference-panel">
       <summary>Open hardware proposal</summary>
-      <div class="mt-6"><ProposalCard /></div>
+      <div class="mt-4"><ProposalCard /></div>
     </details>
   </div>
 
   <SiteFooter slot="footer" />
 </Base>
+
+<style>
+  .home-hero { border-bottom-width: 3px; }
+  .hero-grid { display: grid; align-items: center; gap: clamp(1.8rem, 5vw, 5rem); padding-block: clamp(2.25rem, 7vw, 5.75rem); }
+  .hero-copy, .hero-model { min-width: 0; }
+  .hero-note { color: #c9d3e5; font-size: .9rem; }
+  .hero-model { display: grid; width: min(100%, 27rem); margin: 0; justify-self: center; border: 1px solid #ffffff35; border-radius: var(--surface-radius); overflow: hidden; background: #112744; }
+  .model-image { display: grid; place-items: center; padding: .65rem; background-image:
+    repeating-linear-gradient(0deg, #a7c5f51a 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(90deg, #a7c5f51a 0 1px, transparent 1px 28px),
+    radial-gradient(ellipse at 50% 36%, #34547d, transparent 73%); }
+  .model-image img { width: min(100%, 22rem); aspect-ratio: 1; height: auto; object-fit: contain; }
+  .hero-model figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem 1rem; padding: .75rem 1rem; border-top: 1px solid #ffffff35; color: #c9d3e5; font: .75rem/1.45 var(--font-mono); }
+  .hero-model figcaption span:first-child { color: #fff; font-weight: 600; }
+  .activity-grid { display: grid; gap: 1rem; }
+  .activity-section .activity { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .8rem; height: 100%; padding: 1rem; text-decoration: none; color: var(--color-ink); border: 1px solid var(--color-line); border-radius: var(--surface-radius); background: var(--color-paper); }
+  .activity:hover { border-color: var(--color-accent); background: var(--color-mist); }
+  .activity h3 { margin: .18rem 0 .32rem; }
+  .activity p { color: var(--color-muted); font-size: .9rem; line-height: 1.5; font-weight: 400; }
+  .activity-icon { display: grid; place-items: center; width: 2.35rem; height: 2.35rem; color: var(--color-accent); background: var(--color-mist); border-radius: .3rem; }
+  .activity-arrow { color: var(--color-flag-ink); }
+  .home-section-grid { display: grid; gap: clamp(1.3rem, 4vw, 3.5rem); align-items: start; }
+  .practice-note, .home-resource { border: 1px solid var(--color-line); border-radius: var(--surface-radius); background: var(--color-paper); padding: 1.1rem; }
+  .practice-note { border-inline-start: 3px solid var(--color-flag); }
+  .home-resource h2 { font-size: 1.35rem; }
+  .home-resource p { margin: .55rem 0 .25rem; color: var(--color-muted); }
+  @media (min-width: 52rem) {
+    .hero-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
+    .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .home-section-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+  }
+  @media (max-width: 32rem) {
+    .hero-model { justify-self: start; width: min(100%, 19rem); }
+    .model-image img { width: min(100%, 15rem); }
+  }
+</style>

@@ -6,29 +6,29 @@
    Flag red is the one accent: the live dot and the rule at the foot of the sky.
    Old token names (night, horizon, accent ...) are kept so every page follows. */
 @theme {
-  --color-night: #01017f;
-  --color-dusk: #03038c;
-  --color-navy: #01017f;
-  --color-deep: #00005c;
-  --color-orbit: #2f3fbf;
-  --color-flag: #ea0303;
-  --color-flag-ink: #c40202;
+  --color-night: #102441;
+  --color-dusk: #1c365b;
+  --color-navy: #102441;
+  --color-deep: #091a31;
+  --color-orbit: #2c5284;
+  --color-flag: #b73546;
+  --color-flag-ink: #982c3d;
   --color-paper: #ffffff;
-  --color-ground: #f3f4fa;
-  --color-mist: #f3f4fa;
-  --color-ink: #14183a;
-  --color-accent: #2f3fbf;
+  --color-ground: #f0f4f9;
+  --color-mist: #f0f4f9;
+  --color-ink: #14243b;
+  --color-accent: #254c80;
   --color-sky: #a4c9ff;
   --color-horizon: #ffffff;
-  --color-horizon-deep: #c40202;
+  --color-horizon-deep: #982c3d;
   --color-signal: #ef6b6c;
   --color-signal-deep: #a7283a;
   --color-solar: #ffd23f;
   --color-mint: #6fd3a0;
   --color-violet: #b9a4ff;
-  --color-line: #d5d9ea;
-  --color-muted: #4a5072;
-  --color-faint: #5a6085;
+  --color-line: #cbd6e3;
+  --color-muted: #44566d;
+  --color-faint: #51647e;
   --font-display: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -41,6 +41,7 @@
     --navy: var(--color-dusk);
     --paper: var(--color-paper);
     --ink: var(--color-ink);
+    --surface-radius: .55rem;
     --sky: var(--color-sky);
     font-family: var(--font-sans);
   }
@@ -53,7 +54,8 @@
 
   :focus-visible { outline: 3px solid var(--color-orbit); outline-offset: 3px; }
   h1, h2, h3 { font-family: var(--font-display); font-weight: 750; line-height: 1.06; }
-  h1 { font-size: clamp(2.5rem, 5.4vw, 4.4rem); line-height: 1.03; letter-spacing: -.03em; }
+  h1, h2, h3 { text-wrap: balance; }
+  h1 { font-size: clamp(2.15rem, 5.2vw, 4.25rem); line-height: 1.03; letter-spacing: -.03em; }
   h2 { font-size: clamp(1.7rem, 3vw, 2.35rem); letter-spacing: -.025em; }
   h3 { font-size: 1.25rem; letter-spacing: -.015em; }
   button { cursor: pointer; }
@@ -97,7 +99,7 @@
   .intro { max-width: 36rem; color: rgb(255 255 255 / .86); font-size: clamp(1.05rem, 2vw, 1.25rem); }
   .lede { max-width: 38rem; color: var(--color-muted); font-size: clamp(1.05rem, 2vw, 1.22rem); }
 
-  .button { display: inline-flex; align-items: center; min-height: 2.9rem; gap: .75rem; border-radius: .22rem; padding: .7rem 1.2rem; font-weight: 600; letter-spacing: -.005em; text-decoration: none; transition: background-color .15s, box-shadow .15s, color .15s; }
+  .button { display: inline-flex; align-items: center; min-height: 2.9rem; gap: .75rem; border-radius: .38rem; padding: .7rem 1.2rem; font-weight: 600; letter-spacing: -.005em; text-decoration: none; transition: background-color .15s, box-shadow .15s, color .15s; }
   .button .arrow { transition: transform .15s; }
   .button:hover .arrow { transform: translateX(2px); }
   .launch { background: #fff; color: var(--color-night); }
@@ -105,10 +107,10 @@
   .launch:active { transform: translateY(1px); }
   .quiet { color: var(--color-night); box-shadow: inset 0 0 0 2px var(--color-night); }
   .quiet:hover { background: var(--color-mist); }
-  .ghost { color: #fff; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .8); }
+  .ghost { color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .58); }
   .ghost:hover { box-shadow: inset 0 0 0 2px #fff; }
 
-  .chassis { overflow: hidden; position: relative; border: 1px solid rgb(255 255 255 / .15); background: radial-gradient(circle at 50% 45%, #1b1ba6 0, var(--color-deep) 75%); }
+  .chassis { overflow: hidden; position: relative; border: 1px solid rgb(255 255 255 / .15); background: radial-gradient(circle at 50% 45%, var(--color-dusk) 0, var(--color-deep) 75%); }
   .chassis img { width: 100%; height: clamp(13rem, 40vw, 22rem); object-fit: contain; }
   .chassis figcaption { border-top: 1px solid rgb(255 255 255 / .15); padding: .7rem 1rem; color: rgb(255 255 255 / .75); font: .8rem/1.5 var(--font-mono); letter-spacing: .02em; }
 
@@ -125,6 +127,7 @@
   .site-header nav a:hover, .site-header nav [aria-current="page"] { color: #fff; }
   .site-footer { background: var(--color-deep); color: rgb(255 255 255 / .8); border-top: 4px solid var(--color-flag); }
   .site-footer a { color: #fff; }
+  main [id] { scroll-margin-block-start: 1rem; }
   footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   .site-header nav [aria-current="page"] { text-decoration-color: var(--color-flag); }
 
@@ -141,8 +144,9 @@
 
   .section-band { background: var(--color-mist); border-block: 1px solid var(--color-line); }
   .resource { border-top: 1px solid var(--color-line); padding-top: 1rem; }
-  .reference-panel { border-bottom: 1px solid var(--color-line); padding-bottom: .9rem; }
-  .reference-panel summary { cursor: pointer; font-weight: 700; padding-block: .7rem; }
+  .reference-panel { border: 1px solid var(--color-line); border-radius: var(--surface-radius); padding: .1rem 1rem; background: var(--paper); }
+  .reference-panel summary { cursor: pointer; font-weight: 700; padding-block: .75rem; }
+  .reference-panel[open] { padding-bottom: 1rem; }
 
   .terminal code { min-width: 0; overflow-wrap: anywhere; font-size: .92rem; }
   .terminal button { min-height: 2.75rem; border: 1px solid rgb(255 255 255 / .35); border-radius: .22rem; padding: .32rem .8rem; color: #fff; font: 500 .8rem var(--font-mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
@@ -194,6 +198,8 @@
 
   /* The briefing hero: full-bleed Navy, faint orbit lines, a Flag rule at its foot. */
   .briefing { position: relative; overflow: hidden; color: #fff; background: var(--color-night); border-bottom: 4px solid var(--color-flag); }
+  .page-hero, .briefing { background-image: radial-gradient(ellipse at 82% 0%, var(--color-dusk), transparent 70%); }
+  .page-hero { border-bottom: 3px solid var(--color-flag); }
   .briefing .orbits { position: absolute; pointer-events: none; right: -18rem; top: -16rem; width: 62rem; height: 62rem; opacity: .1; }
   .briefing .lede { color: rgb(255 255 255 / .88); max-width: 40rem; font-size: clamp(1.1rem, 1.6vw, 1.28rem); }
   .briefing .note { color: rgb(255 255 255 / .72); }
