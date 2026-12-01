@@ -234,9 +234,10 @@ import { BASE_MHZ, PACKET_COUNT, REQUIRED_PACKETS, TUNE_LIMIT_KHZ } from './radi
     line(ctx, [[487,356],pivot,[523,356],[487,356]], '#88a9b4', 4);
     line(ctx, [[496,343],[516,343]], '#88a9b4', 2);
     line(ctx, [[505,311],[505,354]], '#476577', 2);
+    const angle = Math.atan2(y - pivot[1], x - pivot[0]);
     ctx.save();
     ctx.translate(...pivot);
-    ctx.rotate(Math.atan2(y - pivot[1], x - pivot[0]));
+    ctx.rotate(angle);
     ctx.beginPath();
     ctx.moveTo(17, -34);
     ctx.quadraticCurveTo(-28, 0, 17, 34);
@@ -255,14 +256,14 @@ import { BASE_MHZ, PACKET_COUNT, REQUIRED_PACKETS, TUNE_LIMIT_KHZ } from './radi
     ctx.fillStyle = amber;
     ctx.fillRect(27, -3.5, 10, 7);
     ctx.restore();
-    return pivot;
+    return [pivot[0] + 32 * Math.cos(angle), pivot[1] + 32 * Math.sin(angle)];
   }
 
   function cubesat(ctx: CanvasRenderingContext2D, x: number, y: number, progress: number) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(-0.39 + progress * 0.72);
-    // Solar wings with four cells, aluminum rails, and a patch antenna.
+    // Solar wings with four cells and aluminum rails.
     for (const direction of [-1, 1]) {
       ctx.save();
       ctx.scale(direction, 1);
@@ -277,11 +278,6 @@ import { BASE_MHZ, PACKET_COUNT, REQUIRED_PACKETS, TUNE_LIMIT_KHZ } from './radi
     fill(ctx, [[-15,-16],[-2,-22],[17,-15],[5,-9]], '#fff1d4');
     fill(ctx, [[5,-9],[17,-15],[18,13],[6,21]], '#9fa386');
     fill(ctx, [[-12,-12],[2,-7],[3,16],[-12,11]], '#28434e');
-    ctx.strokeStyle = amber;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-9, -3, 9, 9);
-    ctx.fillStyle = amber;
-    ctx.fillRect(-7, -1, 5, 5);
     line(ctx, [[6,21],[6,31]], paper, 1.7);
     line(ctx, [[11,-19],[19,-27]], paper, 1.7);
     ctx.restore();
@@ -361,13 +357,19 @@ import { BASE_MHZ, PACKET_COUNT, REQUIRED_PACKETS, TUNE_LIMIT_KHZ } from './radi
         const fraction = timed && !reducedMotion.matches ? Math.min(elapsed / WINDOW_MS - results.length, 1) : 0.5;
         const position = (results.length + fraction) / PACKET_COUNT;
         const [x, y] = orbitPoint(position);
-        const pivot = dish(sky, x, y);
+        const feed = dish(sky, x, y);
+        const angle = Math.atan2(feed[1] - y, feed[0] - x);
+        const dx = Math.cos(angle), dy = Math.sin(angle);
+        const antenna = [x + 27 * dx, y + 27 * dy];
         if (locked) {
           sky.setLineDash([7, 9]);
-          line(sky, [pivot, [x,y]], '#7ae4d17d', 1.5);
+          line(sky, [feed, antenna], '#7ae4d1a8', 2);
           sky.setLineDash([]);
         }
         cubesat(sky, x, y, position);
+        // A small steerable antenna faces the ground dish as the spacecraft crosses the sky.
+        line(sky, [[x + 13 * dx, y + 13 * dy], antenna], paper, 2);
+        line(sky, [[antenna[0] - 6 * dy, antenna[1] + 6 * dx], [antenna[0] + 6 * dy, antenna[1] - 6 * dx]], amber, 3);
       } else {
         dish(sky, 1022, 254);
       }

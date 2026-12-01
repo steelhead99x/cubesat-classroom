@@ -1,6 +1,7 @@
 ---
 import CrewRoom from '../../components/CrewRoom.astro';
 import GameHeading from '../../components/GameHeading.astro';
+import GameDebrief from '../../components/GameDebrief.astro';
 import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
@@ -114,6 +115,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
     <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="mtl-keys" /></div>
     <p class="note mt-6">A sped-up 437 MHz desk model. Free-space path loss follows ITU-R P.525. 9600 bit/s is a common amateur CubeSat downlink. The dish has a 12° beam, the Yagi about 28°, the dipole 2.15 dBi and a wide view. Play with others shares telemetry over Media over QUIC (MoQ).</p>
+    <GameDebrief game="link" />
   </div>
   <SiteFooter slot="footer" />
 </Base>

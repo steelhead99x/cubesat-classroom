@@ -1,10 +1,12 @@
 ---
 import GameHeading from '../../components/GameHeading.astro';
+import GameDebrief from '../../components/GameDebrief.astro';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import CrewRoom from '../../components/CrewRoom.astro';
 import { FIELD_GAMES } from '../../games/field-games.mjs';
+import { icon } from '../../games/icons.mjs';
 import '../../games/game-layout.css';
 export function getStaticPaths() { return FIELD_GAMES.filter(game => !game.page).map(game => ({ params: { field: game.id }, props: { game } })); }
 const { game } = Astro.props;
@@ -27,39 +29,61 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <button data-join>Join live crew</button><p data-network role="status">Play together on one device or join a live crew.</p>
     </div>
     <div class="roles play-layout">
-    <section><h2>Field observer</h2><p>Start a round and wait for everyone to make a guess. Then share what you measured.</p>
+    <section class="role observer"><h2><Fragment set:html={icon(game.id === 'balloon-watch' ? 'balloon' : 'satellite')} />Field observer</h2><p>Open a round and wait for the crew to lock their guesses. Then share what you measured.</p>
       <button data-open>Open prediction round</button>
       <form data-report hidden><label>Observed reading ({game.unit}) <input type="number" required min="0" max={game.max} step="1" /></label>{game.id === 'recovery-clock' && <button type="button" data-clock>Start descent timer</button>}
         {game.id === 'swarm-count' && <button type="button" data-count>Count one airborne drone</button>}
         {game.id === 'balloon-watch' && <label>Load latest pressure from a station balloon CSV <input type="file" accept=".csv,text/csv" data-csv /></label>}
         <span data-measure role="status"></span><button>Share reading</button></form>
     </section>
-    <section><h2>Crew prediction</h2><p>{game.tolerance === 0 ? 'Try to match the observer’s count.' : `Try to get within ${game.tolerance} ${game.unit} of the reading.`}</p>
+    <section class="role prediction"><h2><Fragment set:html={icon('crew')} />Crew prediction</h2><p>{game.tolerance === 0 ? 'Try to match the observer’s count.' : `Try to get within ${game.tolerance} ${game.unit} of the reading.`}</p>
       <form data-predict><label>Your estimate ({game.unit}) <input type="number" required min="0" max={game.max} step="1" /></label><button disabled>Lock prediction</button></form>
       <p data-result role="status">Waiting for an observer to open a round.</p>
     </section>
     </div>
     </div>
-  </div><SiteFooter slot="footer" />
+    <GameDebrief game={game.patch} />
+  </div>
+  <SiteFooter slot="footer" />
 </Base>
 <style>
-.network {margin:1rem 0;padding:1rem;border:1px solid #8596ac;border-radius:.8rem}
-.roles {display:grid;gap:1rem}
-section {min-width:0;padding:clamp(1rem,2.5vw,1.65rem);border-radius:1rem;background:linear-gradient(140deg,#122847,#0a1731);color:#f3f7ff;border-top:4px solid #77caff}
-section + section {border-color:#ffcf61}
-h2 {color:inherit;font-size:1.45rem}
-p {margin:.55rem 0;line-height:1.5}
-button,input {min-height:44px;border-radius:.5rem;padding:.5rem .8rem}
-button {background:#204d78;color:white;border:1px solid #80acd1;font-weight:700}
-section button {background:#ceeaff;color:#0a2339}
-section + section button {background:#ffdf91}
-button:disabled {background:#36465c;color:#d0dae6;border-color:#697c91}
-input {width:100%;max-width:100%;color:#10243d;background:white;border:1px solid #8da5bf;font:inherit}
-input[type=number] {max-width:9rem;font:600 1.25rem var(--font-mono)}
-label {display:grid;gap:.3rem;font-weight:600}
-form:not([hidden]) {display:grid;gap:.7rem;margin-top:.8rem;justify-items:start}
-form label {width:100%}
-[data-result] {border-top:1px solid #65758a;padding-top:.75rem}
-@media(min-width:760px){.roles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .network {
+    margin-block: .6rem .85rem;
+    padding: .75rem 1rem;
+    border: 1px solid #344d5b;
+    border-radius: .65rem;
+    background: #122230;
+    color: #f4f1e8;
+  }
+  [data-network] { color: #d2e0e9; font-size: .92rem; }
+  .network :global(.crew-room :is(a, button, input)) { min-height: 44px; }
+  .network :global(.crew-room a) { display: inline-flex; align-items: center; color: #a7e1d4; text-decoration: underline; }
+  .roles { display: grid; gap: .75rem; }
+  .role {
+    --role-tone: #a7e1d4;
+    min-width: 0;
+    padding: clamp(.9rem, 2.5vw, 1.5rem);
+    border: 1px solid #344d5b;
+    border-top: 3px solid var(--role-tone);
+    border-radius: .65rem;
+    background: linear-gradient(145deg, #1b3039, #122230);
+    color: #f4f1e8;
+  }
+  .prediction { --role-tone: #ffcd87; }
+  h2 { display: flex; align-items: center; gap: .6rem; color: inherit; font-size: 1.45rem; }
+  h2 :global(svg) { color: var(--role-tone); flex: none; }
+  p { margin: .55rem 0; line-height: 1.5; }
+  button, input { min-height: 44px; border-radius: .45rem; padding: .5rem .8rem; }
+  button { background: #a7e1d4; color: #0b302f; border: 1px solid transparent; font-weight: 700; }
+  .role button { background: var(--role-tone); }
+  button:disabled { background: #344655; color: #dee7eb; border-color: #6c818e; }
+  button:focus-visible, input:focus-visible, .network :global(.crew-room :focus-visible) { outline-color: #fff; }
+  input { width: 100%; max-width: 100%; color: #10243d; background: white; border: 1px solid #8199a8; font: inherit; }
+  input[type=number] { max-width: 9rem; font: 600 1.25rem var(--font-mono); }
+  label { min-width: 0; display: grid; gap: .3rem; font-weight: 600; }
+  form:not([hidden]) { display: grid; gap: .7rem; margin-top: .8rem; justify-items: start; }
+  form label { width: 100%; }
+  [data-result] { border-top: 1px solid #4e6775; padding-top: .75rem; }
+  @media (min-width: 760px) { .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 <script>import '../../games/field-game';</script>
