@@ -20,6 +20,8 @@ export const DEFAULTS = Object.freeze({
 export const PASSBAND_HZ = 1500;
 /** TUNE step sizes. Pressing the TUNE knob switches between them. */
 export const STEPS_HZ = [5000, 1000];
+/** SNR needed to hear the carrier, matching the station receiver simulator. */
+export const HEARD_SNR_DB = 3;
 /** SNR needed to decode the beacon. */
 export const DECODE_SNR_DB = 10;
 
@@ -50,9 +52,9 @@ export function makePass(options = {}) {
   /**
    * State `passS` seconds after rise (negative before it).
    * @param {number} passS
-   * @param {{gainDb?: number, tunedHz?: number}} rx
+   * @param {{gainDb?: number, tunedHz?: number, bandAllowsCarrier?: boolean}} rx
    */
-  function at(passS, { gainDb = 20, tunedHz = o.nominalHz } = {}) {
+  function at(passS, { gainDb = 20, tunedHz = o.nominalHz, bandAllowsCarrier = true } = {}) {
     const t = passS - duration / 2;
     const geo = geometry(t);
     const inView = geo.elevationDeg >= 0 && passS >= 0 && passS <= duration;
@@ -60,14 +62,14 @@ export function makePass(options = {}) {
     const receivedHz = o.nominalHz + doppler;
     const offsetHz = receivedHz - tunedHz;
     const noiseDbfs = o.noiseAtZeroGainDbfs + gainDb;
-    // Off tune, the carrier falls outside the passband and is not heard.
-    const heard = inView && Math.abs(offsetHz) <= PASSBAND_HZ;
-    const signalDbfs = inView ? o.levelAt1000kmDbfs + gainDb + 20 * Math.log10(1000 / geo.rangeKm) : -Infinity;
+    const carrierPresent = inView && bandAllowsCarrier;
+    const inPassband = carrierPresent && Math.abs(offsetHz) <= PASSBAND_HZ;
+    const signalDbfs = carrierPresent ? o.levelAt1000kmDbfs + gainDb + 20 * Math.log10(1000 / geo.rangeKm) : -Infinity;
     const noisePower = 10 ** (noiseDbfs / 10);
     const signalPower = 10 ** (signalDbfs / 10);
-    const snrDb = heard ? signalDbfs - noiseDbfs : -Infinity;
+    const snrDb = inPassband ? signalDbfs - noiseDbfs : -Infinity;
     const adcDbfs = 10 * Math.log10(noisePower + signalPower);
-    const total = 10 * Math.log10(noisePower + (heard ? signalPower : 0));
+    const total = 10 * Math.log10(noisePower + (inPassband ? signalPower : 0));
     const clipping = adcDbfs > -1;
     return {
       label: 'desk simulation',
@@ -78,13 +80,14 @@ export function makePass(options = {}) {
       dopplerHz: doppler,
       receivedHz,
       offsetHz,
-      heard,
+      inPassband,
+      heard: snrDb >= HEARD_SNR_DB,
       dbfs: Math.min(0, total),
       noiseDbfs,
       adcDbfs,
       snrDb,
       clipping,
-      decoded: heard && !clipping && snrDb >= DECODE_SNR_DB,
+      decoded: !clipping && snrDb >= DECODE_SNR_DB,
     };
   }
 
@@ -128,12 +131,20 @@ export function passDebrief(log) {
   const missed = seen.filter(s => !(s.heard && on(s)));
   if (!missed.length) return { part: null, text: 'You kept the carrier in the passband for the whole pass. Notice where you had to retune most often: near the top of the pass, where the Doppler shift changes fastest.' };
   const muted = missed.filter(s => !on(s));
-  const offTune = missed.filter(s => on(s));
-  if (seconds(muted) >= seconds(offTune)) {
+  const wrongBand = missed.filter(s => on(s) && s.tunedOffsetHz === null);
+  const offTune = missed.filter(s => on(s) && s.tunedOffsetHz !== null);
+  if (seconds(muted) >= Math.max(seconds(offTune), seconds(wrongBand))) {
     const tuned = seconds(muted.filter(s => s.heard));
     return {
       part: 'muted',
-      text: `The pedal was muted (ENGAGE off) for ${seconds(muted)} s of the pass, so nothing played${tuned ? `, even though you were tuned to the carrier for ${tuned} s of that` : ''}. Tap ENGAGE before the satellite rises, and check its light stays on.`,
+      text: `The pedal was muted (ENGAGE off) for ${Math.round(seconds(muted))} s of the pass, so nothing played${tuned ? `, even though you were tuned to the carrier for ${Math.round(tuned)} s of that` : ''}. Tap ENGAGE before the satellite rises, and check its light stays on.`,
+      missedS: seconds(missed),
+    };
+  }
+  if (seconds(wrongBand) >= seconds(offTune)) {
+    return {
+      part: 'band',
+      text: `The 70 cm filter blocked the beacon for ${Math.round(seconds(wrongBand))} s of the pass. Select 2 m to receive 145.800 MHz.`,
       missedS: seconds(missed),
     };
   }

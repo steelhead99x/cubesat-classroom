@@ -27,7 +27,7 @@ const parts = [
 ---
 <section id="pedal-lab" class="mt-10" aria-labelledby="pedal-title">
   <h2 id="pedal-title">Satellite pedal trainer</h2>
-  <p class="mt-2 max-w-2xl text-muted">Practice on the CSC-R1P receiver: a satellite radio built into a guitar-pedal box. Turn the knobs, flip BAND and stomp ENGAGE on the pedal, or use the controls. The browser simulates the waveform. You need no hardware, account or radio license to play.</p>
+  <p class="mt-2 max-w-2xl text-muted">Practice on the CSC-R1P satellite receiver before you use the pedal. Start with the bench setup, then follow a satellite pass. Both are desk simulations.</p>
   <div class="console mt-4">
     <header><img src={panelMark} width="44" height="44" alt="" /><strong>CSC-R1P / RECEIVER LAB</strong></header>
     <p id="pedal-task" aria-live="polite">1 of 3 · Tap ENGAGE to unmute the receiver.</p>
@@ -109,9 +109,43 @@ const parts = [
         <figcaption>Drawn to scale from the <a href={pedalDoc}>pedal’s drilling template</a> on a 125B box, 121 × 66 mm: knobs up top, footswitch at the bottom, signal flowing right to left. Drag a knob sideways to turn it, tap BAND or stomp ENGAGE. In pass mode, tap TUNE to switch between 5 kHz and 1 kHz steps.</figcaption>
       </figure>
       <div class="rig-controls">
+        <div class="operating" id="pedal-pass">
+          <div class="operating-heading">
+            <h3>Receiver controls</h3>
+            <output data-display aria-live="off">145.795 MHz · muted</output>
+          </div>
+          <div class="tuning">
+            <fieldset><legend>TUNE</legend><div class="actions"><button data-down aria-label="Tune down">−</button> <button data-up aria-label="Tune up">+</button></div></fieldset>
+            <button data-engage aria-pressed="false">ENGAGE</button>
+          </div>
+          <div class="pass" data-pass-panel>
+            <h3>Pass mode</h3>
+            <p class="note">Follow the 145.800 MHz beacon as it drifts. The pass runs 20 times faster than real time.</p>
+            <div class="actions"><button data-pass-start>Start a pass</button><button data-step aria-pressed="false">TUNE step: 5 kHz</button><button data-pass-pause hidden>Pause pass</button></div>
+            <output data-pass-readout aria-live="off">For your first pass, turn on ENGAGE and choose 1 kHz steps.</output>
+            <p data-pass-guide role="status"></p>
+            <svg class="sky" viewBox="0 0 400 60" preserveAspectRatio="none" role="img" aria-label="Elevation of the simulated satellite over the pass" hidden><path data-sky-path d="M0 60" fill="none" stroke="#7092b7" vector-effect="non-scaling-stroke"/><circle data-sky-sat cx="-10" cy="60" r="4" fill="#ffd36b"/></svg>
+            <p data-pass-result role="status"></p>
+            <figure class="pass-chart" data-pass-chart hidden>
+              <svg viewBox="0 0 400 120" preserveAspectRatio="none" role="img" aria-labelledby="pass-chart-label">
+                <title id="pass-chart-label">After the pass: the satellite's Doppler shift against your tuning. The shaded band is what you could hear.</title>
+                <g data-pass-chart-body></g>
+              </svg>
+              <figcaption><span class="k dop"></span>satellite (Doppler) <span class="k you"></span>your tuning ±1.5 kHz <span class="k miss"></span>not heard · desk simulation</figcaption>
+            </figure>
+            <p data-pass-tip class="pass-tip"></p>
+          </div>
+          <div class="controls">
+            <label>BAND<select data-band><option value="2">2 m</option><option value="70">70 cm</option></select></label>
+            <label>GAIN <output data-gain-label aria-live="off">0 dB (×1)</output><input data-gain type="range" min="0" max="42" step="1" value="0" /></label>
+            <label>LEVEL <output data-level-label aria-live="off">25%</output><input data-volume type="range" min="0" max="100" value="25" /></label>
+          </div>
+          <div class="actions"><button data-check aria-describedby="pedal-task">Check setting</button><button data-reset>Restart</button></div>
+          <p data-feedback role="status"></p>
+        </div>
         <div class="scope">
+          <h3>Output waveform</h3>
           <svg viewBox="0 0 400 80" preserveAspectRatio="none" role="img" aria-label="Simulated receiver waveform"><path d="M0 40H400 M100 0V80 M200 0V80 M300 0V80" stroke="#264239" fill="none" vector-effect="non-scaling-stroke"/><polyline data-wave points="0,40 400,40" fill="none" stroke="#8dffb6" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
-          <output data-display aria-live="off">145.795 MHz · muted</output>
         </div>
         <div class="spectrum">
           <svg viewBox="0 0 400 64" preserveAspectRatio="none" role="img" aria-labelledby="spec-label">
@@ -124,14 +158,6 @@ const parts = [
           <div class="spec-axis"><span>−20 kHz</span><span>tuned here</span><span>+20 kHz</span></div>
           <p data-spec-note class="spec-note">The carrier is 5 kHz above your tuning, outside the window.</p>
         </div>
-        <div class="controls">
-          <label>BAND<select data-band><option value="2">2 m</option><option value="70">70 cm</option></select></label>
-          <fieldset><legend>TUNE</legend><div><button data-down aria-label="Tune down">−</button> <button data-up aria-label="Tune up">+</button></div></fieldset>
-          <label>GAIN <output data-gain-label>0 dB (×1)</output><input data-gain type="range" min="0" max="42" step="1" value="0" /></label>
-          <label>LEVEL <output data-level-label>25%</output><input data-volume type="range" min="0" max="100" value="25" /></label>
-        </div>
-        <div class="actions"><button data-engage aria-pressed="false">ENGAGE</button><button data-check>Check setting</button><button data-reset>Restart</button></div>
-        <p data-feedback role="status"></p>
         <div class="chain" role="group" aria-label="Signal chain, antenna to output. Tap a stage to see what it is doing.">
           <ol data-chain></ol>
           <p data-chain-why class="chain-why" aria-live="polite">Tap a stage to see what it does. A red stage is where the signal is stopped.</p>
@@ -143,7 +169,7 @@ const parts = [
             {EXPERIMENTS.map((e, i) => (
               <li class="exp" data-exp={e.id}>
                 <p class="q"><strong>{i + 1}.</strong> {e.question}</p>
-                <fieldset><legend class="sr-only">Your prediction</legend>
+                <fieldset><legend class="sr-only">{e.question}</legend>
                   {e.choices.map((c, n) => <label class="choice"><input type="radio" name={`exp-${e.id}`} value={n} /> {c}</label>)}
                 </fieldset>
                 <p class="task" data-exp-task hidden><strong>Now try it:</strong> {e.task}</p>
@@ -152,26 +178,10 @@ const parts = [
             ))}
           </ol>
         </div>
-        <div class="pass" data-pass-panel>
-          <h3>Pass mode: follow the Doppler shift</h3>
-          <p class="note">A satellite rises, passes 45° up and sets in about 10 minutes, shown 20 times faster. Its 145.800 MHz signal arrives about 3.4 kHz high as it comes toward you and 3.4 kHz low as it leaves. Keep it within 1.5 kHz to hear it. The same model runs in the station’s <a href={stationSim}>receiver simulator</a>.</p>
-          <div class="actions"><button data-pass-start>Start a pass</button><button data-step aria-pressed="false">TUNE step: 5 kHz</button></div>
-          <svg class="sky" viewBox="0 0 400 60" preserveAspectRatio="none" role="img" aria-label="Elevation of the simulated satellite over the pass"><path data-sky-path d="M0 60" fill="none" stroke="#3f6f56" vector-effect="non-scaling-stroke"/><circle data-sky-sat cx="-10" cy="60" r="4" fill="#ffd36b"/></svg>
-          <output data-pass-readout aria-live="off">Press Start a pass.</output>
-          <p data-pass-result role="status"></p>
-          <figure class="pass-chart" data-pass-chart hidden>
-            <svg viewBox="0 0 400 120" preserveAspectRatio="none" role="img" aria-labelledby="pass-chart-label">
-              <title id="pass-chart-label">After the pass: the satellite's Doppler shift against your tuning. The shaded band is what you could hear.</title>
-              <g data-pass-chart-body></g>
-            </svg>
-            <figcaption><span class="k dop"></span>satellite (Doppler) <span class="k you"></span>your tuning ±1.5 kHz <span class="k miss"></span>not heard · desk simulation</figcaption>
-          </figure>
-          <p data-pass-tip class="pass-tip"></p>
-        </div>
       </div>
     </div>
   </div>
-  <p class="mt-3 max-w-2xl text-sm text-muted">On paper, sketch the path from the antenna through GAIN to the output LEVEL. Mark where the signal clipped.</p>
+  <p class="mt-3 max-w-2xl text-sm text-muted">On paper, note where the signal clipped on the bench and when you had to retune during the pass. The station’s <a class="underline" href={stationSim}>receiver simulator</a> uses the same pass model.</p>
 
   <details class="inside mt-5" id="pedal-inside">
     <summary>Look inside the pedal</summary>
@@ -212,15 +222,15 @@ const parts = [
   </div>
 </section>
 <style>
-  .console { background:#081410; color:#bdf5ce; border:1px solid #37674a; border-radius:.65rem; padding:clamp(1rem,3vw,2rem); font-family:var(--font-mono); }
-  header,.actions,.controls { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+  .console { background:#0b1b31; color:#dce8f5; border:1px solid #345370; border-radius:.65rem; padding:clamp(1rem,3vw,2rem); font-family:var(--font-mono); }
+  header,.actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
   header { letter-spacing:.09em; }
   #pedal-task { margin:1rem 0; color:white; }
   .rig { display:grid; gap:1.25rem; align-items:start; }
   @media (min-width: 48rem) { .rig { grid-template-columns:minmax(14rem,19rem) 1fr; } }
   .pedal { margin:0 auto; width:100%; max-width:19rem; }
   .pedal svg { display:block; width:100%; height:auto; touch-action:pan-y; user-select:none; }
-  .pedal figcaption { margin-top:.5rem; font-size:.75rem; line-height:1.4; color:#9fcbb0; font-family:var(--font-sans, inherit); }
+  .pedal figcaption { margin-top:.5rem; font-size:.75rem; line-height:1.4; color:#b2c5da; font-family:var(--font-sans, inherit); }
   .pedal figcaption a { text-decoration:underline; }
   .lbl text { fill:#9fcbb0; font-size:3.4px; font-family:var(--font-mono); }
   .face { fill:#e8fff0; font-size:3px; font-weight:700; letter-spacing:.06em; font-family:var(--font-mono); }
@@ -235,21 +245,31 @@ const parts = [
   .hit:active [data-footswitch-cap] { transform:scale(.9); }
   [data-status-led] { transition:fill .15s; }
   .oled .tiny { font-size:2.3px; }
-  .pass { margin-top:1.25rem; border-top:1px solid #37674a; padding-top:1rem; }
-  .pass h3 { color:white; font-size:1rem; }
-  .pass .note { margin:.5rem 0; font-size:.8rem; color:#9fcbb0; font-family:var(--font-sans, inherit); }
-  .pass .note a { text-decoration:underline; }
-  .sky { display:block; width:100%; height:3.5rem; margin:.75rem 0 .5rem; background:#04100b; border:1px solid #37674a; }
-  [data-pass-result]:not(:empty) { margin-top:.5rem; color:white; }
+  .rig-controls { min-width:0; }
+  .operating { padding:.8rem; background:#122842; border:1px solid #43617f; border-radius:.5rem; scroll-margin-top:8rem; }
+  .operating-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem .75rem; }
+  .operating h3,.scope h3 { color:#fff; font-size:.95rem; }
+  [data-display] { color:#abecd0; font-size:.82rem; }
+  .tuning { margin:.65rem 0; display:flex; align-items:end; flex-wrap:wrap; gap:.5rem; }
+  .tuning legend { color:#b2c5da; font-size:.75rem; }
+  .tuning [data-engage] { margin-left:auto; min-width:6.5rem; }
+  .pass { padding:.65rem 0; border-top:1px solid #43617f; border-bottom:1px solid #43617f; }
+  .pass .note { margin:.2rem 0 .5rem; font-size:.8rem; color:#b2c5da; font-family:var(--font-sans, inherit); }
+  [data-pass-start] { background:#8e283e; border-color:#d16c83; color:#fff; font-weight:700; }
+  .operating button:focus-visible { outline:2px solid #ffdc8d; outline-offset:2px; }
+  [data-pass-readout] { display:block; color:#f1f6fb; margin-top:.55rem; font-size:.78rem; }
+  [data-pass-guide]:not(:empty),[data-pass-result]:not(:empty) { margin-top:.35rem; color:#fff; font: .85rem/1.45 var(--font-sans, inherit); }
+  .sky { display:block; width:100%; height:2.75rem; margin-top:.5rem; background:#08182e; border:1px solid #43617f; border-radius:.25rem; }
+  .sky[hidden] { display:none; }
   @media (prefers-reduced-motion: reduce) { .knob,[data-toggle-bat],[data-footswitch-cap] { transition:none; } }
-  .scope { background:#04100b; border:1px solid #37674a; padding:.7rem; }
+  .scope { margin-top:.75rem; background:#08182e; border:1px solid #43617f; border-radius:.25rem; padding:.7rem; }
   .scope svg { display:block; width:100%; height:5rem; }
-  .controls { margin:1rem 0; align-items:start; }
-  .controls label,.controls fieldset { min-width:7rem; flex:1; }
+  .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:.45rem .65rem; margin:.65rem 0; align-items:start; }
   .controls select,.controls input { display:block; width:100%; }
-  button,select { border:1px solid #638b70; color:#dcffe6; background:#152c20; border-radius:.25rem; min-height:44px; min-width:44px; padding:.4rem .8rem; cursor:pointer; }
+  button,select { border:1px solid #708eb0; color:#f0f5fb; background:#203b59; border-radius:.25rem; min-height:44px; min-width:44px; padding:.4rem .65rem; cursor:pointer; }
   input { min-height:44px; accent-color:#93f5aa; }
   button[aria-pressed=true] { background:#bdf5ce; color:#081410; }
+  button:disabled { color:#aabacb; cursor:default; }
   [data-feedback]:not(:empty) { margin-top:1rem; }
   .inside summary { cursor:pointer; font-weight:700; min-height:44px; display:flex; align-items:center; }
   .board-img { position:relative; max-width:47.5rem; border-radius:.4rem; overflow:hidden; }
@@ -262,16 +282,16 @@ const parts = [
   .parts li:target { outline:2px solid currentColor; }
   .num { flex:none; width:1.6rem; height:1.6rem; border-radius:999px; background:#081410; color:#fff; font:700 .8rem/1.6rem var(--font-mono); text-align:center; }
   /* Spectrum: what the tuner hears (shaded) and where the carrier is (gold) */
-  .spectrum { margin-top:.6rem; border:1px solid #264239; border-radius:.25rem; padding:.4rem .5rem .5rem; }
+  .spectrum { margin-top:.6rem; background:#08182e; border:1px solid #43617f; border-radius:.25rem; padding:.4rem .5rem .5rem; }
   .spectrum svg { display:block; width:100%; height:4rem; }
   .spec-axis { display:flex; justify-content:space-between; font-size:.75rem; color:#7fae90; }
   .spec-note { margin-top:.25rem; font-size:.8rem; color:#dcffe6; font-family:var(--font-sans, inherit); }
   /* Signal chain: one button per stage, coloured by what it is doing */
   .chain { margin-top:.75rem; }
   .chain :global(ol) { display:grid; grid-template-columns:repeat(auto-fit, minmax(6.4rem, 1fr)); gap:.35rem; list-style:none; padding:0; margin:0; }
-  .chain :global(button) { border:1px solid #638b70; color:#dcffe6; background:#152c20; border-radius:.25rem; cursor:pointer; width:100%; min-height:4.2rem; display:grid; align-content:start; gap:.15rem; padding:.4rem .45rem; text-align:left; font-size:.8rem; line-height:1.25; }
+  .chain :global(button) { border:1px solid #708eb0; color:#f0f5fb; background:#203b59; border-radius:.25rem; cursor:pointer; width:100%; min-height:4.2rem; display:grid; align-content:start; gap:.15rem; padding:.4rem .45rem; text-align:left; font-size:.8rem; line-height:1.25; }
   .chain :global(.nm) { font-weight:700; color:#fff; }
-  .chain :global(.nw) { color:#9fcbb0; font-family:var(--font-sans, inherit); }
+  .chain :global(.nw) { color:#b2c5da; font-family:var(--font-sans, inherit); }
   .chain :global(.dot) { width:.55rem; height:.55rem; border-radius:50%; background:#3d5a49; }
   .chain :global([data-status="ok"] .dot) { background:#8dffb6; }
   .chain :global([data-status="warn"] .dot) { background:#ffd36b; }
@@ -284,11 +304,11 @@ const parts = [
   @media (prefers-reduced-motion: no-preference) { .chain :global(.first-stop .dot) { animation:blink 1.2s ease-in-out infinite; } }
   @keyframes blink { 50% { opacity:.35; } }
   /* Predict, then test */
-  .experiments { margin-top:1.25rem; border-top:1px solid #37674a; padding-top:1rem; }
+  .experiments { margin-top:1.25rem; border-top:1px solid #43617f; padding-top:1rem; }
   .experiments h3 { color:white; font-size:1rem; }
-  .experiments .note { margin:.5rem 0; font-size:.8rem; color:#9fcbb0; font-family:var(--font-sans, inherit); }
+  .experiments .note { margin:.5rem 0; font-size:.8rem; color:#b2c5da; font-family:var(--font-sans, inherit); }
   .experiments ol { display:grid; gap:.6rem; list-style:none; padding:0; }
-  .exp { border:1px solid #264239; border-radius:.3rem; padding:.6rem .7rem; font-family:var(--font-sans, inherit); font-size:.85rem; }
+  .exp { background:#122842; border:1px solid #43617f; border-radius:.3rem; padding:.6rem .7rem; font-family:var(--font-sans, inherit); font-size:.85rem; }
   .exp[data-done] { border-color:#8dffb6; }
   .exp .q { color:#fff; }
   .exp fieldset { display:flex; flex-wrap:wrap; gap:.35rem .9rem; margin-top:.35rem; border:0; padding:0; }
@@ -298,8 +318,8 @@ const parts = [
   .exp .result:not(:empty) { margin-top:.3rem; color:#dcffe6; }
   /* After a pass */
   .pass-chart { margin:.75rem 0 0; }
-  .pass-chart svg { display:block; width:100%; height:8rem; border:1px solid #264239; border-radius:.25rem; }
-  .pass-chart figcaption { margin-top:.25rem; font-size:.7rem; color:#9fcbb0; }
+  .pass-chart svg { display:block; width:100%; height:8rem; background:#08182e; border:1px solid #43617f; border-radius:.25rem; }
+  .pass-chart figcaption { margin-top:.25rem; font-size:.7rem; color:#b2c5da; }
   .pass-chart .k { display:inline-block; width:.8rem; height:.25rem; margin:0 .25rem 0 .5rem; vertical-align:middle; }
   .pass-chart .k.dop { background:#ffd36b; }
   .pass-chart .k.you { background:#1d5a3a; border-top:2px solid #8dffb6; height:.45rem; }
@@ -315,17 +335,30 @@ const parts = [
   const band = get<HTMLSelectElement>('[data-band]');
   const gain = get<HTMLInputElement>('[data-gain]');
   const volume = get<HTMLInputElement>('[data-volume]');
+  const passStartButton = get<HTMLButtonElement>('[data-pass-start]');
+  const pauseButton = get<HTMLButtonElement>('[data-pass-pause]');
+  const checkButton = get<HTMLButtonElement>('[data-check]');
+  const sky = get<SVGSVGElement>('.sky');
+  const passReadout = get('[data-pass-readout]');
+  const passGuide = get('[data-pass-guide]');
+  const passResult = get('[data-pass-result]');
+  const passChart = get<HTMLElement>('[data-pass-chart]');
+  const passTip = get('[data-pass-tip]');
+  const passIdleCopy = passReadout.textContent;
   let engaged = false, offset = -1, stage = 0, sawClip = false;
   // Pass mode: a simulated pass at 20 times real speed, tuned in Hz from 145.800 MHz.
   const pass = makePass();
   const SPEED = 20, FRAME_MS = 100;
-  let passS: number | null = null, passOffsetHz = 0, stepIndex = 0, passTimer = 0, lastLogged = -1;
-  let passLog: { passS: number; dt: number; inView: boolean; heard: boolean; decoded: boolean; engaged: boolean; dopplerHz: number; tunedOffsetHz: number }[] = [];
-  const passState = () => passS === null ? null : pass.at(passS, { gainDb: Number(gain.value), tunedHz: band.value === '2' ? pass.nominalHz + passOffsetHz : 0 });
+  let passS: number | null = null, passOffsetHz = 0, stepIndex = 0, passTimer = 0;
+  let savedBench: { band: string; gain: string; volume: string; engaged: boolean } | null = null;
+  let passLog: { passS: number; dt: number; inView: boolean; heard: boolean; decoded: boolean; engaged: boolean; dopplerHz: number; tunedOffsetHz: number | null }[] = [];
+  const passFrequency = () => (band.value === '2' ? pass.nominalHz : 435_000_000) + passOffsetHz;
+  const passStateAt = (s: number) => pass.at(s, { gainDb: Number(gain.value), tunedHz: passFrequency(), bandAllowsCarrier: band.value === '2' });
   // Keep the input waveform stable while learners compare settings.
   const noise = Array.from({ length: 201 }, () => Math.random() * 2 - 1);
   const signal = () => computeSignal(noise, { band: band.value, offset, gainDb: Number(gain.value) });
   const rotate = (el: Element, deg: number, cx: number, cy: number) => el.setAttribute('transform', `rotate(${deg} ${cx} ${cy})`);
+  const write = (el: Element, value: string | null) => { if (el.textContent !== value) el.textContent = value; };
 
   function renderPedal(tuned: boolean, fill: number, note: string, frequency: number, clipping: boolean) {
     rotate(get('[data-knob="gain"]'), knobAngle(Number(gain.value), 0, GAIN_MAX_DB), 15.8, 20);
@@ -340,7 +373,7 @@ const parts = [
   }
 
   function render() {
-    const state = passState();
+    const state = passS === null ? null : passStateAt(passS);
     let tuned: boolean, samples: number[], peak: number, frequency: number, fill: number, note: string;
     if (state) {
       // Pass mode: the carrier's size follows the simulated SNR; noise stays put.
@@ -352,9 +385,8 @@ const parts = [
       // the ADC level on a 100 dB scale instead; clipping still uses the real level.
       fill = (state.adcDbfs + 100) / 100;
       note = ''; // renderPass writes the pass status here
-      frequency = (band.value === '2' ? pass.nominalHz + passOffsetHz : 435_000_000) / 1e6;
-      get('[data-display]').textContent = frequency.toFixed(3) + ' MHz · ' + state.dbfs.toFixed(0) + ' dBFS · ' +
-        (state.heard ? 'carrier heard' : state.inView ? 'carrier outside the passband' : 'satellite below the horizon') + (engaged ? ' · output on' : ' · muted');
+      frequency = passFrequency() / 1e6;
+      write(get('[data-display]'), `${frequency.toFixed(3)} MHz · ${state.adcDbfs.toFixed(0)} dBFS · ${engaged ? 'output on' : 'muted'}`);
     } else {
       ({ tuned, samples, peak } = signal());
       fill = peak;
@@ -375,43 +407,43 @@ const parts = [
     const offsetKhz = state
       ? (band.value === '2' && state.inView ? state.offsetHz / 1000 : null)
       : carrierOffsetKhz(band.value, offset);
-    renderSpectrum(offsetKhz, peak, state ? state.heard : tuned);
-    renderChain(chain({ band: band.value, offsetKhz, peak, gainDb: Number(gain.value), level: Number(volume.value), engaged, passbandKhz: PASSBAND_HZ / 1000, noCarrier: !!state && !state.inView }));
+    renderSpectrum(offsetKhz, peak, state?.inPassband ?? tuned, state?.heard ?? tuned);
+    renderChain(chain({ band: band.value, offsetKhz, peak, gainDb: Number(gain.value), level: Number(volume.value), engaged, passbandKhz: PASSBAND_HZ / 1000, noCarrier: !!state && !state.inView, pass: state ?? undefined }));
     if (!state) watchExperiments({ band: band.value, offset, gainDb: Number(gain.value), level: Number(volume.value), engaged, peak, tuned });
     get('[data-level-label]').textContent = volume.value + '%';
-    const task = get('#pedal-task');
-    const want = passS === null ? TASKS[stage] : 'Pass · Keep the carrier within 1.5 kHz as the Doppler shift changes. Tap TUNE for 1 kHz steps. The bar shows the input on a dB scale. If the screen says CLIP, turn GAIN down.';
-    if (task.textContent !== want) task.textContent = want;
+    write(get('#pedal-task'), state ? 'The bench setup is paused during the pass.' : TASKS[stage]);
+    write(get('[data-tune-label]'), state && stepIndex === 1 ? 'TUNE 1k' : 'TUNE');
     renderPedal(tuned, fill, note, frequency, state?.clipping ?? peak > 1);
     if (state) renderPass(state);
   }
 
   // ---- Spectrum: ±20 kHz around the tuning, the passband window and the carrier ----
   const specNoise = Array.from({ length: 81 }, () => Math.random());
-  function renderSpectrum(offsetKhz: number | null, peak: number, heard: boolean) {
+  function renderSpectrum(offsetKhz: number | null, peak: number, inPassband: boolean, heard: boolean) {
     const x = (k: number) => 200 + k * 10; // 10 px per kHz, ±20 kHz across 400
     const pb = get('[data-pb]');
     pb.setAttribute('x', String(x(-PASSBAND_HZ / 1000)));
     pb.setAttribute('width', String((2 * PASSBAND_HZ / 1000) * 10));
-    pb.setAttribute('fill', heard ? '#1d5a3a' : '#1d4a33');
+    pb.setAttribute('fill', inPassband ? '#1d5a3a' : '#1d4a33');
     const floor = 50 - Math.min(12, Number(gain.value) / 4);
     get('[data-spec-noise]').setAttribute('points', specNoise.map((n, i) => `${i * 5},${(floor - n * 4).toFixed(1)}`).join(' '));
     const c = get('[data-spec-carrier]');
     const note = get('[data-spec-note]');
     if (offsetKhz === null || Math.abs(offsetKhz) > 20) {
       c.setAttribute('x1', '-10'); c.setAttribute('x2', '-10');
-      note.textContent = offsetKhz === null
+      write(note, offsetKhz === null
         ? (band.value === '70' ? 'No carrier: the 70 cm band filter blocks the 145.800 MHz satellite.' : 'No carrier: the satellite is below the horizon.')
-        : `The carrier is ${Math.round(Math.abs(offsetKhz))} kHz ${offsetKhz > 0 ? 'above' : 'below'} your tuning, off this view.`;
+        : `The carrier is ${Math.round(Math.abs(offsetKhz))} kHz ${offsetKhz > 0 ? 'above' : 'below'} your tuning, off this view.`);
       return;
     }
     const top = Math.max(4, floor - 8 - Math.min(1.4, peak) * 26);
     c.setAttribute('x1', String(x(offsetKhz))); c.setAttribute('x2', String(x(offsetKhz)));
     c.setAttribute('y1', String(floor)); c.setAttribute('y2', top.toFixed(1));
     const k = Math.abs(offsetKhz) < 10 ? Math.abs(offsetKhz).toFixed(1).replace(/\.0$/, '') : Math.round(Math.abs(offsetKhz));
-    note.textContent = heard
-      ? (Math.abs(offsetKhz) < 0.05 ? 'The carrier is right on your tuning, inside the window: you hear it.' : `The carrier is ${k} kHz ${offsetKhz > 0 ? 'above' : 'below'} your tuning, inside the window: you hear it.`)
-      : `The carrier is ${k} kHz ${offsetKhz > 0 ? 'above' : 'below'} your tuning, outside the window. Turn TUNE ${offsetKhz > 0 ? 'up' : 'down'}.`;
+    const position = Math.abs(offsetKhz) < 0.05 ? 'right on your tuning' : `${k} kHz ${offsetKhz > 0 ? 'above' : 'below'} your tuning`;
+    write(note, inPassband
+      ? `The carrier is ${position}, inside the window. ${heard ? 'The receiver can hear it.' : 'It is too weak to hear.'}`
+      : `The carrier is ${position}, outside the window. Turn TUNE ${offsetKhz > 0 ? 'up' : 'down'}.`);
   }
 
   // ---- Signal chain: each stage's live state; tap one to read why ----
@@ -428,8 +460,8 @@ const parts = [
     blocks.forEach((b, i) => {
       const btn = list.children[i].querySelector<HTMLButtonElement>('button')!;
       btn.dataset.status = b.status;
-      btn.querySelector('.nm')!.textContent = b.name;
-      btn.querySelector('.nw')!.textContent = b.now;
+      write(btn.querySelector('.nm')!, b.name);
+      write(btn.querySelector('.nw')!, b.now);
       btn.setAttribute('aria-pressed', String(chainPick === b.id));
       // The accessible name starts with the visible text, word for word (WCAG 2.5.3).
       btn.setAttribute('aria-label', `${b.name} ${b.now}${b.status === 'stop' ? '. The signal is stopped here.' : ''}`);
@@ -438,7 +470,7 @@ const parts = [
     const pick = blocks.find(b => b.id === chainPick);
     const why = get('[data-chain-why]');
     const text = pick ? `${pick.name}: ${pick.why}` : firstStop ? `Stopped at ${firstStop.name}: ${firstStop.why}` : 'The signal gets all the way through. Tap a stage to see what it does.';
-    if (why.textContent !== text) why.textContent = text;
+    write(why, text);
   }
 
   // ---- Predict, then test ----
@@ -458,11 +490,12 @@ const parts = [
         card.dataset.done = 'true';
         card.querySelector('[data-exp-result]')!.textContent = '✓ ' + judge(e, st.choice).text;
         card.querySelector<HTMLElement>('[data-exp-task]')!.hidden = true;
+        card.querySelector('fieldset')!.disabled = true;
         const n = [...expState.values()].filter(s => s.done).length;
         get('[data-exp-count]').textContent = `${n} of ${EXPERIMENTS.length} done.`;
         continue;
       }
-      st.anchor = e.keep && st.anchor && e.keep(st.anchor, now) ? st.anchor : now;
+      st.anchor = e.keep?.(anchor, now) ? anchor : now;
     }
     lastReading = now;
   }
@@ -489,35 +522,57 @@ const parts = [
     const parts: string[] = [];
     parts.push(`<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#264239" />`);
     // Your tuning with its passband, where you were on 2 m.
-    let band = '', line = '';
+    let band = '', line = '', drawing = false;
     for (const s of seen) {
-      if (!Number.isFinite(s.tunedOffsetHz)) continue;
+      if (s.tunedOffsetHz === null) {
+        drawing = false;
+        continue;
+      }
       band += `<rect x="${x(s.passS).toFixed(1)}" y="${y(s.tunedOffsetHz + PASSBAND_HZ).toFixed(1)}" width="${(W / seen.length + 0.6).toFixed(1)}" height="${(y(s.tunedOffsetHz - PASSBAND_HZ) - y(s.tunedOffsetHz + PASSBAND_HZ)).toFixed(1)}" fill="#1d5a3a" />`;
-      line += `${line ? 'L' : 'M'}${x(s.passS).toFixed(1)} ${y(s.tunedOffsetHz).toFixed(1)}`;
+      line += `${drawing ? 'L' : 'M'}${x(s.passS).toFixed(1)} ${y(s.tunedOffsetHz).toFixed(1)}`;
+      drawing = true;
     }
     parts.push(band, `<path d="${line}" fill="none" stroke="#8dffb6" stroke-width="1.5" vector-effect="non-scaling-stroke" />`);
     parts.push(`<path d="${seen.map((s, i) => `${i ? 'L' : 'M'}${x(s.passS).toFixed(1)} ${y(s.dopplerHz).toFixed(1)}`).join('')}" fill="none" stroke="#ffd36b" stroke-width="2" vector-effect="non-scaling-stroke" />`);
     for (const s of seen) if (!s.heard || !s.engaged) parts.push(`<rect x="${x(s.passS).toFixed(1)}" y="${bottom + 2}" width="${(W / seen.length).toFixed(1)}" height="5" fill="#ef6b6c" />`);
     parts.push(`<text x="4" y="${y(range) + 9}" fill="#9fcbb0" font-size="8">+5 kHz</text><text x="4" y="${y(-range) - 2}" fill="#9fcbb0" font-size="8">−5 kHz</text>`);
     get('[data-pass-chart-body]').innerHTML = parts.join('');
-    get<HTMLElement>('[data-pass-chart]').hidden = false;
+    passChart.hidden = false;
     const tip = passDebrief(passLog);
-    get('[data-pass-tip]').textContent = tip ? 'Next time: ' + tip.text : '';
+    write(passTip, tip ? 'Next time: ' + tip.text : '');
   }
 
   function renderPass(state: ReturnType<typeof pass.at>) {
-    const x = (s: number) => (400 * s) / pass.duration;
-    const y = (el: number) => 58 - (54 * Math.max(0, el)) / 90;
-    get('[data-sky-sat]').setAttribute('cx', String(x(state.passS)));
-    get('[data-sky-sat]').setAttribute('cy', String(y(state.elevationDeg)));
-    const off = (state.offsetHz / 1000).toFixed(1);
-    get('[data-pass-readout]').textContent = state.inView
-      ? `[desk simulation] elevation ${state.elevationDeg.toFixed(0)}° · range ${state.rangeKm.toFixed(0)} km · Doppler ${state.dopplerHz >= 0 ? '+' : ''}${(state.dopplerHz / 1000).toFixed(2)} kHz · you are ${off} kHz off · ${state.heard ? `SNR ${state.snrDb.toFixed(0)} dB` + (state.decoded ? ' · beacon decoded' : '') : 'not heard'}${state.clipping ? ' · input clipping, turn GAIN down' : ''}`
-      : (state.passS < 0 ? `[desk simulation] satellite rises in ${Math.ceil(-state.passS)} s` : '[desk simulation] satellite has set') + (state.clipping ? ' · input clipping, turn GAIN down' : '');
-    get('[data-oled-note]').textContent = state.inView
-      ? (state.clipping ? `EL ${state.elevationDeg.toFixed(0)}  input CLIP` : `EL ${state.elevationDeg.toFixed(0)}  ${state.heard ? 'SNR ' + state.snrDb.toFixed(0) + 'dB' : 'NO CARRIER'}${state.decoded ? ' BCN' : ''}`)
-      // Noise alone can clip at high gain, so say so even with the satellite below the horizon.
-      : state.clipping ? 'input CLIP' : state.passS < 0 ? 'WAITING FOR AOS' : 'LOS';
+    const sat = get('[data-sky-sat]');
+    sat.setAttribute('cx', String(Math.max(4, Math.min(396, (400 * state.passS) / pass.duration))));
+    sat.setAttribute('cy', String(55 - (50 * Math.max(0, state.elevationDeg)) / 90));
+    const onBand = band.value === '2';
+    const paused = passTimer ? '' : 'Paused · ';
+    const rise = state.passS < 0;
+    const status = !onBand ? 'not heard: 70 cm blocks the 2 m beacon'
+      : !engaged ? 'muted' : !state.inPassband ? 'not heard: outside the passband'
+      : !state.heard ? 'not heard: weak signal'
+      : state.decoded ? 'beacon decoded' : 'carrier heard';
+    const tuning = onBand ? ` · ${(state.offsetHz / 1000).toFixed(1)} kHz from your tuning` : '';
+    const snr = engaged && state.inPassband ? ` · SNR ${state.snrDb.toFixed(0)} dB` : '';
+    const clip = state.clipping ? ' · input clipping' : '';
+    write(passReadout, paused + (state.inView
+      ? `Elevation ${state.elevationDeg.toFixed(0)}° · Doppler ${state.dopplerHz >= 0 ? '+' : ''}${(state.dopplerHz / 1000).toFixed(2)} kHz${tuning} · ${status}${snr}`
+      : rise ? `Satellite rises in ${Math.ceil(-state.passS)} s (simulated)${engaged ? '' : ' · muted'}` : 'Satellite has set') + clip);
+
+    let guide = '';
+    if (!onBand) guide = 'Set BAND to 2 m.';
+    else if (!engaged) guide = 'Tap ENGAGE to unmute.';
+    else if (state.clipping) guide = 'Turn GAIN down.';
+    else if (rise) guide = 'Prepare for rise. With 1 kHz steps, tune to 145.803 MHz.';
+    else if (state.inView && !state.inPassband) guide = `Turn TUNE ${state.offsetHz > 0 ? 'up (+)' : 'down (−)'}.`;
+    else if (state.inView) guide = 'Hold this tuning.';
+    write(passGuide, guide);
+
+    const oled = state.clipping ? 'input CLIP' : !onBand ? 'BAND 70cm' : !engaged ? 'MUTED' :
+      !state.inView ? (rise ? 'WAITING FOR AOS' : 'LOS') : !state.heard ? 'NO CARRIER'
+      : `SNR ${state.snrDb.toFixed(0)}dB${state.decoded ? ' BCN' : ''}`;
+    write(get('[data-oled-note]'), oled);
   }
 
   function drawSky() {
@@ -525,7 +580,7 @@ const parts = [
     for (let i = 0; i <= 80; i++) {
       const s = (pass.duration * i) / 80;
       const el = pass.at(s).elevationDeg;
-      pts.push(`${i === 0 ? 'M' : 'L'}${(400 * s) / pass.duration} ${58 - (54 * Math.max(0, el)) / 90}`);
+      pts.push(`${i === 0 ? 'M' : 'L'}${(400 * s) / pass.duration} ${55 - (50 * Math.max(0, el)) / 90}`);
     }
     get('[data-sky-path]').setAttribute('d', pts.join(' '));
   }
@@ -533,43 +588,72 @@ const parts = [
   function stopPass(finished: boolean) {
     clearInterval(passTimer);
     passTimer = 0;
-    get('[data-pass-start]').textContent = 'Start a pass';
+    if (document.activeElement === pauseButton) passStartButton.focus({ preventScroll: true });
+    pauseButton.hidden = true;
+    checkButton.disabled = false;
+    write(passStartButton, 'Start a pass');
+    write(passGuide, '');
     if (finished) {
       const { heard, decoded } = score(passLog);
-      get('[data-pass-result]').textContent = `Pass complete (desk simulation): you heard the carrier for ${heard}% of the pass and decoded the beacon for ${decoded}%. On paper, write down when you had to retune and why.`;
+      write(passResult, `Pass complete (desk simulation). Heard: ${heard}%. Decoded: ${decoded}%.`);
       drawPassChart();
+    } else {
+      sky.setAttribute('hidden', '');
+    }
+    if (savedBench) {
+      band.value = savedBench.band;
+      gain.value = savedBench.gain;
+      volume.value = savedBench.volume;
+      engaged = savedBench.engaged;
+      savedBench = null;
     }
     passS = null;
+    write(passReadout, finished ? 'Start another pass to compare.' : passIdleCopy);
     render();
-    get('[data-pass-readout]').textContent = 'Press Start a pass.';
   }
 
   function startPass() {
-    if (passTimer) return stopPass(false);
-    band.value = '2';
+    if (passS !== null) return stopPass(false);
+    savedBench = { band: band.value, gain: gain.value, volume: volume.value, engaged };
     passOffsetHz = 0;
     passLog = [];
-    lastLogged = -1;
-    passS = -10;
-    get('[data-pass-result]').textContent = '';
-    get<HTMLElement>('[data-pass-chart]').hidden = true;
-    get('[data-pass-tip]').textContent = '';
-    get('[data-pass-start]').textContent = 'Stop';
+    passS = -60;
+    write(passResult, '');
+    passChart.hidden = true;
+    write(passTip, '');
+    write(passStartButton, 'Stop pass');
+    checkButton.disabled = true;
+    pauseButton.hidden = false;
+    sky.removeAttribute('hidden');
     drawSky();
+    resumePass();
+  }
+
+  function resumePass() {
+    write(pauseButton, 'Pause pass');
     passTimer = window.setInterval(() => {
-      passS! += (SPEED * FRAME_MS) / 1000;
-      const whole = Math.floor(passS!);
-      if (whole > lastLogged && whole >= 0) {
-        const st = passState()!;
-        // Tuning and ENGAGE are logged apart, so the debrief can tell a muted second from a mistuned one.
-        // A tick can cover more than one simulated second, so each row says how many it stands for.
-        const dt = lastLogged < 0 ? 1 : whole - lastLogged;
-        passLog.push({ passS: whole, dt, inView: st.inView, heard: st.heard, decoded: st.decoded, engaged, dopplerHz: st.dopplerHz, tunedOffsetHz: band.value === '2' ? passOffsetHz : NaN });
-        lastLogged = whole;
+      const previous = passS!;
+      passS = previous + (SPEED * FRAME_MS) / 1000;
+      const start = Math.max(0, previous);
+      const end = Math.min(pass.duration, passS);
+      if (end > start) {
+        // Score the midpoint of each in-view interval, including partial intervals near the horizon.
+        const sampleTime = (start + end) / 2;
+        const st = passStateAt(sampleTime);
+        passLog.push({ passS: sampleTime, dt: end - start, inView: st.inView, heard: st.heard, decoded: st.decoded, engaged, dopplerHz: st.dopplerHz, tunedOffsetHz: band.value === '2' ? passOffsetHz : null });
       }
-      if (passS! > pass.duration + 5) return stopPass(true);
+      if (passS > pass.duration + 5) return stopPass(true);
       render();
     }, FRAME_MS);
+    render();
+  }
+
+  function togglePause() {
+    if (passS === null) return;
+    if (!passTimer) return resumePass();
+    clearInterval(passTimer);
+    passTimer = 0;
+    write(pauseButton, 'Resume pass');
     render();
   }
 
@@ -578,33 +662,50 @@ const parts = [
     const label = STEPS_HZ[i] / 1000 + ' kHz';
     get('[data-step]').textContent = 'TUNE step: ' + label;
     get('[data-step]').setAttribute('aria-pressed', String(i === 1));
-    get('[data-tune-label]').textContent = i === 1 ? 'TUNE 1k' : 'TUNE';
+    write(get('[data-tune-label]'), passS !== null && i === 1 ? 'TUNE 1k' : 'TUNE');
   };
 
   function check() {
+    if (passS !== null) return;
     const { tuned, peak } = signal();
     const result = checkStep({ stage, engaged, tuned, sawClip, peak, level: Number(volume.value) });
     stage = result.stage;
     if (result.feedback) get('[data-feedback]').textContent = result.feedback;
     render();
   }
-  const engage = () => { engaged = !engaged; render(); if (stage === 0 && engaged) check(); };
+  const engage = () => { engaged = !engaged; render(); if (passS === null && stage === 0 && engaged) check(); };
   const tune = (delta: number) => {
     if (passS !== null) passOffsetHz = Math.max(-20_000, Math.min(20_000, passOffsetHz + delta * STEPS_HZ[stepIndex]));
     else offset = clampOffset(offset + delta);
     render();
   };
-  get('[data-pass-start]').addEventListener('click', startPass);
+  passStartButton.addEventListener('click', startPass);
+  pauseButton.addEventListener('click', togglePause);
   get('[data-step]').addEventListener('click', () => setStep(1 - stepIndex));
-  get('[data-check]').addEventListener('click', check);
+  checkButton.addEventListener('click', check);
   get('[data-engage]').addEventListener('click', engage);
   get('[data-down]').addEventListener('click', () => tune(-1));
   get('[data-up]').addEventListener('click', () => tune(1));
   panel.addEventListener('input', render);
   get('[data-reset]').addEventListener('click', () => {
-    if (passTimer) stopPass(false);
-    setStep(0); get('[data-pass-result]').textContent = '';
+    if (passS !== null) stopPass(false);
+    setStep(0);
+    write(passReadout, passIdleCopy);
+    write(passResult, '');
+    write(passTip, '');
+    passChart.hidden = true;
+    sky.setAttribute('hidden', '');
     offset = -1; stage = 0; engaged = false; sawClip = false; band.value = '2'; gain.value = '0'; volume.value = '25';
+    expState.clear();
+    lastReading = null;
+    for (const card of panel.querySelectorAll<HTMLElement>('[data-exp]')) {
+      delete card.dataset.done;
+      card.querySelector<HTMLElement>('[data-exp-task]')!.hidden = true;
+      write(card.querySelector('[data-exp-result]')!, '');
+      card.querySelector('fieldset')!.disabled = false;
+      for (const choice of card.querySelectorAll('input')) choice.checked = false;
+    }
+    write(get('[data-exp-count]'), `0 of ${EXPERIMENTS.length} done.`);
     get('[data-feedback]').textContent = ''; render();
   });
 

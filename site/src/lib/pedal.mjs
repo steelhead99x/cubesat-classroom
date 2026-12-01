@@ -94,17 +94,18 @@ export function carrierOffsetKhz(band, offset) {
  * The receiver's signal chain, antenna to OUT, with what each stage is doing right now. The
  * trainer draws it as a row of blocks: `status` colours a block (ok, warn, stop or idle),
  * `now` is its live reading and `why` explains it.
- * @param {{band: string, offsetKhz: number | null, inBand?: boolean, peak: number, gainDb: number, level: number, engaged: boolean, passbandKhz?: number, noCarrier?: boolean}} s
+ * @param {{band: string, offsetKhz: number | null, peak: number, gainDb: number, level: number, engaged: boolean, passbandKhz?: number, noCarrier?: boolean, pass?: {adcDbfs: number, clipping: boolean, heard: boolean, decoded: boolean}}} s
  *   offsetKhz: carrier minus tuning in kHz (null when the band filter blocks it).
  *   noCarrier: there is no carrier to tune to yet (the satellite is below the horizon).
  */
-export function chain({ band, offsetKhz, peak, gainDb, level, engaged, passbandKhz = 1.5, noCarrier = false }) {
+export function chain({ band, offsetKhz, peak, gainDb, level, engaged, passbandKhz = 1.5, noCarrier = false, pass }) {
   const onBand = band === '2';
   const waiting = onBand && noCarrier;
   const inPass = offsetKhz !== null && Math.abs(offsetKhz) <= passbandKhz;
-  const clipping = peak > 1;
+  const clipping = pass?.clipping ?? peak > 1;
+  const heard = pass?.heard ?? inPass;
   const blocks = [
-    { id: 'antenna', name: 'Antenna', status: 'ok', now: 'picking up 145.800 MHz and everything else',
+    { id: 'antenna', name: 'Antenna', status: 'ok', now: noCarrier ? 'no beacon above the horizon' : 'picking up the satellite and other signals',
       why: 'The antenna collects every signal around it: the satellite, FM radio, and noise. The stages after it pick out the one you want.' },
     { id: 'lna', name: 'Amplifier', status: 'ok', now: 'boosting the faint signal',
       why: 'The low-noise amplifier makes the signal stronger right at the start, before the later stages can add their own noise.' },
@@ -120,16 +121,18 @@ export function chain({ band, offsetKhz, peak, gainDb, level, engaged, passbandK
         : inPass || !onBand
         ? `TUNE sets the frequency the mixer listens around. Only signals within about ±${passbandKhz} kHz of it are heard.`
         : `The carrier is ${fmtKhz(offsetKhz)} away, but only ±${passbandKhz} kHz around the tuning gets through. Turn TUNE ${offsetKhz > 0 ? 'up' : 'down'} toward it.` },
-    { id: 'adc', name: `ADC · GAIN ${gainDb} dB`, status: clipping ? 'stop' : peak >= 0.6 ? 'ok' : peak >= 0.2 ? 'warn' : 'idle',
-      now: clipping ? 'over full scale: CLIPPING' : `input ${inputPercent(peak)}% of full scale`,
+    { id: 'adc', name: `ADC · GAIN ${gainDb} dB`, status: clipping ? 'stop' : pass || peak >= 0.6 ? 'ok' : peak >= 0.2 ? 'warn' : 'idle',
+      now: clipping ? 'input CLIPPING' : pass ? `input ${pass.adcDbfs.toFixed(0)} dBFS` : `input ${inputPercent(peak)}% of full scale`,
       why: clipping
         ? 'The signal is bigger than the ADC can measure, so the tops of the wave are cut flat. That damage cannot be undone later: lower GAIN.'
+        : pass
+        ? 'The ADC measures the input in dB below full scale. Changing GAIN raises the signal and the noise together.'
         : `GAIN multiplies the signal before the ADC turns it into numbers: ${gainDb} dB is ×${gainTimes(gainDb)} in size. Aim for 60–95% so it is big but not clipped.` },
     { id: 'level', name: `LEVEL ${level}%`, status: !engaged ? 'idle' : level >= 20 && level <= 40 ? 'ok' : 'warn',
       now: engaged ? `output at ${level}%` : 'muted until you ENGAGE',
       why: 'LEVEL only sets how loud the OUT jack is. It comes after the ADC, so it cannot fix a clipped or missing signal.' },
-    { id: 'out', name: 'OUT', status: !engaged ? 'idle' : (onBand && inPass && !clipping ? 'ok' : 'warn'),
-      now: !engaged ? 'muted' : onBand && inPass && !waiting ? (clipping ? 'distorted beacon' : 'clean beacon') : 'only noise',
+    { id: 'out', name: 'OUT', status: !engaged ? 'idle' : heard && !clipping ? 'ok' : 'warn',
+      now: !engaged ? 'muted' : !heard ? 'only noise' : clipping ? 'distorted beacon' : pass ? (pass.decoded ? 'beacon decoded' : 'carrier heard') : 'clean beacon',
       why: 'The ¼ inch jack sends the sound to an amplifier or a computer. ENGAGE turns it on.' },
   ];
   return blocks;
@@ -156,7 +159,7 @@ export const EXPERIMENTS = [
     question: 'Tuned to the satellite, you turn GAIN up by 6 dB. What happens to the input meter?',
     choices: ['It about doubles', 'It goes up by 6%', 'It stays the same'],
     answer: 0,
-    task: `Set BAND to 2 m and tune to 145.800 MHz. Set GAIN to ${GAIN_TRIAL_START_DB} dB and check that the input reading below the waveform is under 45%. Then raise GAIN to ${GAIN_TRIAL_END_DB} dB and watch the input reading change.`,
+    task: `Set BAND to 2 m and tune to 145.800 MHz. Set GAIN to ${GAIN_TRIAL_START_DB} dB and check that the display shows input under 45%. Raise GAIN to ${GAIN_TRIAL_END_DB} dB and check the input again.`,
     explain: 'Decibels multiply. Every 6 dB is about twice the size of the wave, and every 20 dB is ten times. That is why a small turn of GAIN can take a signal from quiet to clipping.',
     done: (a, b) => a.tuned && b.tuned && a.gainDb === GAIN_TRIAL_START_DB && a.peak < 0.45 && b.gainDb === GAIN_TRIAL_END_DB && b.peak <= 1,
     // Keep the 10 dB reading while GAIN moves in 1 dB steps.
@@ -186,7 +189,7 @@ export const EXPERIMENTS = [
     choices: ['Yes, 5 kHz is tiny', 'No, it is outside the passband'],
     answer: 1,
     task: 'Tune to 145.800 MHz on 2 m, then turn TUNE one step either way.',
-    explain: 'The receiver only hears about ±1.5 kHz around its tuning. 5 kHz is less than 0.004% of 145.8 MHz, but it is still outside that window. In pass mode the satellite’s own Doppler shift moves it that far.',
+    explain: 'The receiver only hears about ±1.5 kHz around its tuning. A 5 kHz step moves past that window. In pass mode Doppler shift can move the carrier outside the window even while the knob stays still.',
     done: (a, b) => a.band === '2' && a.tuned && b.band === '2' && !b.tuned && Math.abs(b.offset - a.offset) === 1,
   },
 ];
