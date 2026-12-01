@@ -1,6 +1,7 @@
 import { getCollection } from 'astro:content';
 import { siteOrigin } from '../origin';
 import { glossary } from '../lib/glossary';
+import { missions } from '../missions.mjs';
 
 // Canonical URLs only. The GitHub Pages mirror points here too, so one sitemap
 // covers the public site whether it is served by the Worker or by Pages.
@@ -10,6 +11,8 @@ export async function GET() {
   const paths = [
     '/',
     '/mission/',
+    '/missions/',
+    ...missions.map(mission => `/missions/${mission.id}/`),
     '/quests/',
     ...quests.map(quest => `/quests/${quest.id}/`),
     '/patches/',

@@ -88,7 +88,10 @@ const games = [
         <h1>Classroom games</h1>
         <p class="lede mt-3">Track satellites, practice radio skills, or play with friends.</p>
       </div>
-      <p>Play in your browser. No account needed.</p>
+      <div class="mission-entry">
+        <p>Play in your browser. No account needed.</p>
+        <a class="tap" href={base + '/missions/'}>Try the CubeSat missions <span aria-hidden="true">→</span></a>
+      </div>
     </header>
     <Image src={cover} alt="" class="games-cover" widths={[480, 760, 1120, 1440]}
       sizes="(max-width: 760px) 94vw, 1120px" format="webp" loading="eager" />
@@ -120,7 +123,8 @@ const games = [
 </Base>
 <style>
   .games-intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem 2rem; }
-  .games-intro > p { max-width: 20rem; color: var(--color-muted); }
+  .mission-entry { max-width: 22rem; color: var(--color-muted); }
+  .mission-entry a { color: var(--color-accent); font-weight: 700; text-decoration: underline; text-underline-offset: .18em; }
   .games-cover { display: block; width: 100%; height: auto; border-radius: .65rem; }
   .games-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: 1rem; list-style: none; padding: 0; }
   /* Each game is a mission card: its patch, a short brief, and one action. */

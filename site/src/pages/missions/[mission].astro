@@ -1,0 +1,70 @@
+---
+import Base from '../../layouts/Base.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import MissionProgress from '../../components/missions/MissionProgress.astro';
+import Radio from '../../components/missions/Radio.astro';
+import Power from '../../components/missions/Power.astro';
+import Picture from '../../components/missions/Picture.astro';
+import { missions } from '../../missions.mjs';
+import { siteOrigin } from '../../origin';
+
+export function getStaticPaths() {
+  return missions.map((mission, index) => ({ params: { mission: mission.id }, props: { mission, index } }));
+}
+
+const { mission, index } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const Game = [Radio, Power, Picture][index];
+const next = missions[(index + 1) % missions.length];
+---
+<Base title={mission.name + ' | CubeSat Missions'} description={mission.summary} canonical={siteOrigin + '/missions/' + mission.id + '/'}>
+  <SiteHeader slot="header" home={base + '/'} current="missions" />
+  <div class:list={['flight-page', 'flight-' + index]} data-mission-run={mission.id}>
+    <div class="shell flight-shell">
+      <a class="back" href={base + '/missions/'}><span aria-hidden="true">←</span> All missions</a>
+      <div class="flight-briefing">
+        <div>
+          <p class="role">{mission.role} <span aria-hidden="true">·</span> {mission.skill}</p>
+          <h1>{mission.name}</h1>
+          <p class="brief">{mission.briefing}</p>
+        </div>
+        <p class="sim-label">Simulation</p>
+      </div>
+      <Game />
+      <noscript><p class="no-script">Enable JavaScript to play this simulation. You can also use the related classroom lesson below.</p></noscript>
+      <section class="debrief" aria-labelledby="debrief-title">
+        <div>
+          <h2 id="debrief-title">Debrief</h2>
+          <p>{mission.debrief}</p>
+        </div>
+        <a class="lesson" href={base + '/quests/' + mission.lesson + '/'}>Open the related lesson <span aria-hidden="true">→</span></a>
+      </section>
+      <a class="next" href={base + '/missions/' + next.id + '/'}>Next mission <span>{next.name} <span aria-hidden="true">↗</span></span></a>
+    </div>
+  </div>
+  <SiteFooter slot="footer" />
+  <MissionProgress />
+</Base>
+<style>
+  .flight-page { --mission-accent: #a7e1d4; background: #0c1520; color: #f4f1e8; }
+  .flight-1 { --mission-accent: #ffcd87; }
+  .flight-2 { --mission-accent: #d9c9ff; }
+  .flight-shell { padding-block: 1rem clamp(2.5rem, 6vw, 4rem); }
+  .back, .lesson { color: var(--mission-accent); font-weight: 720; text-decoration: none; min-height: 2.75rem; display: inline-flex; align-items: center; gap: .55rem; }
+  .back:hover, .lesson:hover { text-decoration: underline; }
+  .flight-page a:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+  .flight-briefing { display: flex; align-items: end; flex-wrap: wrap; justify-content: space-between; gap: .75rem 1.3rem; margin: .5rem 0 1.35rem; }
+  .role, .sim-label, .next { font: 600 .8rem var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+  .role { color: var(--mission-accent); }
+  .flight-briefing h1 { font-size: clamp(2.2rem, 6.3vw, 4.8rem); line-height: .98; letter-spacing: -.065em; margin: .32rem 0 .6rem; }
+  .brief { color: #c6d1d8; max-width: 70ch; line-height: 1.45; }
+  .sim-label { color: #c6d1d8; border: 1px solid #546675; border-radius: .2rem; padding: .32rem .52rem; }
+  .no-script { padding: 1rem; background: #1d3141; }
+  .debrief { border-top: 1px solid #455663; display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1.5rem; padding-top: 1.2rem; margin-top: clamp(1.65rem, 4vw, 2.75rem); }
+  .debrief h2 { font-size: 1.5rem; }
+  .debrief p { color: #c6d1d8; max-width: 67ch; margin-top: .32rem; }
+  .next { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .85rem 1rem; margin-top: 1.65rem; border: 1px solid #455663; border-radius: .35rem; color: #c6d1d8; text-decoration: none; }
+  .next > span { font: 700 .95rem var(--font-sans); letter-spacing: normal; text-transform: none; color: var(--mission-accent); }
+  .next:hover { background: #172637; }
+</style>

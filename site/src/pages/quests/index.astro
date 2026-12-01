@@ -24,6 +24,7 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
       </div>
       <LevelPicker describe />
     </header>
+    <p><a class="tap font-bold text-accent underline underline-offset-4" href={base + '/missions/'}>Play an interactive CubeSat mission <span aria-hidden="true">→</span></a></p>
     <LessonWaysHowTo />
     <h2 class="sr-only">All lessons</h2>
     <ol class="lesson-outline">
