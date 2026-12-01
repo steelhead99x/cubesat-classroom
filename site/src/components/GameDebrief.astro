@@ -1,0 +1,141 @@
+---
+import { patch } from '../games/patches.mjs';
+
+interface Props {
+  game: keyof typeof debriefs;
+}
+
+const debriefs = {
+  pass: {
+    name: 'Catch the Pass',
+    lesson: 'catch-the-pass',
+    title: 'Trade beam width for gain',
+    replay: 'Replay the same pass with a Patch and a Yagi antenna. Keep the radio setting fixed and try to track the satellite the same way.',
+    evidence: 'Compare packet totals and the signal reading near the horizon. Which antenna helped you hold contact for longer?',
+    mission: { id: 'catch-a-whisper', name: 'Catch a whisper' },
+  },
+  rockoon: {
+    name: 'Rockoon Battle',
+    lesson: 'rockoon-battle',
+    title: 'Read the turn',
+    replay: 'Before the next simulated release, have one player call when the marker reaches the center of the accuracy meter while another watches the ring.',
+    evidence: 'Compare where the rocket crossed the ring with where you expected it to cross. What was happening to the ring while the rocket was in flight?',
+  },
+  power: {
+    name: 'Keep the Lights On',
+    lesson: 'keep-the-lights-on',
+    title: 'Budget for the shadow',
+    replay: 'Run the same orbit twice. In the second run, turn off the camera during shadow and keep the rest of your plan the same.',
+    evidence: 'Compare the lowest battery level on each run. Which plan saved power for the next ground contact?',
+    mission: { id: 'survive-eclipse', name: 'Survive eclipse' },
+  },
+  link: {
+    name: 'Make the Link',
+    lesson: 'make-the-link',
+    title: 'Choose the rate the link can handle',
+    replay: 'Replay a pass at a lower bitrate while keeping the antenna and transmit power fixed.',
+    evidence: 'Compare how long the link stays open and how much data reaches the ground. Did the faster rate carry more data over the whole pass?',
+    mission: { id: 'catch-a-whisper', name: 'Catch a whisper' },
+  },
+  point: {
+    name: 'Hold the Point',
+    lesson: 'hold-the-point',
+    title: 'Give the wheel room to work',
+    replay: 'Try short left or right corrections separated by time in Coast. Compare with a run where you hold a correction for longer.',
+    evidence: 'Watch both time on target and the wheel meter. Where did a short correction make it easier to stay on target?',
+  },
+  beacon: {
+    name: 'Read the Beacon',
+    lesson: 'read-the-beacon',
+    title: 'Decide when a repeat is worth it',
+    replay: 'Replay the same pass. This time, save your repeats for frames that fail the CRC, the check for damaged data.',
+    evidence: 'Compare the number of good frames in your log and the repeats you spent. Which readings would you trust enough to report?',
+  },
+  orbit: {
+    name: 'Pick the Orbit',
+    lesson: 'pick-the-orbit',
+    title: 'Watch the ground track move',
+    replay: 'Keep altitude fixed and change the orbit’s inclination. Check the ground track against the named targets before you launch.',
+    evidence: 'Which target becomes reachable after you change inclination? Use the inclination setting and the target list to explain why.',
+  },
+  recovery: {
+    name: 'Recovery Clock',
+    lesson: 'recovery-clock',
+    title: 'Compare drift and touchdown speed',
+    replay: 'On the same simulated level, change when you open the parachute. Keep the chute size and the starting setup the same.',
+    evidence: 'Compare where you landed and how fast the rocket was moving at touchdown. Which result was closer to both recovery goals?',
+  },
+  balloon: {
+    name: 'Balloon Watch',
+    lesson: 'balloon-watch',
+    title: 'Predict from a pressure trend',
+    replay: 'On the next round, have the observer read two recent pressure values aloud before opening predictions.',
+    evidence: 'Compare your estimate with the shared reading in hPa. Did the pressure keep rising or falling at the rate you expected?',
+  },
+  swarm: {
+    name: 'Swarm Count',
+    lesson: 'swarm-count',
+    title: 'Make the count repeatable',
+    replay: 'For the next round, agree what counts as airborne and exactly when the observer will take the count.',
+    evidence: 'Compare the difference between your prediction and the observer’s count. Would waiting another ten seconds change your estimate?',
+  },
+};
+
+const { game } = Astro.props;
+const debrief = debriefs[game];
+const mission = 'mission' in debrief ? debrief.mission : undefined;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<section id="game-debrief" class="game-debrief" data-art={game} aria-labelledby="game-debrief-title">
+  <div class="debrief-brief">
+    <div class="debrief-mark" aria-hidden="true" set:html={patch(game, debrief.name)} />
+    <div>
+      <p class="debrief-label">Debrief</p>
+      <h2 id="game-debrief-title">{debrief.title}</h2>
+    </div>
+  </div>
+  <dl class="debrief-plan">
+    <div><dt>Try another round</dt><dd>{debrief.replay}</dd></div>
+    <div><dt>What to look for</dt><dd>{debrief.evidence}</dd></div>
+  </dl>
+  <div class="debrief-links">
+    <a href={`${base}/quests/${debrief.lesson}/`}>Open the {debrief.name} lesson <span aria-hidden="true">→</span></a>
+    {mission && <a href={`${base}/missions/${mission.id}/`}>Play {mission.name} <span aria-hidden="true">→</span></a>}
+  </div>
+</section>
+
+<style>
+  .game-debrief {
+    --tone: var(--instrument, #a7e1d4);
+    display: grid;
+    gap: 1rem;
+    margin-block: 1.5rem .75rem;
+    padding: clamp(1rem, 3vw, 1.8rem);
+    border: 1px solid #34505c;
+    border-inline-start: 3px solid var(--tone);
+    border-radius: .65rem;
+    color: #f4f1e8;
+    background: #122230;
+  }
+
+  .game-debrief[data-art="balloon"] { --tone: #ffce88; }
+  .game-debrief[data-art="swarm"] { --tone: #c3b1ff; }
+  .debrief-brief { display: flex; align-items: center; gap: .8rem; }
+  .debrief-mark { width: 2.65rem; flex: none; }
+  .debrief-mark :global(svg) { display: block; width: 100%; }
+  .debrief-label, dt {
+    color: var(--tone);
+    font: 600 .75rem/1.4 var(--font-mono);
+    letter-spacing: .045em;
+    text-transform: uppercase;
+  }
+  h2 { margin: .18rem 0 0; font-size: clamp(1.3rem, 3vw, 1.95rem); }
+  .debrief-plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem 1rem; margin: 0; }
+  .debrief-plan div { border-top: 1px solid #3b5361; padding-block-start: .7rem; }
+  dd { margin: .35rem 0 0; color: #dae3e8; line-height: 1.55; }
+  .debrief-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+  .debrief-links a { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; color: var(--tone); }
+  .debrief-links a:focus-visible { outline-color: #fff; }
+  @media (max-width: 36rem) { .debrief-plan { grid-template-columns: 1fr; } }
+</style>

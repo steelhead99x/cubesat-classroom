@@ -1,0 +1,448 @@
+---
+import { BASE_LOAD, CAMERA_LOAD, RADIO_LOAD, RESERVE, SECTORS, SOLAR_CHARGE, START_CHARGE } from './power-logic.mjs';
+---
+<section class="power-console" data-power-mission aria-label="Eclipse flight console">
+  <div class="power-view">
+    <div class="power-scene">
+      <canvas width="1060" height="445" aria-hidden="true"></canvas>
+      <div class="scene-label">
+        <span>Orbit view</span>
+        <strong data-light>Sunlight</strong>
+      </div>
+    </div>
+
+    <ol class="power-route" aria-label="Orbit sectors">
+      {SECTORS.map((sector, index) => (
+        <li data-sector data-dark={!sector.sunlight ? '' : undefined} aria-current={index === 0 ? 'step' : undefined}>
+          <span aria-hidden="true">{index + 1}</span>
+          <span class="sr-only">{sector.name}.</span>
+          <small aria-hidden="true">{sector.photo ? 'Photo' : sector.contact ? 'Radio' : sector.sunlight ? 'Sun' : 'Shade'}</small>
+        </li>
+      ))}
+    </ol>
+  </div>
+
+  <div class="power-panel">
+    <div class="power-top">
+      <div>
+        <p class="power-label">Sector <span data-step>1 of {SECTORS.length}</span></p>
+        <h2 data-sector-name>{SECTORS[0].name}</h2>
+      </div>
+      <p class="power-label power-target">
+        <strong data-sent>0 / 2 sent</strong>
+        <span data-photos>0 photos stored</span>
+      </p>
+    </div>
+    <p class="power-instruction" data-instruction>Charge the battery before shadow. Keep it at or above {RESERVE}% throughout the orbit.</p>
+
+    <div class="power-battery">
+      <div class="battery-readout">
+        <label for="eclipse-battery">Battery</label>
+        <strong data-battery>{START_CHARGE}%</strong>
+      </div>
+      <div class="battery-gauge">
+        <meter id="eclipse-battery" min="0" max="100" low={RESERVE} optimum="100" value={START_CHARGE}>{START_CHARGE}%</meter>
+        <span class="battery-floor" aria-hidden="true"></span>
+      </div>
+      <div class="power-label meter-caption">
+        <span>{RESERVE}% reserve</span><span data-forecast>+{SOLAR_CHARGE - BASE_LOAD} if flown</span>
+      </div>
+    </div>
+
+    <div class="power-switches" aria-label="Payload switches" role="group">
+      <button type="button" aria-pressed="false" data-camera disabled>
+        <span class="switch-legend"><strong>Camera</strong><span data-toggle-state aria-hidden="true">Off</span></span>
+        <small>Uses {CAMERA_LOAD} points</small>
+      </button>
+      <button type="button" aria-pressed="false" data-radio disabled>
+        <span class="switch-legend"><strong>Radio</strong><span data-toggle-state aria-hidden="true">Off</span></span>
+        <small>Uses {RADIO_LOAD} points</small>
+      </button>
+    </div>
+    <div class="power-actions">
+      <button type="button" class="power-advance" data-advance disabled>Fly this sector <span aria-hidden="true">→</span></button>
+      <button type="button" class="power-reset" data-restart hidden>Restart orbit</button>
+    </div>
+    <p class="power-status" role="status" aria-atomic="true" data-message>Plan each sector, then fly it. The orbit waits for you.</p>
+    <noscript><p>Enable JavaScript to play the eclipse mission in your browser.</p></noscript>
+  </div>
+</section>
+
+<script>
+  import { advanceFlight, BASE_LOAD, CAMERA_LOAD, RADIO_LOAD, SECTORS, SOLAR_CHARGE, startFlight } from './power-logic.mjs';
+
+  function drawPowerScene(canvas: HTMLCanvasElement, index: number, sunlight: boolean, camera: boolean, radio: boolean) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = 1060;
+    const h = 445;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.round(w * dpr);
+    const height = Math.round(h * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const background = ctx.createLinearGradient(0, 0, w, h);
+    background.addColorStop(0, sunlight ? '#2f201e' : '#070c1d');
+    background.addColorStop(.46, '#0c1930');
+    background.addColorStop(1, '#121e38');
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, w, h);
+
+    const shape = (points: number[][], fill: string) => {
+      ctx.beginPath();
+      for (const [i, [x, y]] of points.entries()) {
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+
+    for (let i = 0; i < 145; i += 1) {
+      const x = (i * 179.3 + i * i * 14.53) % w;
+      const y = (i * 53.43 + i * i * 10.7) % h;
+      ctx.fillStyle = i % 11 === 0 ? '#b3caeb' : '#899dba70';
+      const size = i % 11 === 0 ? 2 : 1;
+      ctx.fillRect(x, y, size, size);
+    }
+
+    if (sunlight) {
+      const glow = ctx.createRadialGradient(103, 110, 8, 103, 110, 290);
+      glow.addColorStop(0, '#ffd39477');
+      glow.addColorStop(.19, '#f4a36233');
+      glow.addColorStop(1, '#f4a36200');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+      ctx.beginPath();
+      ctx.arc(103, 110, 32, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffe4b1';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(103, 110, 43, 0, Math.PI * 2);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#ffe1a66c';
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(550, 815, 715, 558, -.14, 0, Math.PI * 2);
+    ctx.shadowBlur = 26;
+    ctx.shadowColor = sunlight ? '#2cb7ff' : '#386dcd';
+    ctx.fillStyle = '#152c49';
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.clip();
+    const ocean = ctx.createLinearGradient(480, 250, 525, 530);
+    ocean.addColorStop(0, sunlight ? '#69bee1' : '#3e67ae');
+    ocean.addColorStop(.09, sunlight ? '#317faa' : '#243e68');
+    ocean.addColorStop(.4, sunlight ? '#21516a' : '#162943');
+    ocean.addColorStop(1, '#101c37');
+    ctx.fillStyle = ocean;
+    ctx.fillRect(0, 250, w, h);
+    const land = sunlight ? '#5a9a8f88' : '#46577896';
+    shape([[32, 399], [114, 327], [189, 317], [226, 332], [275, 323], [307, 348], [290, 367], [317, 394], [267, 408], [241, 444], [181, 464], [145, 412]], land);
+    shape([[535, 273], [592, 256], [665, 267], [704, 280], [713, 310], [664, 330], [668, 353], [624, 376], [605, 364], [611, 325], [566, 312]], land);
+    shape([[846, 332], [912, 308], [988, 318], [1028, 343], [984, 371], [992, 396], [940, 417], [885, 407], [847, 386]], land);
+    for (let row = 0; row < 14; row += 1) {
+      const y = 282 + row * 14;
+      ctx.beginPath();
+      ctx.moveTo(-120, y + 90);
+      ctx.bezierCurveTo(250, y - 80, 750, y - 130, 1180, y + 45);
+      ctx.strokeStyle = sunlight ? '#b4e5e21a' : '#a6baf822';
+      ctx.lineWidth = row % 3 === 0 ? 3 : 1;
+      ctx.stroke();
+    }
+    if (!sunlight) {
+      ctx.fillStyle = '#ffca8b88';
+      for (let i = 0; i < 60; i += 1) {
+        const zone = i % 2 === 0;
+        const x = (zone ? 205 : 650) + Math.sin(i * 33) * (14 + i * .75);
+        const y = (zone ? 367 : 312) + Math.cos(i * 49) * (9 + i * .33);
+        ctx.fillRect(x, y, 1.8, 1.8);
+      }
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.moveTo(215, 212);
+    ctx.quadraticCurveTo(540, 58, 862, 193);
+    ctx.setLineDash([3, 9]);
+    ctx.strokeStyle = sunlight ? '#ffd19066' : '#a2c0ff66';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const x = 315 + index * 62;
+    const y = 133 + (index - 3) ** 2 * 4;
+    if (camera) {
+      shape([[x + 22, y + 26], [x - 87, h], [x + 96, h]], '#97fac521');
+      ctx.beginPath();
+      ctx.ellipse(x + 5, 331, 53, 16, -.14, 0, Math.PI * 2);
+      ctx.strokeStyle = '#97fac5';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    if (radio) {
+      for (const radius of [39, 65, 91]) {
+        ctx.beginPath();
+        ctx.arc(x + 11, y - 20, radius, .12, 1.12);
+        ctx.strokeStyle = '#9adfffca';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    }
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-.16);
+    const cell = sunlight ? '#366bad' : '#244269';
+    const edge = sunlight ? '#b4d1ec' : '#647dad';
+    shape([[-112, -5], [108, -5], [108, 2], [-112, 2]], edge);
+    shape([[-143, -19], [-46, -22], [-39, 17], [-135, 21]], edge);
+    shape([[41, -18], [138, -22], [145, 17], [49, 21]], edge);
+    for (const base of [-140, 44]) {
+      for (let column = 0; column < 6; column += 1) {
+        for (let row = 0; row < 3; row += 1) {
+          const px = base + column * 15 + row * 2.3;
+          const py = -17 + row * 12 - column * .45;
+          shape([[px, py], [px + 13, py], [px + 15, py + 10], [px + 2, py + 10]], cell);
+        }
+      }
+    }
+    shape([[-36, -29], [12, -37], [40, -17], [-9, -8]], sunlight ? '#e1d5bd' : '#9db2d8');
+    shape([[-36, -29], [-9, -8], [-9, 42], [-36, 20]], '#556a87');
+    shape([[-9, -8], [40, -17], [40, 33], [-9, 42]], sunlight ? '#afa387' : '#647da5');
+    shape([[-4, -3], [34, -10], [34, 28], [-4, 36]], '#273c55');
+    for (const [px, py] of [[-4, 0], [34, -6], [34, 27], [-4, 33]]) {
+      ctx.fillStyle = '#e6e7db';
+      ctx.fillRect(px, py, 2.5, 2.5);
+    }
+    ctx.beginPath();
+    ctx.arc(16, 13, 12, 0, Math.PI * 2);
+    ctx.fillStyle = '#8ca4bd';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(16, 13, 8, 0, Math.PI * 2);
+    ctx.fillStyle = camera ? '#92f6bb' : '#111a34';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(14, 11, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#f2fbff88';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(8, -35);
+    ctx.lineTo(-2, -63);
+    ctx.lineTo(-5, -72);
+    ctx.strokeStyle = '#dae9f6';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-power-mission]')) {
+    let flight = startFlight();
+
+    const view = root.querySelector('canvas')!;
+    const light = root.querySelector('[data-light]')!;
+    const step = root.querySelector('[data-step]')!;
+    const name = root.querySelector('[data-sector-name]')!;
+    const instruction = root.querySelector('[data-instruction]')!;
+    const meter = root.querySelector('meter')!;
+    const battery = root.querySelector('[data-battery]')!;
+    const forecast = root.querySelector('[data-forecast]')!;
+    const sent = root.querySelector('[data-sent]')!;
+    const photos = root.querySelector('[data-photos]')!;
+    const camera = root.querySelector<HTMLButtonElement>('[data-camera]')!;
+    const radio = root.querySelector<HTMLButtonElement>('[data-radio]')!;
+    const advance = root.querySelector<HTMLButtonElement>('[data-advance]')!;
+    const restart = root.querySelector<HTMLButtonElement>('[data-restart]')!;
+    const message = root.querySelector('[data-message]')!;
+    const sectors = root.querySelectorAll('[data-sector]');
+
+    const isOn = (button: HTMLButtonElement) => button.getAttribute('aria-pressed') === 'true';
+    function setSwitch(button: HTMLButtonElement, on: boolean) {
+      button.setAttribute('aria-pressed', String(on));
+      button.querySelector('[data-toggle-state]')!.textContent = on ? 'On' : 'Off';
+    }
+
+    function render() {
+      const flying = flight.status === 'flying';
+      const displayStep = flying ? flight.step : Math.max(0, flight.step - 1);
+      const sector = SECTORS[displayStep];
+      const cameraOn = flying && isOn(camera);
+      const radioOn = flying && isOn(radio);
+      const power = (sector.sunlight ? SOLAR_CHARGE : 0) - BASE_LOAD - (cameraOn ? CAMERA_LOAD : 0) - (radioOn ? RADIO_LOAD : 0);
+
+      light.textContent = sector.sunlight ? 'Sunlight' : 'Earth’s shadow';
+      name.textContent = flying ? sector.name : (flight.status === 'complete' ? 'Mission complete' : 'Orbit ended');
+      step.textContent = `${displayStep + 1} of ${SECTORS.length}`;
+      instruction.textContent = !flying ? `${flight.photos} stored · ${flight.sent} sent · ${flight.battery}% battery`
+        : sector.photo ? 'The target is below. Switch the camera on to store this photo.'
+        : sector.contact ? 'You’re above the ground station. Switch the radio on to send any stored photos.'
+        : sector.sunlight ? 'No target here. Give the battery time to charge.'
+        : 'The solar panels produce no power in shadow. The battery runs the spacecraft.';
+      battery.textContent = `${flight.battery}%`;
+      meter.value = flight.battery;
+      forecast.textContent = flying ? `${power > 0 ? '+' : ''}${power} if flown` : '';
+      sent.textContent = `${flight.sent} / 2 sent`;
+      photos.textContent = `${flight.photos} ${flight.photos === 1 ? 'photo' : 'photos'} stored`;
+      camera.disabled = !flying;
+      radio.disabled = !flying;
+      advance.disabled = !flying;
+      restart.hidden = flight.step === 0 && flying;
+
+      sectors.forEach((marker, index) => {
+        marker.toggleAttribute('data-flown', index < flight.step);
+        if (index === flight.step && flying) marker.setAttribute('aria-current', 'step');
+        else marker.removeAttribute('aria-current');
+      });
+      root.dataset.flight = flight.status;
+      drawPowerScene(view, displayStep, sector.sunlight, cameraOn, radioOn);
+    }
+
+    function showLatestResult() {
+      const next = SECTORS[flight.step];
+      message.textContent = next && flight.status === 'flying'
+        ? `${flight.note} Battery ${flight.battery}%. Next: ${next.name}.`
+        : flight.note;
+    }
+
+    for (const button of [camera, radio]) {
+      button.addEventListener('click', () => {
+        setSwitch(button, !isOn(button));
+        render();
+      });
+    }
+    advance.addEventListener('click', () => {
+      flight = advanceFlight(flight, { camera: isOn(camera), radio: isOn(radio) });
+      render();
+      showLatestResult();
+      if (flight.status !== 'flying') restart.focus();
+      if (flight.status === 'complete') {
+        root.dispatchEvent(new CustomEvent('mission:complete', {
+          detail: { id: 'survive-eclipse' },
+          bubbles: true,
+        }));
+      }
+    });
+    restart.addEventListener('click', () => {
+      flight = startFlight();
+      setSwitch(camera, false);
+      setSwitch(radio, false);
+      render();
+      camera.focus();
+      message.textContent = 'Orbit restarted. Battery 68%. Plan the daylight approach.';
+    });
+
+    render();
+  }
+</script>
+
+<style>
+  .power-console {
+    --panel: #0d192b;
+    --line: #35465c;
+    --muted: #bac8da;
+    --amber: #ffcd81;
+    display: grid;
+    color: #f5f8ff;
+    background: #081220;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    overflow: hidden;
+  }
+  .power-console :focus-visible { outline: 3px solid #ffcb75; outline-offset: 3px; }
+  .power-view { min-width: 0; display: flex; flex-direction: column; }
+  .power-scene { position: relative; flex: 1; display: grid; align-items: center; background: #081525; }
+  .power-scene canvas { width: 100%; height: auto; display: block; }
+  .scene-label {
+    position: absolute;
+    top: clamp(.65rem, 2.5vw, 1.2rem);
+    right: clamp(.65rem, 2.5vw, 1.2rem);
+    display: grid;
+    background: #081220ee;
+    padding: .38rem .65rem;
+    border: 1px solid #7f91ae;
+    border-radius: .35rem;
+    text-transform: uppercase;
+    font: 500 clamp(.62rem, 1.5vw, .8rem)/1.45 var(--font-mono);
+    letter-spacing: .04em;
+  }
+  .scene-label span { color: var(--muted); }
+  .scene-label strong { color: var(--amber); }
+  .power-route {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    padding: .7rem clamp(.4rem, 2vw, .8rem) .85rem;
+    gap: .2rem;
+    border-block: 1px solid var(--line);
+    font: 500 .75rem/1.1 var(--font-mono);
+    margin-top: auto;
+  }
+  .power-route li { display: grid; gap: .3rem; text-align: center; place-items: center; min-width: 0; color: var(--amber); }
+  .power-route li[data-dark] { color: #b9c7e6; }
+  .power-route li[data-flown] { color: #95a8c1; }
+  .power-route li > span:first-child {
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    width: 1.45rem;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+  }
+  .power-route li[aria-current="step"] > span:first-child {
+    background: var(--amber);
+    color: #152235;
+    box-shadow: 0 0 0 2px #081220, 0 0 0 3px var(--amber);
+  }
+  .power-route small { font-size: clamp(.61rem, 1.5vw, .73rem); }
+  .power-panel { display: grid; align-content: start; gap: .85rem; min-width: 0; background: var(--panel); padding: clamp(.9rem, 3vw, 1.45rem); }
+  .power-top { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
+  .power-top h2 { font-size: clamp(1.2rem, 2.8vw, 1.65rem); margin-top: .25rem; }
+  .power-label { font: 500 .77rem/1.45 var(--font-mono); color: var(--muted); }
+  .power-target { text-align: right; white-space: nowrap; }
+  .power-target strong { display: block; color: var(--amber); font-size: 1rem; }
+  .power-instruction { min-height: 2.65em; font-size: .91rem; line-height: 1.42; color: #dbe5f4; }
+  .power-battery { padding: .7rem .75rem; border: 1px solid var(--line); border-radius: .55rem; background: #111f31; }
+  .battery-readout, .meter-caption { display: flex; justify-content: space-between; align-items: center; gap: .35rem; }
+  .battery-readout { font-size: .88rem; }
+  .battery-readout strong { color: var(--amber); font: 600 1.05rem var(--font-mono); }
+  .battery-gauge { position: relative; padding-block: .25rem; }
+  meter { display: block; width: 100%; height: .65rem; appearance: none; }
+  meter::-webkit-meter-bar { border: none; border-radius: .4rem; background: #2d3c53; }
+  meter::-webkit-meter-optimum-value, meter::-webkit-meter-suboptimum-value { border-radius: .4rem; background: var(--amber); }
+  meter::-webkit-meter-even-less-good-value { border-radius: .4rem; background: #fa9a91; }
+  meter::-moz-meter-bar { border-radius: .4rem; background: var(--amber); }
+  .battery-floor { pointer-events: none; position: absolute; top: 0; bottom: 0; left: 30%; width: 2px; background: #f7faff; }
+  .meter-caption { font-size: .69rem; }
+  .power-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+  .power-switches button, .power-reset { border: 1px solid #6a7d98; border-radius: .5rem; color: #edf3ff; background: #192841; text-align: left; padding: .45rem .65rem; min-height: 2.75rem; }
+  .switch-legend { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .9rem; }
+  .switch-legend > span { font: 600 .68rem/1.3 var(--font-mono); color: var(--muted); text-transform: uppercase; }
+  .power-switches small { font: .69rem/1.4 var(--font-mono); color: var(--muted); display: block; margin-top: .2rem; }
+  .power-switches button[aria-pressed="true"] { background: #473520; border-color: var(--amber); }
+  .power-switches button[aria-pressed="true"] .switch-legend > span { color: var(--amber); }
+  .power-switches button:hover:not(:disabled), .power-reset:hover { border-color: #d4e4ff; }
+  .power-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .power-advance { display: flex; align-items: center; justify-content: center; gap: .55rem; flex: 1 1 auto; border-radius: .5rem; min-height: 2.75rem; padding: .45rem .75rem; color: #182236; background: var(--amber); font-weight: 760; }
+  .power-advance:hover:not(:disabled) { background: #ffe4b5; }
+  .power-advance:disabled, .power-switches button:disabled { opacity: .55; cursor: default; }
+  .power-reset { font-size: .8rem; }
+  .power-reset[hidden] { display: none; }
+  .power-status { font-size: .83rem; line-height: 1.45; color: var(--muted); min-height: 2.9em; }
+  [data-flight="complete"] .power-status { color: #a5ebd4; }
+  [data-flight="failed"] .power-status { color: #ffc9bc; }
+
+  @media (min-width: 58rem) {
+    .power-console { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+    .power-panel { border-left: 1px solid var(--line); }
+    .power-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .power-route { border-bottom: none; }
+  }
+</style>

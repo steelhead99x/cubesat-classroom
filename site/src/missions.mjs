@@ -1,0 +1,32 @@
+export const missions = [
+  {
+    id: 'catch-a-whisper',
+    name: 'Catch a whisper',
+    role: 'Radio operator',
+    skill: 'Radio and Doppler',
+    summary: 'Tune a drifting radio signal and recover packets before the CubeSat slips below the horizon.',
+    briefing: 'A CubeSat is about to pass over your ground station. As it approaches and recedes, its motion changes the frequency you hear. Adjust the receiver as the signal moves.',
+    debrief: 'When did the signal cross its nominal frequency? Use two readings from your pass to explain which way you had to tune as the CubeSat moved away.',
+    lesson: 'follow-the-doppler',
+  },
+  {
+    id: 'survive-eclipse',
+    name: 'Survive eclipse',
+    role: 'Power engineer',
+    skill: 'Energy and trade-offs',
+    summary: 'Plan when to run the radio and camera so the battery lasts through Earth’s shadow.',
+    briefing: 'Your solar panels stop generating power in Earth’s shadow. Read the orbit forecast, choose which loads to run, and protect enough battery to finish the pass.',
+    debrief: 'Which equipment did you switch off in shadow? Compare the battery readings before and after that choice. What would change if the eclipse lasted longer?',
+    lesson: 'light-and-shadow',
+  },
+  {
+    id: 'bring-back-a-picture',
+    name: 'Bring back a picture',
+    role: 'Payload operator',
+    skill: 'Imaging and downlink',
+    summary: 'Time a photo over your target, then choose which parts to send before contact ends.',
+    briefing: 'Your CubeSat has a narrow camera footprint and a short radio contact. Capture the target as it passes beneath you, then decide which image data to send first.',
+    debrief: 'Why did you send those parts of the image first? Explain what someone on the ground could learn from the data you received.',
+    lesson: 'bring-back-a-picture',
+  },
+];

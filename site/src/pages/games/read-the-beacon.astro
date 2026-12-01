@@ -1,6 +1,7 @@
 ---
 import CrewRoom from '../../components/CrewRoom.astro';
 import GameHeading from '../../components/GameHeading.astro';
+import GameDebrief from '../../components/GameDebrief.astro';
 import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
@@ -93,6 +94,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
     <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="rtb-keys" /></div>
     <p class="note mt-6">A desk model of a 7-byte CubeSat beacon. The check is CRC-8/SMBUS. Real amateur AX.25 beacons use a 16-bit FCS, and a 1200 bit/s beacon such as FUNcube-1 (AO-73, 145.935 MHz) would send these 56 bits in about 47 ms; the game slows that so you can judge each frame. Play with others shares telemetry over Media over QUIC (MoQ) on the same relay as Catch the Pass.</p>
+    <GameDebrief game="beacon" />
   </div>
   <SiteFooter slot="footer" />
 </Base>

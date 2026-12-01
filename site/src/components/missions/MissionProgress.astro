@@ -1,0 +1,29 @@
+<script>
+  const storageKey = 'cubesat-mission-complete:';
+  const marks = [...document.querySelectorAll<HTMLElement>('[data-mission-progress]')];
+
+  try {
+    const completed = marks.filter(mark => localStorage.getItem(storageKey + mark.dataset.missionProgress) === 'yes');
+    for (const mark of completed) {
+      mark.textContent = 'Completed';
+      mark.dataset.completed = '';
+    }
+    const progress = document.querySelector<HTMLElement>('[data-progress-total]');
+    if (progress && marks.length) {
+      progress.textContent = completed.length + ' of ' + marks.length + ' completed';
+      progress.hidden = false;
+    }
+  } catch {
+    // Private browsing or school device policies can disable storage.
+  }
+
+  const mission = document.querySelector<HTMLElement>('[data-mission-run]');
+  mission?.addEventListener('mission:complete', (event) => {
+    if (!(event instanceof CustomEvent) || event.detail?.id !== mission.dataset.missionRun) return;
+    try {
+      localStorage.setItem(storageKey + mission.dataset.missionRun, 'yes');
+    } catch {
+      // The game result remains available with storage disabled.
+    }
+  });
+</script>

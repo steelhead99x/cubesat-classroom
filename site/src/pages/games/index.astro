@@ -1,18 +1,23 @@
 ---
 import { getCollection } from 'astro:content';
 import { Image } from 'astro:assets';
-import cover from '../../assets/games/classroom-games-cover.png';
+import cover from '../../assets/missions/games-deck.webp';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import { siteOrigin } from '../../origin';
 import { patch } from '../../games/patches.mjs';
 import { icon } from '../../games/icons.mjs';
+import { FIELD_GAMES } from '../../games/field-games.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-import { FIELD_GAMES } from '../../games/field-games.mjs';
 const lessons = new Map((await getCollection('quests')).filter(quest => quest.data.tool?.href.startsWith('/games/'))
   .map(quest => [base + quest.data.tool!.href.split('#')[0], quest.id]));
+const topics = [
+  { id: 'radio', label: 'Radio and signals' },
+  { id: 'orbit', label: 'Orbit and power' },
+  { id: 'field', label: 'Rockets and field' },
+];
 const games = [
   {
     href: base + '/games/catch-the-pass/',
@@ -20,7 +25,7 @@ const games = [
     text: 'Follow a CubeSat across the sky, tune your radio and collect its data before it sets.',
     mode: 'Solo levels or shared sky',
     time: 'About 1 minute per pass',
-    theme: 'pass',
+    topic: 'radio',
     patch: 'pass',
   },
   {
@@ -29,7 +34,7 @@ const games = [
     text: 'Launch a balloon from the ground, release a rocket and score by flying through the sky ring.',
     mode: '2–4 players, local or online',
     time: '5–15 minutes',
-    theme: 'rockoon',
+    topic: 'field',
     patch: 'rockoon',
   },
   {
@@ -38,7 +43,7 @@ const games = [
     text: 'Run a 1U power budget through sunlight and eclipse. Switch the radio and camera, and stay above the safe-mode floor.',
     mode: 'Solo or live crew challenge',
     time: 'About 2–3 minutes',
-    theme: 'power',
+    topic: 'orbit',
     patch: 'power',
   },
   {
@@ -47,7 +52,7 @@ const games = [
     text: 'Close a UHF radio link during a pass. Pick transmit power, bitrate and a ground antenna, and catch packets before the CubeSat sets.',
     mode: 'Solo or live crew challenge',
     time: 'About 1 minute per pass',
-    theme: 'link',
+    topic: 'radio',
     patch: 'link',
   },
   {
@@ -56,7 +61,7 @@ const games = [
     text: 'Keep a CubeSat pointed with a reaction wheel. Stay inside the error limit during a contact, and do not let the wheel fill up.',
     mode: 'Solo or live crew challenge',
     time: 'About 1 minute',
-    theme: 'point',
+    topic: 'orbit',
     patch: 'point',
   },
   {
@@ -65,7 +70,7 @@ const games = [
     text: 'Decode a short telemetry frame, keep it when the CRC passes, and request a clean copy when it fails.',
     mode: 'Solo or live crew challenge',
     time: 'About 2 minutes',
-    theme: 'beacon',
+    topic: 'radio',
     patch: 'beacon',
   },
   {
@@ -74,82 +79,266 @@ const games = [
     text: 'Set altitude and inclination, then lock in a circular orbit that fits the mission.',
     mode: 'Solo or live crew challenge',
     time: 'About 5 minutes',
-    theme: 'orbit',
+    topic: 'orbit',
     patch: 'orbit',
   },
-  ...FIELD_GAMES.map(g => ({ href: base + "/games/" + g.id + "/", name: g.name, text: g.brief, mode: g.mode ?? "Field observer and live crew", time: g.time ?? "One field observation per round", theme: g.patch, patch: g.patch })),
+  ...FIELD_GAMES.map(game => ({
+    href: base + '/games/' + game.id + '/',
+    name: game.name,
+    text: game.brief,
+    mode: game.mode ?? 'Field observer and live crew',
+    time: game.time ?? 'One observation per round',
+    topic: 'field',
+    patch: game.patch,
+  })),
 ];
 ---
 <Base title="Games | CubeSat Classroom" description="Free browser games about satellites and radio, from the CubeSat Classroom project." canonical={siteOrigin + '/games/'}>
   <SiteHeader slot="header" home={base + '/'} current="games" />
-  <div class="shell space-y-8 py-10 sm:py-14">
-    <header class="games-intro">
-      <div>
-        <h1>Classroom games</h1>
-        <p class="lede mt-3">Track satellites, practice radio skills, or play with friends.</p>
+  <div class="games-catalog">
+    <header class="games-hero">
+      <Image src={cover} alt="" class="games-cover" widths={[480, 760, 1120, 1440]}
+        sizes="(max-width: 670px) 100vw, 78vw" format="webp" loading="eager" fetchpriority="high" />
+      <div class="shell hero-content">
+        <h1>Classroom<br />games</h1>
+        <p>Catch a radio signal, guide a satellite, or try a launch with your crew. Play in your browser without an account.</p>
+        <a class="hero-action" href="#find-a-game">Find a game <span aria-hidden="true">↓</span></a>
       </div>
-      <p>Play in your browser. No account needed.</p>
     </header>
-    <Image src={cover} alt="" class="games-cover" widths={[480, 760, 1120, 1440]}
-      sizes="(max-width: 760px) 94vw, 1120px" format="webp" loading="eager" />
-    <ul class="games-list">
-      {games.map(game => (
-        <li class:list={['game-card', game.theme]}>
-          <div class="game-patch" aria-hidden="true" set:html={patch(game.patch, game.name)} />
-          <div class="game-info">
-            <h2>{game.name}</h2>
-            <p>{game.text}</p>
-            <ul class="game-details" aria-label="Game details">
-              <li><Fragment set:html={icon('crew', 16)} />{game.mode}</li>
-              <li><Fragment set:html={icon('clock', 16)} />{game.time}</li>
-            </ul>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <a class="button play" href={game.href}><Fragment set:html={icon('start', 18)} />Play {game.name}</a>
-              {lessons.has(game.href) && <a class="tap underline underline-offset-4" href={`${base}/quests/${lessons.get(game.href)}/`}>Lesson <span class="sr-only">for {game.name}</span></a>}
+
+    <section class="shell games-roster" id="find-a-game" aria-labelledby="games-roster-heading">
+      <div class="roster-head">
+        <h2 id="games-roster-heading">Choose a game</h2>
+        <p class="game-count" data-game-count role="status" aria-atomic="true">{games.length} games</p>
+      </div>
+      <div class="game-filters" data-game-filters role="group" aria-label="Filter by topic" hidden>
+        <button type="button" data-game-filter="all" aria-pressed="true" aria-controls="games-list">All games</button>
+        {topics.map(topic => (
+          <button type="button" data-game-filter={topic.id} aria-pressed="false" aria-controls="games-list">{topic.label}</button>
+        ))}
+      </div>
+      <ul id="games-list" class="games-list">
+        {games.map(game => (
+          <li class="game-card" data-game-topic={game.topic}>
+            <div class="patch-stage">
+              <div class="game-patch" aria-hidden="true" set:html={patch(game.patch, game.name)} />
             </div>
-          </div>
-        </li>
-      ))}
-    </ul>
-    <section class="lesson-link" aria-labelledby="lessons-heading">
-      <div><h2 id="lessons-heading">Try the ground station</h2><p>Read sensors, receive a picture, and see what happens when a signal drops.</p></div>
-      <a class="button" href={base + '/quests/'}>Open the lessons <span class="arrow" aria-hidden="true">→</span></a>
+            <div class="game-info">
+              <p class="game-topic">{topics.find(topic => topic.id === game.topic)?.label}</p>
+              <h3>{game.name}</h3>
+              <p class="game-description">{game.text}</p>
+              <ul class="game-details" aria-label="Game details">
+                <li><Fragment set:html={icon('crew', 16)} />{game.mode}</li>
+                <li><Fragment set:html={icon('clock', 16)} />{game.time}</li>
+              </ul>
+              <div class="game-actions">
+                <a class="button play" href={game.href}>
+                  <Fragment set:html={icon('start', 18)} />Play<span class="sr-only"> {game.name}</span>
+                </a>
+                {lessons.has(game.href) && (
+                  <a class="lesson" href={`${base}/quests/${lessons.get(game.href)}/`}>Lesson <span class="sr-only">for {game.name}</span></a>
+                )}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <aside class="mission-links" aria-label="More ways to play and learn">
+        <div>
+          <h2>Fly a CubeSat mission</h2>
+          <p>Work through a briefing, fly a simulation, and use your readings in a debrief.</p>
+          <a href={base + '/missions/'}>Open CubeSat Missions <span aria-hidden="true">→</span></a>
+        </div>
+        <div>
+          <h2>Try the ground station</h2>
+          <p>Read sensors, receive a picture, and see what happens when a signal drops.</p>
+          <a href={base + '/quests/'}>Explore the lessons <span aria-hidden="true">→</span></a>
+        </div>
+      </aside>
     </section>
   </div>
   <SiteFooter slot="footer" />
 </Base>
+
+<script>
+  const filters = document.querySelector<HTMLElement>('[data-game-filters]');
+  const count = document.querySelector<HTMLElement>('[data-game-count]');
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-game-topic]')];
+  if (filters && count) {
+    const buttons = [...filters.querySelectorAll<HTMLButtonElement>('[data-game-filter]')];
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const topic = button.dataset.gameFilter;
+        let shown = 0;
+        for (const card of cards) {
+          const visible = topic === 'all' || card.dataset.gameTopic === topic;
+          card.hidden = !visible;
+          if (visible) shown++;
+        }
+        for (const filter of buttons) filter.setAttribute('aria-pressed', String(filter === button));
+        count.textContent = shown === 1 ? '1 game' : shown + ' games';
+      });
+    }
+    filters.hidden = false;
+  }
+</script>
+
 <style>
-  .games-intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem 2rem; }
-  .games-intro > p { max-width: 20rem; color: var(--color-muted); }
-  .games-cover { display: block; width: 100%; height: auto; border-radius: .65rem; }
-  .games-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: 1rem; list-style: none; padding: 0; }
-  /* Each game is a mission card: its patch, a short brief, and one action. */
+  .games-catalog {
+    --games-bg: #0c1520;
+    --games-panel: #142231;
+    --games-ink: #f4f1e8;
+    --games-text: #c4d0d8;
+    --games-line: #344651;
+    --games-action: #a7e1d4;
+    color: var(--games-ink);
+    background: var(--games-bg);
+  }
+  .games-hero {
+    position: relative;
+    isolation: isolate;
+    min-height: clamp(24rem, 37vw, 33rem);
+    display: grid;
+    align-items: center;
+    overflow: hidden;
+    background: #0a1926;
+    border-bottom: 1px solid var(--games-line);
+  }
+  .games-cover {
+    position: absolute;
+    z-index: -2;
+    inset: 0 0 0 auto;
+    width: 78%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 55% center;
+  }
+  .games-hero::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(90deg, #081520 0%, #081520f5 24%, #08152080 49%, transparent 72%),
+      linear-gradient(0deg, #081520 0%, #08152080 8%, transparent 30%);
+  }
+  .hero-content { padding-block: clamp(2.6rem, 7vw, 5.25rem); }
+  .hero-content h1 {
+    font-size: clamp(3rem, 8vw, 6.6rem);
+    font-weight: 790;
+    line-height: .93;
+    letter-spacing: -.07em;
+  }
+  .hero-content p {
+    color: #d6e0e6;
+    max-width: 35ch;
+    margin-block: 1rem 1.45rem;
+    font-size: clamp(1rem, 2.1vw, 1.22rem);
+    line-height: 1.55;
+  }
+  .hero-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 1rem;
+    min-height: 3rem;
+    padding: .66rem 1.1rem;
+    border-radius: .3rem;
+    background: var(--games-action);
+    color: #082322;
+    font-weight: 750;
+    text-decoration: none;
+  }
+  .hero-action:hover { background: #d3fff1; }
+  .games-roster { padding-block: clamp(2rem, 5vw, 4.1rem) clamp(2.25rem, 5vw, 4rem); scroll-margin-block-start: 1rem; }
+  .roster-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem 1rem; margin-bottom: 1rem; }
+  .roster-head h2 { font-size: clamp(1.65rem, 3.8vw, 2.55rem); letter-spacing: -.04em; }
+  .game-count, .game-topic { font: 600 .8rem var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+  .game-count { color: var(--games-action); }
+  .game-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.25rem; }
+  .game-filters[hidden], .game-card[hidden] { display: none; }
+  .game-filters button {
+    min-height: 2.75rem;
+    padding: .5rem .9rem;
+    border: 1px solid #546976;
+    border-radius: .35rem;
+    background: var(--games-panel);
+    color: var(--games-ink);
+    font-size: .91rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .game-filters button:hover { border-color: var(--games-action); }
+  .game-filters button[aria-pressed="true"] { background: var(--games-action); border-color: var(--games-action); color: #082322; }
+  .games-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.8rem, 2.2vw, 1.3rem); margin: 0; padding: 0; list-style: none; }
   .game-card {
-    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 1.25rem 1.5rem;
-    min-width: 0; padding: clamp(1.25rem, 3.5vw, 1.9rem);
-    border-radius: .25rem; background: var(--color-navy); color: #fff;
-    border-bottom: 4px solid var(--patch-tone, var(--color-flag));
+    --game-tone: #a7e1d4;
+    --game-stage: #19363f;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-width: 0;
+    border-radius: .65rem;
+    border: 1px solid var(--games-line);
+    background: var(--games-panel);
   }
-  .game-patch {
-    width: clamp(6.5rem, 16vw, 8.5rem); padding: .42rem;
-    border-radius: .65rem; background: rgb(255 255 255 / .065);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14);
+  .game-card[data-game-topic="orbit"] { --game-tone: #d9c9ff; --game-stage: #302c4c; }
+  .game-card[data-game-topic="field"] { --game-tone: #ffd093; --game-stage: #3d3038; }
+  .patch-stage {
+    display: grid;
+    place-items: center;
+    min-height: clamp(6rem, 10vw, 8.5rem);
+    padding: .8rem;
+    border-radius: .6rem .6rem 0 0;
+    border-bottom: 1px solid var(--games-line);
+    background:
+      radial-gradient(ellipse at center, var(--game-stage) 12%, transparent 85%),
+      repeating-linear-gradient(90deg, #526a732b 0 1px, transparent 1px 20px),
+      repeating-linear-gradient(0deg, #526a732b 0 1px, transparent 1px 20px),
+      #111e2a;
   }
-  .pass, .link, .beacon { --patch-tone: #80e8ed; }
-  .rockoon, .recovery { --patch-tone: #f8ac76; }
-  .power, .balloon { --patch-tone: #f9da89; }
-  .point, .orbit, .swarm { --patch-tone: #bdb5ff; }
+  .game-patch { width: clamp(4.8rem, 9vw, 6.5rem); filter: drop-shadow(0 5px 5px #060e18b3); }
   .game-patch :global(.patch) { display: block; width: 100%; height: auto; }
-  .game-info { display: grid; gap: .6rem; justify-items: start; min-width: 0; }
-  .game-info h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); }
-  .game-info p { max-width: 38ch; color: rgb(255 255 255 / .86); }
-  .game-details { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; padding: 0; margin: .1rem 0 .3rem; list-style: none; font: 500 .82rem var(--font-mono); color: var(--color-sky); }
-  .game-details li { display: inline-flex; align-items: center; gap: .35rem; }
-  .play { gap: .55rem; background: #fff; color: var(--color-navy); border-color: transparent; }
-  .play:hover { background: var(--color-sky); color: var(--color-navy); }
-  .game-card a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-  @media (max-width: 520px) { .game-card { grid-template-columns: minmax(0, 1fr); } .game-patch { width: 7rem; } }
-  .lesson-link { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem 1.5rem; border-top: 1px solid var(--color-line); padding-top: 1.2rem; }
-  .lesson-link h2 { font-size: 1.3rem; }
-  .lesson-link p { color: var(--color-muted); margin-top: .25rem; }
+  .game-info { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; min-width: 0; padding: clamp(.9rem, 2.2vw, 1.35rem); }
+  .game-topic { color: var(--game-tone); }
+  .game-info h3 { font-size: clamp(1.3rem, 2.6vw, 1.72rem); line-height: 1.12; letter-spacing: -.035em; }
+  .game-description { color: var(--games-text); line-height: 1.5; }
+  .game-details {
+    display: grid;
+    gap: .25rem;
+    margin: .2rem 0 .3rem;
+    padding: 0;
+    list-style: none;
+    font-size: .89rem;
+    color: #d5dfe6;
+  }
+  .game-details li { display: flex; align-items: flex-start; gap: .45rem; }
+  .game-details :global(svg) { flex: none; margin-top: .23em; color: var(--game-tone); }
+  .game-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1rem; margin-top: auto; padding-top: .25rem; }
+  .game-actions .play { min-height: 2.75rem; gap: .45rem; background: var(--game-tone); border-color: transparent; color: #10212e; }
+  .game-actions .play:hover { background: #fff; color: #10212e; }
+  .game-actions .lesson { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--game-tone); font-weight: 700; text-decoration: underline; text-underline-offset: .2rem; }
+  .games-catalog :is(a, button):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .mission-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem 2.1rem;
+    margin-top: clamp(2rem, 5vw, 3.6rem);
+    padding-top: 1.3rem;
+    border-top: 1px solid var(--games-line);
+  }
+  .mission-links h2 { font-size: 1.35rem; }
+  .mission-links p { max-width: 47ch; margin-top: .3rem; color: var(--games-text); }
+  .mission-links a { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .5rem; margin-top: .2rem; color: var(--games-action); font-weight: 700; text-underline-offset: .2rem; }
+  @media (max-width: 920px) { .games-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 670px) {
+    .games-hero { align-items: end; min-height: 0; }
+    .games-cover { width: 100%; height: 67%; object-position: 86% center; }
+    .games-hero::after { background: linear-gradient(0deg, #081520 14%, #081520 30%, #081520bd 56%, transparent 89%); }
+    .hero-content { padding-block: 9.5rem 2rem; }
+  }
+  @media (max-width: 580px) {
+    .games-list, .mission-links { grid-template-columns: minmax(0, 1fr); }
+    .game-card { grid-template-columns: minmax(4.6rem, 23%) minmax(0, 1fr); grid-template-rows: 1fr; }
+    .patch-stage { align-items: start; padding: 1rem .4rem; border: 0; border-right: 1px solid var(--games-line); border-radius: .6rem 0 0 .6rem; }
+    .game-patch { width: min(100%, 5.25rem); }
+  }
 </style>
