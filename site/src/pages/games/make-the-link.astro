@@ -32,7 +32,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <div class="tools">
           <button type="button" data-pause class="start">Start</button>
           <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
-          <button type="button" data-mute aria-pressed="true" aria-label="Sound is muted" title="Sound is muted">Muted</button>
+          <button type="button" data-mute aria-pressed="false" class="ico" aria-label="Sound effects" aria-keyshortcuts="M" title="Sound effects off (M)" set:html={icon('sound-off', 18)} />
           <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
         </div>
       </div>
@@ -218,6 +218,5 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
   .mtl[data-playing="1"] .levels, .mtl:not([data-levels="1"]) .levels { display: none; }
   .mtl[data-levels="1"]:not([data-playing="1"]) .levels { display: flex; }
-  .tools [data-mute] { min-width: 5.2rem; }
 
 </style>

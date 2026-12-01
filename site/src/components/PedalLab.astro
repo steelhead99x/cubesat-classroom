@@ -118,6 +118,11 @@ const parts = [
             <fieldset><legend>TUNE</legend><div class="actions"><button data-down aria-label="Tune down">−</button> <button data-up aria-label="Tune up">+</button></div></fieldset>
             <button data-engage aria-pressed="false">ENGAGE</button>
           </div>
+          <div class="monitor">
+            <button type="button" data-monitor aria-pressed="false" aria-describedby="pedal-monitor-help">Audio monitor <span aria-hidden="true" data-monitor-state>off</span></button>
+            <p id="pedal-monitor-help" class="note">Listen for static or the carrier. ENGAGE and LEVEL control the output.</p>
+            <p data-monitor-error class="note" role="status"></p>
+          </div>
           <div class="pass" data-pass-panel>
             <h3>Pass mode</h3>
             <p class="note">Follow the 145.800 MHz beacon as it drifts. The pass runs 20 times faster than real time.</p>
@@ -253,6 +258,11 @@ const parts = [
   .tuning { margin:.65rem 0; display:flex; align-items:end; flex-wrap:wrap; gap:.5rem; }
   .tuning legend { color:#b2c5da; font-size:.75rem; }
   .tuning [data-engage] { margin-left:auto; min-width:6.5rem; }
+  .monitor { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .65rem; margin-bottom:.65rem; }
+  .monitor button { font-size:.82rem; }
+  .monitor .note { flex:1 1 12rem; color:#b2c5da; font:.8rem/1.4 var(--font-sans, inherit); }
+  [data-monitor-error]:empty { display:none; }
+  [data-monitor-state] { text-transform:uppercase; font-size:.7rem; font-weight:700; }
   .pass { padding:.65rem 0; border-top:1px solid #43617f; border-bottom:1px solid #43617f; }
   .pass .note { margin:.2rem 0 .5rem; font-size:.8rem; color:#b2c5da; font-family:var(--font-sans, inherit); }
   [data-pass-start] { background:#8e283e; border-color:#d16c83; color:#fff; font-weight:700; }
@@ -329,12 +339,15 @@ const parts = [
 <script>
   import { TASKS, check as checkStep, clampOffset, frequencyMHz, inputPercent, knobAngle, signal as computeSignal, tuneAngle, GAIN_MAX_DB, TUNE_DEGREES_PER_STEP as TUNE_DEGREES, chain, carrierOffsetKhz, EXPERIMENTS, judge, gainTimes } from '../lib/pedal.mjs';
   import { makePass, score, passDebrief, STEPS_HZ, PASSBAND_HZ } from '../lib/pass.mjs';
+  import { createPedalAudio } from '../lib/pedal-audio';
 
   const panel = document.querySelector<HTMLElement>('#pedal-lab')!;
   const get = <T extends Element>(name: string) => panel.querySelector<T>(name)!;
   const band = get<HTMLSelectElement>('[data-band]');
   const gain = get<HTMLInputElement>('[data-gain]');
   const volume = get<HTMLInputElement>('[data-volume]');
+  const monitorButton = get<HTMLButtonElement>('[data-monitor]');
+  const monitor = createPedalAudio();
   const passStartButton = get<HTMLButtonElement>('[data-pass-start]');
   const pauseButton = get<HTMLButtonElement>('[data-pass-pause]');
   const checkButton = get<HTMLButtonElement>('[data-check]');
@@ -407,13 +420,21 @@ const parts = [
     const offsetKhz = state
       ? (band.value === '2' && state.inView ? state.offsetHz / 1000 : null)
       : carrierOffsetKhz(band.value, offset);
+    const clipping = state?.clipping ?? peak > 1;
+    monitor.update({
+      active: engaged && (!state || passTimer !== 0),
+      level: Number(volume.value),
+      offsetKhz: tuned ? offsetKhz : null,
+      strength: state ? Math.max(0.25, Math.min(1, state.snrDb / 20)) : Math.max(0.25, Math.min(1, peak)),
+      clipping,
+    });
     renderSpectrum(offsetKhz, peak, state?.inPassband ?? tuned, state?.heard ?? tuned);
     renderChain(chain({ band: band.value, offsetKhz, peak, gainDb: Number(gain.value), level: Number(volume.value), engaged, passbandKhz: PASSBAND_HZ / 1000, noCarrier: !!state && !state.inView, pass: state ?? undefined }));
     if (!state) watchExperiments({ band: band.value, offset, gainDb: Number(gain.value), level: Number(volume.value), engaged, peak, tuned });
     get('[data-level-label]').textContent = volume.value + '%';
     write(get('#pedal-task'), state ? 'The bench setup is paused during the pass.' : TASKS[stage]);
     write(get('[data-tune-label]'), state && stepIndex === 1 ? 'TUNE 1k' : 'TUNE');
-    renderPedal(tuned, fill, note, frequency, state?.clipping ?? peak > 1);
+    renderPedal(tuned, fill, note, frequency, clipping);
     if (state) renderPass(state);
   }
 
@@ -687,6 +708,31 @@ const parts = [
   get('[data-down]').addEventListener('click', () => tune(-1));
   get('[data-up]').addEventListener('click', () => tune(1));
   panel.addEventListener('input', render);
+  function showMonitor(enabled: boolean) {
+    monitorButton.setAttribute('aria-pressed', String(enabled));
+    write(get('[data-monitor-state]'), enabled ? 'on' : 'off');
+  }
+  function stopMonitor() {
+    monitor.stop();
+    showMonitor(false);
+  }
+  monitorButton.addEventListener('click', (event) => {
+    if (!event.isTrusted) return;
+    if (monitor.enabled) stopMonitor();
+    else {
+      const unavailable = () => {
+        showMonitor(false);
+        write(get('[data-monitor-error]'), 'Audio is unavailable in this browser.');
+      };
+      const enabled = monitor.start(unavailable);
+      if (!enabled) return unavailable();
+      showMonitor(enabled);
+      write(get('[data-monitor-error]'), '');
+      render();
+    }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopMonitor(); });
+  window.addEventListener('pagehide', stopMonitor);
   get('[data-reset]').addEventListener('click', () => {
     if (passS !== null) stopPass(false);
     setStep(0);

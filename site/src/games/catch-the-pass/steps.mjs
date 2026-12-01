@@ -11,4 +11,4 @@ export const STEPS = [
 ];
 
 /** Keyboard players can do everything above with these keys. */
-export const KEYS = 'Arrow keys or W A S D move the antenna. 1, 2 and 3 pick the radio setting. Space switches sending. Enter starts. P or Esc pauses.';
+export const KEYS = 'Arrow keys or W A S D move the antenna. 1, 2 and 3 pick the radio setting. Space switches sending. Enter starts. P or Esc pauses. M toggles sound effects.';

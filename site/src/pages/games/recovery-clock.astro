@@ -32,7 +32,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <div class="tools">
           <button type="button" data-pause class="start">Start</button>
           <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
-          <button type="button" data-mute aria-pressed="true" aria-label="Sound is muted">Muted</button>
+          <button type="button" data-mute aria-pressed="false"><span data-sound-icon aria-hidden="true" set:html={icon('sound-off', 18)} />Sound effects</button>
           <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
         </div>
       </div>
@@ -125,6 +125,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 </script>
 
 <style>
+  .fk [data-mute] { display: inline-flex; align-items: center; gap: .35rem; }
   .flight-phases { display: flex; flex-wrap: wrap; gap: .28rem; margin: 0; padding: 0; list-style: none; }
   .flight-phases li { padding: .18rem .36rem; border-radius: .25rem; border: 1px solid #8096b6; color: #e4ebf7; font-size: .76rem; font-weight: 650; }
   .flight-phases li[aria-current="step"] { border-color: #fff; color: #14243b; background: #f6f9ff; }

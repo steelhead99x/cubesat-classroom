@@ -4,52 +4,13 @@ import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
 import { flashGuard } from '../flash-guard.mjs';
+import { createRadioSound } from '../radio-sound';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-rtb]');
 if (root) init(root);
 
 function hex2(n: number) { return n.toString(16).padStart(2, '0').toUpperCase(); }
-
-function makeSound(key: string) {
-  let ctx: AudioContext | null = null;
-  let muted = true;
-  try { muted = localStorage.getItem(key) !== '0'; } catch { /* private mode */ }
-  const ensure = () => {
-    if (muted) return null;
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return null;
-    ctx ??= new AC();
-    if (ctx.state === 'suspended') void ctx.resume();
-    return ctx;
-  };
-  const tone = (freq: number, dur: number, type: OscillatorType, gain = 0.045, slide = 0) => {
-    const ac = ensure(); if (!ac) return;
-    const o = ac.createOscillator(); const g = ac.createGain();
-    o.type = type; o.frequency.setValueAtTime(freq, ac.currentTime);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), ac.currentTime + dur);
-    g.gain.setValueAtTime(gain, ac.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
-    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
-  };
-  return {
-    get muted() { return muted; },
-    setMuted(v: boolean) {
-      muted = v;
-      try { localStorage.setItem(key, muted ? '1' : '0'); } catch { /* private mode */ }
-      if (!muted) ensure();
-    },
-    keep() { tone(880, 0.09, 'square', 0.04); tone(1320, 0.12, 'square', 0.025); },
-    drop() { tone(240, 0.14, 'sawtooth', 0.05, -80); },
-    miss() { tone(160, 0.2, 'triangle', 0.04, -60); },
-    fail() { tone(140, 0.28, 'sawtooth', 0.05, -70); },
-    win() { tone(523, 0.12, 'square', 0.04); setTimeout(() => tone(659, 0.12, 'square', 0.04), 90); setTimeout(() => tone(784, 0.18, 'square', 0.045), 180); },
-    repeat() { tone(440, 0.08, 'triangle', 0.035); tone(660, 0.1, 'triangle', 0.03); },
-    tick() { tone(1900, 0.02, 'square', 0.012); },
-  };
-}
-
-const buzz = (ms: number) => { try { navigator.vibrate?.(ms); } catch { /* no haptic */ } };
 
 function init(root: HTMLElement) {
   const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -58,7 +19,8 @@ function init(root: HTMLElement) {
   const statusLine = $('[data-status]');
   const canvas = $<HTMLCanvasElement>('canvas[data-stage]');
   const ctx = canvas.getContext('2d')!;
-  const sound = makeSound('read-the-beacon:muted');
+  const sound = createRadioSound($<HTMLButtonElement>('[data-mute]'), root);
+  const frameCue = () => sound.tone(920, 0.075, 'sine', 0.033, 0, 1070);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   // Full-screen washes: at most three a second, none with reduced motion (WCAG 2.3.1).
   const mayFlash = flashGuard();
@@ -112,15 +74,6 @@ function init(root: HTMLElement) {
       <p>${g.won ? 'Log complete.' : `Aim for ${g.level.need} good frames and no more than one bad frame.`}</p>
       <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next pass' : 'Try again'}</button>${next ? '<button type="button" data-act="restart">Same pass again</button>' : ''}</div></div>`;
   };
-
-  function paintMute() {
-    const btn = root.querySelector<HTMLButtonElement>('[data-mute]');
-    if (!btn) return;
-    btn.setAttribute('aria-pressed', String(!sound.muted));
-    btn.setAttribute('aria-label', sound.muted ? 'Sound is off' : 'Sound is on');
-    btn.title = sound.muted ? 'Sound off' : 'Sound on';
-    btn.innerHTML = icon(sound.muted ? 'sound-off' : 'sound-on', 18);
-  }
 
   const keepBtn = $<HTMLButtonElement>('[data-keep]');
   const dropBtn = $<HTMLButtonElement>('[data-drop]');
@@ -307,8 +260,17 @@ function init(root: HTMLElement) {
       const before = game.missed;
       const idx = G.currentIndex(game);
       G.tick(game, dt);
-      if (game.missed > before) { sound.miss(); buzz(18); shake = 1; washWith('rgba(255,80,60,ALP)', 0.28); }
-      if (G.currentIndex(game) !== idx && G.currentFrame(game)) sound.tick();
+      if (game.missed > before) {
+        if (!game.ended) {
+          sound.tone(270, 0.13, 'triangle', 0.035, 0, 180);
+          sound.buzz(18);
+        }
+        shake = 1;
+        washWith('rgba(255,80,60,ALP)', 0.28);
+      } else {
+        const incoming = G.currentIndex(game);
+        if (incoming >= 0 && incoming !== idx) frameCue();
+      }
       if (game.ended) finish();
       publish();
     }
@@ -329,8 +291,8 @@ function init(root: HTMLElement) {
   function finish() {
     if (!game) return;
     root.dataset.playing = '0';
-    if (game.won) sound.win(); else sound.fail();
-    if (!game.won) buzz(35);
+    sound.result(game.won);
+    if (!game.won) sound.buzz(35);
     saveBest(game);
     setOverlay(endCard(game));
     announce(game.message);
@@ -341,39 +303,56 @@ function init(root: HTMLElement) {
   let livePass: number | null = null;
 
   function start() {
+    sound.stop();
     const level = G.LEVELS[levelIndex];
     livePass = mode === 'live' ? Math.floor((Date.now() + (classroom?.clockOffset ?? 0)) / 120_000) : null;
     game = G.createGame(level, livePass ?? ((Math.random() * 0xffff) | 0));
     running = true; paused = false; helpOpen = false; lastTs = 0;
     root.dataset.playing = '1';
     setOverlay(null);
+    frameCue(); // The first frame is already listening for a decision at t=0.
     announce(`Pass started: ${level.name}. Keep good frames, drop bad ones.`);
     paintHud();
     publish(true);
   }
   function pause() {
     if (!running || !game || game.ended) return;
-    paused = true; setOverlay(pauseCard()); publish(true);
+    sound.stop(); paused = true; setOverlay(pauseCard()); publish(true);
   }
   function resume() {
     if (!game || game.ended) return;
     paused = false; helpOpen = false; lastTs = 0; setOverlay(null);
   }
-  function openHelp() { helpOpen = true; setOverlay(helpCard()); paintHud(); }
+  function openHelp() { sound.stop(); helpOpen = true; setOverlay(helpCard()); paintHud(); }
   function closeHelp() { helpOpen = false; if (!running) setOverlay(idleCard()); else if (paused) setOverlay(pauseCard()); else if (game?.ended) setOverlay(endCard(game)); else setOverlay(null); paintHud(); }
 
   function afterCall(kind: 'keep' | 'drop' | 'repeat') {
     if (!game) return;
     const last = game.flashes[game.flashes.length - 1];
-    if (kind === 'repeat') { sound.repeat(); }
-    else if (last?.ok) { if (kind === 'keep') sound.keep(); else sound.drop(); buzz(8); washWith('rgba(80,255,160,ALP)', 0.22); }
-    else { sound.fail(); buzz(22); shake = 1.4; washWith('rgba(255,70,50,ALP)', 0.3); }
+    if (kind === 'repeat') {
+      sound.tone(475, 0.07, 'triangle', 0.035);
+      sound.tone(680, 0.09, 'triangle', 0.033, 0.08);
+    } else if (last?.ok) {
+      if (!game.ended) {
+        sound.tone(kind === 'keep' ? 740 : 445, 0.1, 'sine', 0.038, 0, kind === 'keep' ? 990 : 510);
+        sound.buzz(8);
+      }
+      washWith('rgba(80,255,160,ALP)', 0.22);
+    } else {
+      if (!game.ended) {
+        sound.tone(350, 0.13, 'triangle', 0.042, 0, 195);
+        sound.buzz(22);
+      }
+      shake = 1.4;
+      washWith('rgba(255,70,50,ALP)', 0.3);
+    }
     if (game.ended) finish();
     paintHud();
     publish(true);
   }
 
   function showIdle() {
+    sound.stop();
     running = false; paused = false; helpOpen = false; game = null;
     root.dataset.playing = '0';
     setOverlay(idleCard());
@@ -387,7 +366,6 @@ function init(root: HTMLElement) {
   });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
-  $('[data-mute]').addEventListener('click', () => { sound.setMuted(!sound.muted); paintMute(); if (!sound.muted) sound.tick(); });
   function decide(action: 'keep' | 'drop' | 'repeat') {
     const button = action === 'keep' ? keepBtn : action === 'drop' ? dropBtn : retBtn;
     if (!game || button.disabled || game.ended || paused || helpOpen || !G.currentFrame(game)) return;
@@ -424,7 +402,10 @@ function init(root: HTMLElement) {
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (k === 'p' || k === 'P' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (k === 'm' || k === 'M') { ev.preventDefault(); sound.setMuted(!sound.muted); paintMute(); }
+    else if ((k === 'm' || k === 'M') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      if (!ev.repeat) sound.toggle(ev);
+    }
     else if (!game || game.ended || paused || helpOpen) return;
     else if (k === 'k' || k === 'K') { ev.preventDefault(); decide('keep'); }
     else if (k === 'd' || k === 'D') { ev.preventDefault(); decide('drop'); }
@@ -537,6 +518,7 @@ function init(root: HTMLElement) {
   root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(btn => btn.addEventListener('click', () => {
     const next = btn.dataset.mode === 'live' ? 'live' : 'missions';
     if (next === mode) return;
+    sound.stop();
     mode = next;
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
@@ -546,7 +528,7 @@ function init(root: HTMLElement) {
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
 
-  paintLevels(); paintMute(); showIdle();
+  paintLevels(); showIdle();
   raf = requestAnimationFrame(loop);
   window.addEventListener('resize', () => draw());
 }

@@ -8,4 +8,4 @@ export const STEPS = [
   { id: 'class', pic: 'globe', title: 'Play with others', text: 'Press Play with others to join the class room over MoQ. Stations are anonymous call signs. If the relay is offline, you can still play on this computer.', keys: ['Play with others'] },
 ];
 
-export const KEYS = 'K keeps, D drops, R asks for a repeat, P pauses, M toggles sound.';
+export const KEYS = 'K keeps, D drops, R asks for a repeat, P pauses, M toggles sound effects.';

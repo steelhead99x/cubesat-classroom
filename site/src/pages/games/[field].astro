@@ -38,6 +38,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       <div class="round-actions">
         <button type="button" data-practice>Try a desk round</button>
         <button type="button" data-open>Open prediction round</button>
+        <button type="button" data-mute aria-pressed="false"><span data-sound-icon aria-hidden="true" set:html={icon('sound-off', 18)} />Sound effects</button>
       </div>
       <p class="round-note" data-round-kind>Desk rounds use sample data. For your own reading, open a prediction round.</p>
     </section>
@@ -112,6 +113,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .round-actions, .counter-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
   .round-desk button { background: #f6f9ff; color: #172b45; }
   .round-desk [data-open] { background: transparent; color: #f6f9ff; border-color: #a7bddb; }
+  .round-desk [data-mute] { display: inline-flex; align-items: center; gap: .35rem; background: transparent; color: #f6f9ff; border-color: #a7bddb; }
+  .round-desk [data-mute][aria-pressed="true"] { background: #dce8fa; color: #172b45; }
   .round-desk button:disabled { border-color: #7793b8; background: #2c405e; color: #dbe5f4; cursor: default; }
   .network { background: #f2f6fb; color: #172b45; }
   .network summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 750; }

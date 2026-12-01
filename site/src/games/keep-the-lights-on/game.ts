@@ -2,6 +2,7 @@
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
 import { patch } from '../patches.mjs';
+import { icon } from '../icons.mjs';
 import { createFeel } from './feel';
 
 type Game = ReturnType<typeof G.createGame>;
@@ -15,7 +16,7 @@ function init(root: HTMLElement) {
   const svg = $<SVGSVGElement>('svg[data-stage]');
   const bestKey = 'keep-the-lights-on:best';
   const howtoKey = 'keep-the-lights-on:how-to-seen';
-  const feel = createFeel('keep-the-lights-on:muted');
+  const feel = createFeel();
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
     try {
@@ -31,7 +32,8 @@ function init(root: HTMLElement) {
   })();
 
   let levelIndex = 0, game: Game | null = null, running = false, paused = false, helpOpen = false, afterHelp: string | null = null, last = performance.now();
-  let wasSunlit: boolean | null = null, wasWindow = false, wasSafe = false, lastContacts = 0, lastPhotos = 0, flash: { kind: string; t: number } | null = null;
+  let wasSunlit: boolean | null = null, wasWindow = false, wasSafe = false, wasLow = false;
+  let lastContacts = 0, lastPhotos = 0, flash: { kind: string; t: number } | null = null;
   let classroom: { status: string; callsign: string; start(): Promise<void>; stop(): void; sendStation(s: object, force?: boolean): void; sendEvent(n: { kind: string; text: string }): void } | null = null;
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -90,6 +92,7 @@ function init(root: HTMLElement) {
     </div>`;
   }
   function showIdle() {
+    feel.stop();
     running = false; paused = false; helpOpen = false; game = null;
     setPlaying(false);
     setOverlay(idleCard());
@@ -99,22 +102,27 @@ function init(root: HTMLElement) {
     markHowto(); helpOpen = false; paused = false;
     game = G.createGame(G.LEVELS[levelIndex]);
     running = true; last = performance.now();
-    wasSunlit = game.sunlit; wasWindow = false; wasSafe = false; lastContacts = 0; lastPhotos = 0; flash = null;
+    wasSunlit = game.sunlit; wasWindow = false; wasSafe = false; wasLow = false; lastContacts = 0; lastPhotos = 0; flash = null;
     setPlaying(true);
     setOverlay(null);
+    feel.stop();
     feel.unlock();
+    feel.start();
     announce(`Started ${G.LEVELS[levelIndex].name}.`);
     paintHud(); draw();
   }
   function pause() {
     if (!running || !game || game.ended) return;
+    feel.stop();
     paused = true; setOverlay(pauseCard()); paintHud(); announce('Paused.');
   }
   function resume() {
     if (!game || game.ended) return;
+    feel.unlock();
     paused = false; last = performance.now(); setOverlay(null); paintHud(); announce('Resumed.');
   }
   function openHelp() {
+    feel.stop();
     afterHelp = overlay.hidden ? null : overlay.innerHTML;
     helpOpen = true;
     if (running && game && !game.ended) paused = true;
@@ -138,11 +146,32 @@ function init(root: HTMLElement) {
     paintLevels();
   }
   function paintMute() {
-    const btn = $('[data-mute]') as HTMLButtonElement;
-    btn.textContent = feel.muted ? 'Muted' : 'Sound';
-    btn.setAttribute('aria-pressed', String(feel.muted));
-    btn.setAttribute('aria-label', feel.muted ? 'Sound is muted' : 'Sound is on');
-    btn.title = feel.muted ? 'Sound is muted' : 'Sound is on';
+    const btn = $<HTMLButtonElement>('[data-mute]');
+    btn.setAttribute('aria-pressed', String(!feel.muted));
+    btn.title = feel.muted ? 'Sound off' : 'Sound on';
+    btn.innerHTML = icon(feel.muted ? 'sound-off' : 'sound-on');
+  }
+  function toggleSound() {
+    feel.setMuted(!feel.muted);
+    paintMute();
+    if (!feel.muted) feel.enabled();
+  }
+  function toggleLoad(id: keyof typeof G.LOADS) {
+    if (!game || game.ended || game.safeMode || paused) return;
+    const on = !game.loads[id];
+    G.setLoad(game, id, on);
+    feel.load(on);
+    paintHud();
+  }
+  function recover() {
+    if (!game?.safeMode || paused) return;
+    G.recover(game);
+    if (!game.safeMode) {
+      wasSafe = false;
+      feel.recover();
+      announce('Recovered from safe mode.');
+    }
+    paintHud();
   }
   function paintHud() {
     const g = game;
@@ -272,13 +301,20 @@ function init(root: HTMLElement) {
       if (g.sunlit) feel.sunlight(); else feel.eclipse();
     }
     wasSunlit = g.sunlit;
-    if (g.inContactWindow && !wasWindow) { feel.warn(); flash = { kind: 'warn', t: performance.now() }; announce('Station in view.'); }
+    if (g.inContactWindow && !wasWindow) { feel.window(); flash = { kind: 'warn', t: performance.now() }; announce('Station in view.'); }
     wasWindow = g.inContactWindow;
     if (g.contacts > lastContacts) { feel.contact(); flash = { kind: 'ok', t: performance.now() }; classroom?.sendEvent({ kind: 'contact', text: `Contact ${g.contacts}` }); }
     lastContacts = g.contacts;
     if (g.photos > lastPhotos) { feel.photo(); flash = { kind: 'ok', t: performance.now() }; classroom?.sendEvent({ kind: 'photo', text: `Photo ${g.photos}` }); }
     lastPhotos = g.photos;
-    if (g.safeMode && !wasSafe) { feel.safe(); flash = { kind: 'bad', t: performance.now() }; }
+    const fraction = g.batteryWh / G.BATTERY_WH;
+    if (fraction >= G.SAFE_FRACTION + 0.10) wasLow = false;
+    else if (fraction < G.SAFE_FRACTION + 0.08 && !wasLow && !g.safeMode) {
+      wasLow = true;
+      feel.low();
+      announce(`Battery low. ${Math.round(fraction * 100)}% remaining.`);
+    }
+    if (g.safeMode && !wasSafe) { feel.safe(); flash = { kind: 'bad', t: performance.now() }; announce('Safe mode.'); }
     wasSafe = g.safeMode;
   }
 
@@ -287,15 +323,15 @@ function init(root: HTMLElement) {
     last = now;
     if (running && !paused && game && !game.ended) {
       G.step(game, {}, dt);
-      juice(game);
       if (game.ended) {
         running = false;
         setPlaying(false);
         recordStars(game);
+        feel.stop();
         if (game.won) feel.success(); else feel.fail();
         setOverlay(endCard(game));
         announce(game.message);
-      }
+      } else juice(game);
       paintHud();
       draw();
     } else if (flash && now - flash.t < 300) {
@@ -315,19 +351,11 @@ function init(root: HTMLElement) {
   });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
-  $('[data-mute]').addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); });
+  $('[data-mute]').addEventListener('click', toggleSound);
   root.querySelectorAll<HTMLButtonElement>('[data-load]').forEach(btn => btn.addEventListener('click', () => {
-    if (!game || game.ended || paused) return;
-    const id = btn.getAttribute('data-load') as keyof typeof G.LOADS;
-    G.setLoad(game, id, !game.loads[id]);
-    feel.tap();
-    paintHud();
+    toggleLoad(btn.dataset.load as keyof typeof G.LOADS);
   }));
-  $('[data-recover]').addEventListener('click', () => {
-    if (!game || paused) return;
-    G.recover(game);
-    paintHud();
-  });
+  $('[data-recover]').addEventListener('click', recover);
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!btn) return;
@@ -360,13 +388,12 @@ function init(root: HTMLElement) {
       helpOpen ? closeHelp() : openHelp();
     } else if (key === 'm' || key === 'M') {
       ev.preventDefault();
-      feel.setMuted(!feel.muted);
-      paintMute();
-    } else if (game && !game.ended && !paused) {
-      if (key === '1') { G.setLoad(game, 'beacon', !game.loads.beacon); feel.tap(); paintHud(); }
-      else if (key === '2') { G.setLoad(game, 'radio', !game.loads.radio); feel.tap(); paintHud(); }
-      else if (key === '3') { G.setLoad(game, 'camera', !game.loads.camera); feel.tap(); paintHud(); }
-      else if (key === 'r' || key === 'R') { G.recover(game); paintHud(); }
+      if (!ev.repeat) toggleSound();
+    } else if (!ev.repeat) {
+      if (key === '1') toggleLoad('beacon');
+      else if (key === '2') toggleLoad('radio');
+      else if (key === '3') toggleLoad('camera');
+      else if (key === 'r' || key === 'R') recover();
     }
   });
 
@@ -465,6 +492,7 @@ function init(root: HTMLElement) {
     if (classroom.status === 'off' || classroom.status === 'offline') void classroom.start();
   }
   function leaveClass() {
+    feel.stop();
     classroom?.stop();
     classroom = null;
     peers.clear();

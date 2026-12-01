@@ -3,6 +3,7 @@ import { setupInvite } from '../room-invite';
 // The Worker orders online actions; each browser plays the committed timeline.
 import * as G from './logic.mjs';
 import { playDisplay } from './play-display';
+import { createRockoonSound, type Cue } from './sound';
 import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
 import { patch } from '../patches.mjs';
@@ -86,7 +87,7 @@ function start(root: HTMLElement) {
 
   function seenHowto() { try { return localStorage.getItem(HOWTO_KEY) === '1'; } catch { return false; } }
   function closeHowto() { howto = false; try { localStorage.setItem(HOWTO_KEY, '1'); } catch { /* private mode */ } render(); }
-  helpBtn.addEventListener('click', () => { howto = true; render(); });
+  helpBtn.addEventListener('click', () => { sound.stop(); howto = true; render(); });
   fullBtn.hidden = !document.fullscreenEnabled || !root.requestFullscreen;
   fullBtn.addEventListener('click', async () => {
     try {
@@ -100,43 +101,14 @@ function start(root: HTMLElement) {
     fullBtn.title = active ? 'Exit full screen' : 'Full screen';
   });
 
-  // ---- sound (off until asked for) ----
-  let audio: AudioContext | null = null;
-  let sound = false;
-  function beep(kind: 'fire' | 'boom' | 'turn') {
-    if (!sound) return;
-    audio ??= new AudioContext();
-    const t = audio.currentTime, gain = audio.createGain();
-    gain.connect(audio.destination);
-    if (kind === 'boom') {
-      // A short burst of filtered noise sounds much more like a bang than a tone.
-      const len = Math.floor(audio.sampleRate * 0.5), buf = audio.createBuffer(1, len, audio.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
-      const src = audio.createBufferSource(), lp = audio.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(120, t + 0.5);
-      src.buffer = buf; src.connect(lp).connect(gain); gain.gain.setValueAtTime(0.5, t); src.start(t);
-      return;
-    }
-    const osc = audio.createOscillator();
-    osc.type = kind === 'fire' ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(kind === 'fire' ? 420 : 660, t);
-    osc.frequency.exponentialRampToValueAtTime(kind === 'fire' ? 160 : 880, t + 0.2);
-    gain.gain.setValueAtTime(0.08, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-    osc.connect(gain); osc.start(t); osc.stop(t + 0.3);
-  }
-  soundBtn.addEventListener('click', () => toggleSound());
-  function toggleSound() {
-    sound = !sound;
-    soundBtn.setAttribute('aria-pressed', String(sound));
-    soundBtn.setAttribute('aria-label', sound ? 'Sound on' : 'Sound off');
-    soundBtn.innerHTML = icon(sound ? 'sound-on' : 'sound-off');
-    if (sound) void (audio ??= new AudioContext()).resume();
-  }
+  const sound = createRockoonSound(soundBtn);
+  const cue = (name: Cue) => { if (!paused && !howto) sound.cue(name); };
   pauseBtn.addEventListener('click', () => togglePause());
   function togglePause() {
     // Online, the match runs on everyone's screens, so one player cannot pause it.
     if (mode === 'menu' || (mode === 'online' && !paused)) return;
     paused = !paused;
+    if (paused) sound.stop();
     pauseBtn.innerHTML = icon(paused ? 'play' : 'pause');
     pauseBtn.setAttribute('aria-pressed', String(paused));
     say(paused ? 'Paused.' : 'Playing again.');
@@ -234,7 +206,7 @@ function start(root: HTMLElement) {
         // match.field is the same object until the next round starts, so keep a copy to draw.
         anim = { phase: staged ? 'flight' : 'lift', t: 0, pos: 0, path: result.path, flightSamples: result.flightSamples, before, after: match.field!, blast: result.blast, weapon: result.weapon, hit: result.hit, scored: false, shooter: shooterIndex };
         drag = null;
-        if (staged) beep('fire');
+        if (staged) cue('release');
         return render();
       }
       if (action.kind === 'shop' || action.kind === 'skip') {
@@ -267,6 +239,7 @@ function start(root: HTMLElement) {
     if (!ascent) {
       ascent = { turn: match.log.length, elapsed: 0, meterMs: 0 };
       link?.send({ kind: 'rise', version: playedActions });
+      cue('lift');
       say('Balloon rising.', true);
       renderHud();
       return;
@@ -293,6 +266,7 @@ function start(root: HTMLElement) {
     if (ascent && !paused && ascent.elapsed < LIFT_TIME) {
       ascent.elapsed = Math.min(LIFT_TIME, ascent.elapsed + dt);
       if (ascent.elapsed === LIFT_TIME) {
+        cue('ready');
         say('Balloon ready. Release rocket.', true);
         renderHud();
       }
@@ -327,7 +301,7 @@ function start(root: HTMLElement) {
     const a = anim!;
     a.t += dt;
     if (a.phase === 'lift') {
-      if (a.t >= LIFT_TIME) { a.phase = 'flight'; a.t = 0; beep('fire'); renderHud(); }
+      if (a.t >= LIFT_TIME) { a.phase = 'flight'; a.t = 0; cue('release'); renderHud(); }
     } else if (a.phase === 'flight') {
       const prev = Math.floor(a.pos);
       a.pos = Math.min(a.path.length - 1, a.pos + dt * G.FLIGHT_SAMPLES_PER_SECOND * (reduced ? 4 : FLIGHT_SPEED));
@@ -338,7 +312,7 @@ function start(root: HTMLElement) {
       }
       if (a.pos >= a.path.length - 1) {
         a.phase = 'boom'; a.t = 0;
-        if (a.blast) { view.boom(a.blast.x, a.blast.y, a.blast.r, !a.blast.air); beep('boom'); }
+        if (a.blast) { view.boom(a.blast.x, a.blast.y, a.blast.r, !a.blast.air); cue('impact'); }
         if (!a.scored) hitFeedback(a);
       }
     } else if (a.phase === 'boom' && a.t >= (a.blast ? BOOM_TIME : 0.2)) { a.phase = 'settle'; a.t = 0; }
@@ -348,6 +322,7 @@ function start(root: HTMLElement) {
 
   function hitFeedback(a: NonNullable<typeof anim>) {
     const { hit } = a;
+    if (hit.points) cue(hit.bullseye ? 'bullseye' : 'ring');
     const frame = hit.points ? hit.at : a.pos;
     const { x, y } = G.targetPosition(a.before, frame / G.FLIGHT_SAMPLES_PER_SECOND);
     view.float(x, y + 22, hit.points ? `${hit.label} +${hit.points}` : 'Miss', hit.bullseye ? '#fff4af' : '#ffdd87');
@@ -534,7 +509,7 @@ function start(root: HTMLElement) {
     toast.innerHTML = esc(text) + (note ? `<small>${esc(note)}</small>` : '');
     toast.style.setProperty('--c', p.color);
     say(`${note ? note + ' ' : ''}${mineNow ? `Your turn: ${p.name}` : `Waiting for ${p.name}`}`);
-    if (mineNow) beep('turn');
+    if (mineNow) cue('turn');
     toast.getAnimations().forEach(a => a.cancel());
     toast.animate(reduced
       ? [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }]
@@ -736,6 +711,7 @@ function start(root: HTMLElement) {
 
   // ---- starting and leaving ----
   function startLocal(n: number) {
+    sound.stop();
     shotNote = '';
     display.lastShot('');
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0;
@@ -876,6 +852,7 @@ function start(root: HTMLElement) {
   }
 
   function quit(nextMenu: 'home' | 'local' = 'home') {
+    sound.stop();
     shotNote = '';
     display.lastShot('');
     link?.stop(); link = null;
@@ -1005,7 +982,7 @@ function start(root: HTMLElement) {
         if (e.repeat || t.closest('button, a, summary, [role="button"]')) { handled = false; break; }
         fireNow(); break;
       case 'p': case 'P': case 'Escape': if (e.repeat || document.fullscreenElement && e.key === 'Escape') { handled = false; break; } togglePause(); break;
-      case 'm': case 'M': if (!e.repeat) toggleSound(); break;
+      case 'm': case 'M': if (e.isTrusted && !e.repeat) sound.toggle(); break;
       default: handled = false;
     }
     if (handled) e.preventDefault();

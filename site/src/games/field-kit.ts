@@ -12,81 +12,36 @@
 //     { kind: 'reading', text: '<uuid>/<value>' }. Solo results go out as { kind: 'score' }.
 // Without the relay everything still works on this computer.
 import { flashGuard } from './flash-guard.mjs';
+import { bindFieldAudio } from './field-audio';
 
 export const W = 640;
 export const H = 400;
 
 export interface KitResult { ended: boolean; won: boolean; message: string; score: number; stars: number }
 
-export interface Feel {
-  readonly muted: boolean;
-  setMuted(next: boolean): void;
-  unlock(): void;
-  tone(freq: number, dur: number, type?: OscillatorType, gain?: number, at?: number, slideTo?: number): void;
-  noise(dur: number, gain?: number, at?: number): void;
-  buzz(pattern: number | number[]): void;
-  tap(): void;
-  good(): void;
-  warn(): void;
-  win(): void;
-  lose(): void;
-}
+type Feel = ReturnType<typeof createFeel>['feel'];
 
-export function createFeel(storageKey: string): Feel {
-  let muted = true;
-  try { if (localStorage.getItem(storageKey) === '0') muted = false; } catch { /* private mode */ }
-  let ctx: AudioContext | null = null;
-  const context = () => {
-    if (!ctx) {
-      const C = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!C) return null;
-      ctx = new C();
-    }
-    return ctx;
-  };
-  const tone: Feel['tone'] = (freq, dur, type = 'sine', gain = 0.05, at = 0, slideTo) => {
-    if (muted) return;
-    const ac = context(); if (!ac) return;
-    void ac.resume();
-    const t0 = ac.currentTime + at;
-    const osc = ac.createOscillator(), g = ac.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, t0);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(g).connect(ac.destination);
-    osc.start(t0); osc.stop(t0 + dur + 0.02);
-  };
-  const noise: Feel['noise'] = (dur, gain = 0.04, at = 0) => {
-    if (muted) return;
-    const ac = context(); if (!ac) return;
-    const len = Math.max(1, Math.floor(ac.sampleRate * dur));
-    const buf = ac.createBuffer(1, len, ac.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = ac.createBufferSource(), g = ac.createGain();
-    src.buffer = buf; g.gain.value = gain;
-    src.connect(g).connect(ac.destination);
-    src.start(ac.currentTime + at);
-  };
-  const buzz = (pattern: number | number[]) => { if (!muted) try { navigator.vibrate?.(pattern); } catch { /* no haptics */ } };
-  return {
-    get muted() { return muted; },
-    setMuted(next) {
-      muted = next;
-      try { localStorage.setItem(storageKey, muted ? '1' : '0'); } catch { /* private mode */ }
-      if (muted) void ctx?.suspend().catch(() => {}); else void context()?.resume();
-    },
-    unlock() { if (!muted) context(); },
+function createFeel(root: HTMLElement) {
+  let vibrating = false;
+  function stopVibration() {
+    if (!vibrating) return;
+    vibrating = false;
+    try { navigator.vibrate?.(0); } catch { /* vibration may be blocked */ }
+  }
+  const { audio, toggle } = bindFieldAudio(root, stopVibration);
+  function buzz(pattern: number | number[]) {
+    if (audio.muted || document.hidden) return;
+    try { vibrating = navigator.vibrate?.(pattern) === true; } catch { /* vibration may be blocked */ }
+  }
+  const { tone, noise } = audio;
+  const feel = {
     tone, noise, buzz,
-    tap() { tone(560, 0.05, 'square', 0.03); buzz(10); },
-    good() { tone(880, 0.08, 'square', 0.04); tone(1320, 0.12, 'sine', 0.03, 0.07); buzz([15, 20, 15]); },
-    warn() { tone(260, 0.18, 'sawtooth', 0.04); buzz(35); },
+    tap() { tone(560, 0.05, 'sine', 0.03); buzz(10); },
+    good() { tone(880, 0.08, 'sine', 0.04); tone(1175, 0.12, 'sine', 0.03, 0.07); buzz([15, 20, 15]); },
     win() { tone(523, 0.12); tone(659, 0.14, 'sine', 0.05, 0.1); tone(784, 0.24, 'sine', 0.05, 0.22); buzz([15, 25, 15, 25, 40]); },
-    lose() { tone(220, 0.2, 'triangle', 0.06); tone(140, 0.4, 'triangle', 0.06, 0.14); buzz([60, 40, 90]); },
+    lose() { tone(300, 0.12, 'triangle', 0.04); tone(205, 0.2, 'triangle', 0.035, 0.12); buzz([35, 25, 35]); },
   };
+  return { feel, toggle, unlock: audio.unlock, stop() { audio.stop(); stopVibration(); } };
 }
 
 export interface FieldRound { unit: string; max: number; tolerance: number; tool: 'timer' | 'counter' | 'none' }
@@ -136,7 +91,8 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   const ctx = canvas.getContext('2d')!;
   const overlay = $('[data-overlay]')!;
   const statusLine = $('[data-status]');
-  const feel = createFeel(cfg.id + ':muted');
+  const sound = createFeel(root);
+  const { feel } = sound;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const bestKey = cfg.id + ':best';
   const best: Record<string, number> = {};
@@ -221,20 +177,22 @@ export function mountKit<L extends { id: string; name: string; summary: string }
 
   function hud() { cfg.hud(game, cfg.levels[levelIndex], paused); const p = $<HTMLButtonElement>('[data-pause]'); if (p) p.textContent = running && !paused ? 'Pause' : 'Start'; }
   function showIdle() {
+    sound.stop();
     running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0';
     setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); hud(); paint();
   }
   function start() {
+    sound.stop();
     helpOpen = false; paused = false;
     game = cfg.create(cfg.levels[levelIndex], levelIndex);
     running = true; last = performance.now(); root.dataset.playing = '1';
-    setOverlay(null); feel.unlock(); feel.tap();
+    setOverlay(null); sound.unlock();
     announce(`Started ${cfg.levels[levelIndex].name}.`);
     hud(); paint();
   }
-  function pause() { if (!running || !game || game.ended) return; paused = true; setOverlay(pauseCard()); announce('Paused.'); hud(); }
-  function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); hud(); }
-  function openHelp() { afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); hud(); }
+  function pause() { if (!running || !game || game.ended) return; sound.stop(); paused = true; setOverlay(pauseCard()); announce('Paused.'); hud(); }
+  function resume() { if (!game || game.ended) return; sound.unlock(); paused = false; last = performance.now(); setOverlay(null); announce('Resumed.'); hud(); }
+  function openHelp() { sound.stop(); afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); hud(); }
   function closeHelp() {
     helpOpen = false;
     if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
@@ -284,14 +242,6 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   $('[data-pause]')?.addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]')?.addEventListener('click', () => start());
   $('[data-help]')?.addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
-  const muteBtn = $<HTMLButtonElement>('[data-mute]');
-  const paintMute = () => {
-    if (!muteBtn) return;
-    muteBtn.textContent = feel.muted ? 'Muted' : 'Sound';
-    muteBtn.setAttribute('aria-pressed', String(feel.muted));
-    muteBtn.setAttribute('aria-label', feel.muted ? 'Sound is muted' : 'Sound is on');
-  };
-  muteBtn?.addEventListener('click', () => { feel.setMuted(!feel.muted); paintMute(); if (!feel.muted) feel.tap(); });
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;
     const act = btn.dataset.act;
@@ -310,9 +260,9 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (k === 'p' || k === 'P' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
-    else if (k === 'm' || k === 'M') { ev.preventDefault(); feel.setMuted(!feel.muted); paintMute(); }
+    else if ((k === 'm' || k === 'M') && !ev.repeat) { ev.preventDefault(); sound.toggle(); }
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.stop(); pause(); } });
 
   // ---- The class view over MoQ and the field round ----
   let mode: 'missions' | 'live' = 'missions';
@@ -361,8 +311,17 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   const finished = new Set<string>();
   if (clock) clock.onclick = () => {
     if (!observed) return;
-    if (timerStart === null) { timerStart = performance.now(); clock.textContent = 'Stop at touchdown'; }
-    else { observed.value = String(Math.round((performance.now() - timerStart) / 1000)); timerStart = null; clock.textContent = 'Start timer'; }
+    sound.unlock();
+    if (timerStart === null) {
+      timerStart = performance.now();
+      clock.textContent = 'Stop at touchdown';
+      feel.tone(680, 0.12, 'sine', 0.035);
+    } else {
+      observed.value = String(Math.round((performance.now() - timerStart) / 1000));
+      timerStart = null;
+      clock.textContent = 'Start timer';
+      feel.tone(450, 0.14, 'sine', 0.035, 0, 280);
+    }
   };
   $('[data-count]')?.addEventListener('click', () => { if (observed) observed.value = String(Math.min(fr.max, (Number(observed.value) || 0) + 1)); });
   const predictBtn = () => prediction?.querySelector('button') ?? null;
@@ -385,8 +344,10 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     const hit = estimate !== null && Math.abs(estimate - value) <= fr.tolerance;
     if (result) result.textContent = `Observed: ${value} ${fr.unit}. ` + (estimate === null ? 'Round closed.' : `Your prediction: ${estimate}. ${hit ? 'Within ' + fr.tolerance + ' ' + fr.unit + '. Nice call!' : 'Off by ' + Math.abs(estimate - value) + '. Try the next round.'}`);
     if (hit) feel.good();
+    else if (estimate !== null) feel.tone(375, 0.16, 'triangle', 0.035, 0, 260);
+    else if (observer === 'local') feel.tap();
   }
-  if (openBtn) openBtn.onclick = () => { begin(crypto.randomUUID(), 'local'); room?.sendEvent({ kind: 'round', text: round }); };
+  if (openBtn) openBtn.onclick = () => { begin(crypto.randomUUID(), 'local'); sound.unlock(); feel.tap(); room?.sendEvent({ kind: 'round', text: round }); };
   function sendHeartbeat() {
     if (room?.status !== 'live') return;
     if (!round && recentResultAt && roomNow() - recentResultAt > recentReadingMs) {
@@ -420,6 +381,8 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     ev.preventDefault();
     if (!round || completed || estimate !== null) return;
     estimate = prediction.querySelector('input')!.valueAsNumber;
+    sound.unlock();
+    feel.tone(590, 0.12, 'sine', 0.035, 0, 780);
     const pb = predictBtn(); if (pb) pb.disabled = true;
     if (result) result.textContent = `Locked at ${estimate} ${fr.unit}. Waiting for the observer.`;
   };
@@ -427,6 +390,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     ev.preventDefault();
     if (completed || observer !== 'local' || !observed) return;
     const value = observed.valueAsNumber;
+    sound.unlock();
     lastReading = { value, at: Math.round(roomNow()) };
     room?.sendEvent({ kind: 'reading', text: round + '/' + value });
     close(value);
@@ -529,6 +493,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   }));
   window.addEventListener('pagehide', () => {
     pageParked = true;
+    sound.stop();
     window.clearInterval(heartbeat);
     room?.stop();
   });
@@ -539,7 +504,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     if (mode === 'live') void joinClass();
   });
 
-  paintMute(); paintLevels(); showIdle(); resize();
+  paintLevels(); showIdle(); resize();
   requestAnimationFrame(tick);
   return kit;
 }
