@@ -2,7 +2,7 @@
 // shows a 6-step card grid; play starts on the hillside.
 export const STEPS = [
   { id: 'players', pic: 'crew', title: 'Pick your crews', text: 'Press “Play on this computer” and choose 2, 3 or 4 players. To play with friends on other screens, press “Play online” and share the 5-letter room code.', keys: ['Play on this computer', '2', '3', '4'] },
-  { id: 'shop', pic: 'crate', title: 'Choose your rockets', text: 'Use the free Scout or spend credits on a rocket with a wider scan. Press Done when your crew is ready.', keys: ['Buy', 'Done'] },
+  { id: 'shop', pic: 'crate', title: 'Choose your rockets', text: 'Use the free Scout or spend credits on a rocket that changes the hillside differently. Press Done when your crew is ready.', keys: ['Buy', 'Done'] },
   { id: 'wind', pic: 'wind', title: 'Check the wind', text: 'The wind arrow shows which way the balloon and rocket will drift in the game.', keys: ['Wind →'] },
   { id: 'aim', pic: 'aim', title: 'Pick a target', text: 'Aim at another crew’s balloon or the ground near its pad. Drag to aim or use ◀ and ▶. The dots show the start of the shot.', keys: ['◀', '▶'] },
   { id: 'power', pic: 'power', title: 'Set the power', text: 'Drag farther for more power, or press − and +. More power flies higher and farther.', keys: ['−', '+'] },
