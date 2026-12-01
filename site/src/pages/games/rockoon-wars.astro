@@ -281,15 +281,19 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     .grp { grid-template-columns: 3rem 4.4rem 3rem; }
   }
   @media (max-width: 720px) {
-    .bar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem .5rem; }
-    .match-meta { justify-self:end; flex-wrap:wrap; justify-content:flex-end; }
-    .tools { grid-column:1/-1; justify-self:end; }
-    .board :global(li) { padding-inline:.42rem; }
+    .bar { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.3rem .35rem; }
+    .board { grid-column:1/-1; }
+    .match-meta { grid-column:1; flex-direction:column; align-items:flex-start; gap:.12rem; }
+    .tools { grid-column:2; justify-self:end; }
+    .board:empty { display:none; }
+    .board :global(li) { padding-inline:.42rem; font-size:.8rem; }
     .board :global(.cr) { display: none; }
   }
   @media (max-width: 360px) {
-    .bar { gap: .3rem; padding-inline: .35rem; }
-    .tools { gap: .15rem; }
+    .bar { gap:.3rem .15rem; padding-inline:.35rem; }
+    .tools { gap:.05rem; }
+    .round { font-size:.65rem; }
+    .turn-clock { min-width:2.4rem; min-height:1.8rem; }
     .controls { gap: .35rem; padding-inline: .35rem; }
     .grp { gap: .15rem; }
     .val small { letter-spacing: 0; }

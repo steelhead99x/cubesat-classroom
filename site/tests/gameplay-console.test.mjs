@@ -58,7 +58,13 @@ test('Rockoon Battle keeps the 501 score and two launch phases visible on a phon
       const current = page.locator('[data-board] [aria-current="true"]');
       await current.waitFor();
       assert.match(await current.textContent(), /Player 1.*501 left/);
-      assert.ok(await current.evaluate(card => card.getBoundingClientRect().right <= card.parentElement.getBoundingClientRect().right + 1));
+      assert.ok(await page.locator('[data-board]').evaluate(board => {
+        const bounds = board.getBoundingClientRect();
+        return Array.from(board.children).every(card => {
+          const box = card.getBoundingClientRect();
+          return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+        });
+      }), 'both crew totals fit in a 320-pixel viewport');
       const timer = page.locator('[data-turn-clock]');
       assert.match(await timer.textContent(), /^\d+ s$/);
       if (!suffix) {
