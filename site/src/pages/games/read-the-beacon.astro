@@ -31,7 +31,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <div class="tools">
           <button type="button" data-pause class="start">Start</button>
           <button type="button" data-restart class="ico" aria-label="Start again" title="Start again" set:html={icon('restart')} />
-          <button type="button" data-mute class="ico" aria-pressed="false" aria-label="Sound is off" title="Sound off" set:html={icon('sound-off')} />
+          <button type="button" data-mute aria-pressed="false" class="ico" aria-label="Sound effects" aria-keyshortcuts="M" title="Sound effects off (M)" set:html={icon('sound-off', 18)} />
           <button type="button" data-help class="ico" aria-label="How to play" title="How to play" set:html={icon('help')} />
         </div>
       </div>

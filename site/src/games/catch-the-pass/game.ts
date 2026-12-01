@@ -1,7 +1,7 @@
 // Catch the Pass: drawing, input, sound and the live sky. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { inputPercent } from '../../lib/pedal.mjs';
-import { icon } from '../icons.mjs';
+import { createRadioSound } from '../radio-sound';
 import type { LiveSky, StationState, PacketNote, SkyStatus } from './net';
 
 type Game = ReturnType<typeof G.createGame>;
@@ -61,32 +61,14 @@ function init(root: HTMLElement) {
   const stations = new Map<string, { state: StationState; seen: number; demo?: boolean }>();
   const feed: string[] = [];
 
-  // ---- Sound: off by default, made only after the player turns it on. ----
-  let audio: AudioContext | null = null;
-  let soundOn = false;
-  let hapticsAllowed = false;
-  function buzz(pattern: number | number[]) {
-    if (!hapticsAllowed || !soundOn) return;
-    try { navigator.vibrate?.(pattern); } catch { /* no haptics */ }
+  const sound = createRadioSound($<HTMLButtonElement>('[data-sound]'), root);
+  let lastRadioCue = -Infinity;
+  function radioCue(freq: number, duration: number, slideTo?: number) {
+    if (!skyVisible || helpOpen || receiver.level === 0 || performance.now() - lastRadioCue < 220) return false;
+    lastRadioCue = performance.now();
+    sound.tone(freq, duration, 'triangle', 0.042 * receiver.level / G.DEFAULT_RECEIVER.level, 0, slideTo);
+    return true;
   }
-  function beep(freq: number, ms: number, type: OscillatorType = 'sine', gain = 0.06) {
-    if (!soundOn || !audio || receiver.level === 0) return;
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(gain * receiver.level / G.DEFAULT_RECEIVER.level, audio.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.000001, audio.currentTime + ms / 1000);
-    o.connect(g).connect(audio.destination);
-    o.start(); o.stop(audio.currentTime + ms / 1000);
-  }
-  $('[data-sound]').addEventListener('click', e => {
-    soundOn = !soundOn;
-    if (e.isTrusted) hapticsAllowed = soundOn;
-    if (soundOn && !audio) audio = new AudioContext();
-    (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(soundOn));
-    (e.currentTarget as HTMLElement).innerHTML = icon(soundOn ? 'sound-on' : 'sound-off');
-    (e.currentTarget as HTMLElement).setAttribute('aria-label', soundOn ? 'Sound on' : 'Sound off');
-    beep(660, 80);
-  });
 
   // ---- Screen geometry: azimuth -90..90 across, elevation 0..90 up. ----
   const pad = { l: 34, r: 14, t: 16, b: 40 };
@@ -173,6 +155,8 @@ function init(root: HTMLElement) {
   }
 
   function ready() {
+    sound.stop();
+    lastRadioCue = -Infinity;
     // Choosing a level or Easy while Help is open closes Help, so Start always works.
     if (helpOpen) setHelp(false);
     afterHelp = null;
@@ -191,6 +175,7 @@ function init(root: HTMLElement) {
   // ---- The first-visit "How to play" card ----
   function seenHowto() { try { return localStorage.getItem(howtoKey) === '1'; } catch { return false; } }
   function setHelp(open: boolean) {
+    if (open) sound.stop();
     helpOpen = open;
     canvas.parentElement!.dataset.panel = open ? 'howto' : '';
   }
@@ -248,6 +233,7 @@ function init(root: HTMLElement) {
   function start() {
     if (mode === 'live' || helpOpen) return;
     if (!game || game.done) ready();
+    sound.stop();
     hideOverlay();
     running = true; paused = false; countdown = 1;
     easyInput.disabled = true;
@@ -271,6 +257,7 @@ function init(root: HTMLElement) {
     clearAim();
     pauseBtn.textContent = p ? 'Resume' : 'Pause';
     if (p) {
+      sound.stop();
       show(`<h3>Paused</h3><p>Press P or the button to keep going.</p><button type="button" class="go" data-resume>Resume</button>`);
       const resume = overlay.querySelector<HTMLButtonElement>('[data-resume]')!;
       resume.addEventListener('click', () => setPaused(false));
@@ -347,18 +334,19 @@ function init(root: HTMLElement) {
     hud();
   });
 
-  // ---- Keyboard: arrows or WASD aim, 1/2/3 SF, Space transmitter, P pause, Enter start. ----
+  // ---- Keyboard: arrows or WASD aim, 1/2/3 SF, Space transmitter, P pause, M sound. ----
   const aimKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'];
   root.addEventListener('keydown', e => {
     const target = e.target as HTMLElement;
     if (e.altKey || e.ctrlKey || e.metaKey || target.matches('select, textarea, input:not([type=checkbox])')) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === 'm') { if (!e.repeat) sound.toggle(e); e.preventDefault(); return; }
     // The Easy checkbox keeps Space for itself but still lets P and Esc pause.
     if (target.matches('input') && e.key !== 'p' && e.key !== 'P' && e.key !== 'Escape') return;
     if (helpOpen) {
       if (e.key === 'Escape') { e.preventDefault(); closeHowto(); }
       return;
     }
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const inCanvas = e.target === canvas;
     // Arrows also steer from the game's buttons (after a tap on the pad, say), not only the sky.
     const aimFrom = inCanvas || (target.matches('button') && !target.matches('[data-level], [data-mode], [data-rx-engage]'));
@@ -441,6 +429,8 @@ function init(root: HTMLElement) {
   let sky: LiveSky | null = null;
   const skyStatus = $('[data-sky-status]');
   async function joinLive() {
+    sound.stop();
+    lastRadioCue = -Infinity;
     stations.clear(); feed.length = 0;
     hideOverlay();
     liveSlot = -1;
@@ -541,7 +531,13 @@ function init(root: HTMLElement) {
       moveDemoStations(dt);
       sky?.sendStation({ az: round(game!.ant.az), el: round(game!.ant.el), sf: game!.sf, snr: round(game!.snr), locked: game!.locked, rx: game!.rx, score: game!.score, slot: liveSlot, antenna: game!.antenna as Antenna });
     } else if (running && !paused && game) {
-      if (countdown > 0) { countdown -= dt; if (countdown <= 0) announce('Acquisition of signal. Track the satellite.'); }
+      if (countdown > 0) {
+        countdown -= dt;
+        if (countdown <= 0) {
+          if (skyVisible) sound.tone(500, 0.16, 'sine', 0.04, 0, 760);
+          announce('Acquisition of signal. Track the satellite.');
+        }
+      }
       else update(dt * G.MISSION_SPEED);
     }
     for (const [id, v] of stations) if (!v.demo && now - v.seen > 6000) stations.delete(id);
@@ -554,7 +550,10 @@ function init(root: HTMLElement) {
     requestAnimationFrame(frame);
   }
   let skyVisible = true;
-  new IntersectionObserver(([e]) => { skyVisible = e.isIntersecting; }).observe(canvas);
+  new IntersectionObserver(([e]) => {
+    skyVisible = e.isIntersecting;
+    if (!skyVisible && running && !game?.done) sound.stop();
+  }).observe(canvas);
   const round = (v: number) => Math.round(v * 10) / 10;
 
   function update(dt: number) {
@@ -562,23 +561,28 @@ function init(root: HTMLElement) {
     G.step(game, input(), dt);
     for (const e of game.events) {
       if (e.type === 'rx') {
-        beep(1250, 90, 'square', 0.05);
+        if (radioCue(1040, 0.075, 1290)) sound.buzz(15);
         const sat = G.satPosition(game.level, game.t / game.level.duration);
         if (!reduced.matches) pops.push({ x: toX(sat.az), y: toY(sat.el) - 18, text: `+${e.points}`, age: 0, kind: 'ok' });
         flash = { kind: 'ok', age: 0 };
-        buzz(15);
         if (mode === 'live' && e.reading) sky?.sendPacket({ ...e.reading, slot: liveSlot } as PacketNote);
       } else if (e.type === 'lost') {
-        beep(160, 180, 'sawtooth', 0.06);
+        if (radioCue(300, 0.12, 205)) sound.buzz([25, 40, 25]);
         const sat = G.satPosition(game.level, game.t / game.level.duration);
         if (!reduced.matches) pops.push({ x: toX(sat.az), y: toY(sat.el) - 8, text: 'LOST', age: 0, kind: 'miss' });
         flash = { kind: 'miss', age: 0 };
         shake = 9;
-        buzz([25, 40, 25]);
         announce(`Packet ${e.seq} lost.`, false);
       } else if (e.type === 'safe') {
-        beep(120, 400, 'triangle'); announce('Battery low. The satellite is in safe mode and stopped sending data.');
+        if (skyVisible && !helpOpen) {
+          sound.stop();
+          sound.tone(420, 0.12, 'triangle', 0.05, 0, 230);
+          sound.tone(330, 0.15, 'triangle', 0.04, 0.16, 175);
+          lastRadioCue = performance.now();
+        }
+        announce('Battery low. The satellite is in safe mode and stopped sending data.');
       } else if (e.type === 'resume') {
+        radioCue(460, 0.17, 730);
         announce('Battery recovered. The satellite is sending data again.');
       } else if (e.type === 'done') {
         finish();
@@ -586,14 +590,18 @@ function init(root: HTMLElement) {
     }
     game.events.length = 0;
     unlockedFor = game.locked ? 0 : unlockedFor + dt;
-    if (game.locked !== lastLock) { lastLock = game.locked; announce(game.locked ? `Locked on, SF${game.sf}.` : 'Signal lost. Re-aim the antenna or try a higher SF.', false); }
+    if (game.locked !== lastLock) {
+      lastLock = game.locked;
+      if (!game.done) radioCue(game.locked ? 570 : 410, 0.13, game.locked ? 780 : 290);
+      announce(game.locked ? `Locked on, SF${game.sf}.` : 'Signal lost. Re-aim the antenna or try a higher SF.', false);
+    }
     hud();
   }
 
   function finish() {
     if (!game) return;
     const s = G.stars(game);
-    beep(s ? 880 : 220, 300, 'triangle');
+    if (skyVisible && !helpOpen && (mode === 'missions' || game.seq)) sound.result(s > 0);
     if (mode === 'live') {
       const liveTip = game.seq > 0 ? G.debrief(game) : null;
       announce(`Pass over. You caught ${game.rx} packets.${liveTip ? ' Next time: ' + liveTip.text : ''} The next live pass starts at the top of the minute.`);
