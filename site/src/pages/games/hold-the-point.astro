@@ -1,6 +1,7 @@
 ---
 import CrewRoom from '../../components/CrewRoom.astro';
 import GameHeading from '../../components/GameHeading.astro';
+import GameDebrief from '../../components/GameDebrief.astro';
 import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
@@ -100,6 +101,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
     <div class="mt-8"><GameSteps steps={STEPS} keysNote={KEYS} listId="htp-keys" /></div>
     <p class="note mt-6">A desk model of a 1U CubeSat with one reaction wheel. Time, inertia and wheel limits are a classroom scale, not a flight design. Play with others shares telemetry over Media over QUIC (MoQ) on the same relay as Catch the Pass.</p>
+    <GameDebrief game="point" />
   </div>
   <SiteFooter slot="footer" />
 </Base>

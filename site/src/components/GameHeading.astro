@@ -2,29 +2,52 @@
 import { patch } from '../games/patches.mjs';
 const { name, art } = Astro.props;
 ---
-<header class="game-heading">
+<header class="game-heading" data-art={art}>
   <div class="emblem" aria-hidden="true" set:html={patch(art, name)} />
-  <div><h1>{name}</h1><p><slot /></p></div>
+  <div class="brief"><h1>{name}</h1><p><slot /></p></div>
 </header>
 <style>
-.game-heading {display:flex;align-items:center;gap:clamp(.75rem,2vw,1.5rem);padding:.6rem 0 1rem;border-bottom:1px solid var(--color-muted)}
-.emblem {width:clamp(3.75rem,8vw,6rem);flex:none;filter:drop-shadow(0 3px 4px #08153833)}
-.emblem :global(svg) {width:100%;display:block}
-h1 {font-size:clamp(1.8rem,4vw,3rem);line-height:1.05;letter-spacing:-.035em}
-p {max-width:76ch;margin:.4rem 0 0;color:var(--color-muted);line-height:1.45}
-@media(max-width:480px){.game-heading {align-items:start}.emblem{width:3.15rem}p{font-size:.92rem}}
-:global(.play-shell) .game-heading {padding:.15rem 0 .35rem;gap:.55rem;border-bottom-width:0}
-:global(.play-shell) .emblem {width:clamp(2.5rem,6vw,3.5rem)}
-:global(.play-shell) h1 {font-size:clamp(1.35rem,3.2vw,2.1rem)}
-/* Never cut the brief off with an ellipsis. On a short phone screen it moves out of sight
-   (screen readers still read it) so the game fits; the game's own guidance line takes over. */
-:global(.play-shell) p {margin:.2rem 0 0}
-@media (max-height: 850px) and (max-width: 640px) {
-  :global(.play-shell) p {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
-}
-@media (max-height: 540px) {
-  :global(.play-shell) p {display:none}
-  :global(.play-shell) .game-heading {padding:.05rem 0 .15rem}
-  :global(.play-shell) .emblem {width:2.25rem}
-}
+  .game-heading {
+    --brief-tone: var(--instrument, #a7e1d4);
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: clamp(.65rem, 2vw, 1rem);
+    min-width: 0;
+    padding: .6rem clamp(.8rem, 3vw, 1.1rem);
+    overflow: hidden;
+    border-radius: .6rem;
+    color: #f4f1e8;
+    background: linear-gradient(110deg, #162b38, #101e2d 68%);
+    box-shadow: inset 3px 0 var(--brief-tone);
+  }
+  .game-heading::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 53%;
+    background: repeating-radial-gradient(ellipse at 100% 145%, transparent 0 1.6rem, #7daab02e 1.625rem 1.68rem, transparent 1.7rem 2rem);
+    mask-image: linear-gradient(90deg, transparent, #000);
+  }
+  .game-heading[data-art="balloon"] { --brief-tone: #ffce88; }
+  .game-heading[data-art="swarm"] { --brief-tone: #c3b1ff; }
+  .brief { min-width: 0; }
+  .emblem { width: clamp(3.15rem, 8vw, 6rem); flex: none; filter: drop-shadow(0 3px 4px #080f1a90); }
+  .emblem :global(svg) { width: 100%; display: block; }
+  h1 { font-size: clamp(1.8rem, 4vw, 3rem); line-height: 1.05; letter-spacing: -.04em; }
+  p { max-width: 76ch; margin: .4rem 0 0; color: #d5e2e8; line-height: 1.4; }
+  :global(.play-shell) .game-heading { padding: .25rem clamp(.6rem, 2.4vw, .95rem); gap: .65rem; }
+  :global(.play-shell) .emblem { width: clamp(2.5rem, 6vw, 3.5rem); }
+  :global(.play-shell) h1 { font-size: clamp(1.35rem, 3.2vw, 2.1rem); }
+  :global(.play-shell) p { margin: .15rem 0 0; }
+  /* Keep short screens focused on the controls. The brief remains available to readers. */
+  @media (max-height: 850px) and (max-width: 640px) {
+    :global(.play-shell) p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+  }
+  @media (max-height: 540px) {
+    :global(.play-shell) p { display: none; }
+    :global(.play-shell) .game-heading { padding-block: .15rem; }
+    :global(.play-shell) .emblem { width: 2.25rem; }
+  }
 </style>

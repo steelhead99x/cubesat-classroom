@@ -3,8 +3,9 @@
 export const mainNav = [
   { key: 'lessons', label: 'Lessons', path: '/quests/' },
   { key: 'games', label: 'Games', path: '/games/' },
+  { key: 'missions', label: 'Missions', path: '/missions/' },
   { key: 'simulator', label: 'Simulator', path: '/#demo' },
-  { key: 'mission', label: 'Mission', path: '/mission/' },
+  { key: 'mission', label: 'Project', path: '/mission/' },
   { key: 'glossary', label: 'Glossary', path: '/wiki/' },
 ];
 

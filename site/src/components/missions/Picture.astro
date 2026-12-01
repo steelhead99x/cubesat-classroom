@@ -1,0 +1,650 @@
+---
+import { CONTACT_SECONDS, PASS_SECONDS, STRIP_SECONDS, TARGETS } from './picture-logic.mjs';
+---
+
+<section class="picture" data-picture aria-label="Imaging workbench">
+  <ol class="picture-steps" aria-label="Mission phases">
+    <li data-phase-label="target" aria-current="step">01 Choose a target</li>
+    <li data-phase-label="capture">02 Take the picture</li>
+    <li data-phase-label="send">03 Downlink</li>
+  </ol>
+
+  <div class="picture-workbench">
+    <figure class="picture-monitor">
+      <figcaption>
+        <span><i></i> <span data-view>Ground track</span></span>
+        <span data-monitor-status>Orbit rehearsal</span>
+      </figcaption>
+      <canvas data-map width="960" height="510" aria-hidden="true"></canvas>
+      <div class="picture-legend" data-legend aria-hidden="true">
+        <span><i class="track-key"></i> Flight path</span>
+        <span><i class="footprint-key"></i> Camera footprint</span>
+        <span><i class="target-key"></i> Imaging target</span>
+      </div>
+      <p data-frame-note hidden>The ground image is centered on the target. Hatched strips have yet to reach the ground.</p>
+    </figure>
+
+    <div class="picture-controls">
+      <div data-phase="target">
+        <h3>Pick a place to photograph</h3>
+        <p>Choose which surface features to photograph for the field team. You can replay the practice pass if you miss.</p>
+        <fieldset>
+          <legend class="sr-only">Imaging target</legend>
+          {TARGETS.map((target, index) => (
+            <label class="target-option">
+              <input name="picture-target" type="radio" value={index} checked={index === 0} />
+              <span><strong>{target.name}</strong><small>{target.description}</small></span>
+            </label>
+          ))}
+        </fieldset>
+        <button class="picture-primary" data-plan type="button">Plan the exposure <span aria-hidden="true">→</span></button>
+      </div>
+
+      <div data-phase="capture" hidden>
+        <h3 tabindex="-1">Line up the camera</h3>
+        <p>Move through the simulated pass until the camera footprint covers <strong data-target-name></strong>. Then take the picture.</p>
+        <label class="time-label" for="picture-pass-time"><strong>Pass time</strong><span aria-hidden="true"><span data-time>00</span> / {PASS_SECONDS} s</span></label>
+        <input class="picture-slider" id="picture-pass-time" data-time-slider type="range" min="0" max={PASS_SECONDS} step="1" value="0" />
+        <p class="picture-readout" data-alignment></p>
+        <div class="picture-actions">
+          <button class="picture-primary" data-expose type="button">Take picture</button>
+          <button class="picture-secondary" data-retarget type="button">Change target</button>
+        </div>
+      </div>
+
+      <div data-phase="send" hidden>
+        <h3 tabindex="-1">Bring the evidence home</h3>
+        <p>Ground contact lasts <strong>{CONTACT_SECONDS} seconds</strong>. Queue strips in the order to send them. The field team needs <strong data-required></strong>.</p>
+        <ul class="strip-list" aria-label="Image strips">
+          {STRIP_SECONDS.map((seconds, index) => (
+            <li><button data-strip={index} type="button" aria-pressed="false">
+              <span class="strip-number" aria-hidden="true">{String.fromCharCode(65 + index)}</span>
+              <span><strong data-feature></strong><small data-strip-status>Available</small></span>
+              <span class="strip-cost">{seconds} s</span>
+            </button></li>
+          ))}
+        </ul>
+        <p class="picture-readout"><span data-queue>Queue empty</span><strong data-planned>0 / {CONTACT_SECONDS} s queued</strong></p>
+        <div class="picture-actions">
+          <button class="picture-primary" data-downlink type="button" disabled>Send to ground</button>
+          <button class="picture-secondary" data-clear type="button" disabled>Clear queue</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="picture-log">
+    <p role="status" data-message>Select a target to begin.</p>
+    <button class="picture-secondary" data-retry type="button" hidden>Try a new pass</button>
+  </div>
+  <noscript><p>This mission requires JavaScript to run.</p></noscript>
+</section>
+
+<script>
+  import { CONTACT_SECONDS, PASS_SECONDS, STRIP_SECONDS, TARGETS, inFootprint, sendStrips } from './picture-logic.mjs';
+
+  const WIDTH = 960;
+  const HEIGHT = 510;
+  type Target = (typeof TARGETS)[number];
+  type Phase = 'target' | 'capture' | 'send';
+
+  function location(second: number) {
+    const phase = second / PASS_SECONDS;
+    return { x: 94 + phase * 770, y: 403 - phase * 250 - Math.sin(phase * Math.PI) * 110 };
+  }
+
+  function paintTerrain(ctx: CanvasRenderingContext2D) {
+    const backdrop = ctx.createLinearGradient(0, 40, 890, 500);
+    backdrop.addColorStop(0, '#516257');
+    backdrop.addColorStop(.54, '#314945');
+    backdrop.addColorStop(1, '#a07a59');
+    ctx.fillStyle = backdrop;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    // Folded terrain and contour lines are drawn in fixed map coordinates.
+    for (let ridge = 0; ridge < 23; ridge++) {
+      const step = ridge * 16;
+      ctx.beginPath();
+      ctx.moveTo(430, -120 + step);
+      for (let x = 430; x <= 970; x += 8) {
+        const y = -141 + step + (x - 430) * .55 + Math.sin(x * .018 + ridge * .18) * 39
+          + Math.sin(x * .045 + ridge * .2) * 17;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(WIDTH, -96 + step);
+      ctx.strokeStyle = ridge % 4 === 0 ? '#e3bc9467' : '#f0c6963d';
+      ctx.lineWidth = ridge % 4 === 0 ? 2.4 : 1.1;
+      ctx.stroke();
+    }
+
+    let seed = 9271;
+    const noise = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let index = 0; index < 3200; index++) {
+      const x = noise() * WIDTH;
+      const y = noise() * HEIGHT;
+      ctx.fillStyle = index % 3 ? '#0f252434' : '#d5c7a139';
+      ctx.fillRect(x, y, 1 + noise() * 7, 1 + noise() * 4);
+    }
+
+    ctx.save();
+    ctx.translate(185, 351);
+    ctx.rotate(-.36);
+    const fields = ['#b09867', '#68806c', '#8d8f62', '#8d7156', '#526b53'];
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 13; col++) {
+        const x = col * 36 - 175;
+        const y = row * 28;
+        ctx.fillStyle = fields[Math.floor(noise() * fields.length)];
+        ctx.fillRect(x, y, 33, 25);
+        ctx.fillStyle = '#e1bf873f';
+        for (let line = 3; line < 25; line += 5) ctx.fillRect(x + 3, y + line, 27, 1);
+      }
+    }
+    ctx.restore();
+
+    const river = new Path2D('M-40 410 C75 435 45 333 130 355 S211 358 250 301 316 277 351 294 429 242 439 210 490 152 526 165 581 141 605 109 648 72 689 65 739 42 748-22');
+    const branches = new Path2D('M255 297 C234 274 205 299 183 278 S116 263 89 309 M252 303 C262 338 193 385 215 438');
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#9fbc9e';
+    ctx.lineWidth = 27;
+    ctx.stroke(river);
+    ctx.lineWidth = 12;
+    ctx.stroke(branches);
+    ctx.strokeStyle = '#173d52';
+    ctx.lineWidth = 20;
+    ctx.stroke(river);
+    ctx.lineWidth = 7;
+    ctx.stroke(branches);
+    ctx.strokeStyle = '#4e8290';
+    ctx.lineWidth = 2;
+    ctx.stroke(river);
+    ctx.stroke(branches);
+
+    const lake = new Path2D('M455 206 C413 204 401 177 432 153 C450 139 459 109 491 108 C534 109 537 137 569 123 C599 123 608 154 575 174 C537 196 498 209 455 206Z');
+    ctx.fillStyle = '#1e5367';
+    ctx.fill(lake);
+    ctx.strokeStyle = '#a8c4a9';
+    ctx.lineWidth = 4;
+    ctx.stroke(lake);
+    ctx.strokeStyle = '#80b6b6';
+    ctx.lineWidth = 2;
+    ctx.stroke(new Path2D('M433 178 Q481 191 561 150 M447 167 Q496 178 550 143 M459 152 Q486 156 532 141'));
+    ctx.strokeStyle = '#d9bd8a';
+    ctx.lineWidth = 5;
+    ctx.stroke(new Path2D('M521 187 l25-17 M621 405 Q657 341 700 279 T752 178 Q738 140 785 115 T854-12'));
+    const scar = new Path2D('M662 107 C648 134 682 153 659 180 L674 205 653 209 643 180 656 153 643 133Z');
+    ctx.fillStyle = '#cd9573';
+    ctx.fill(scar);
+    ctx.strokeStyle = '#483737';
+    ctx.lineWidth = 1.5;
+    ctx.stroke(new Path2D('M518 192 l28-16 M621 405 Q657 341 700 279 T752 178 Q738 140 785 115 T854-12'));
+
+    const shade = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+    shade.addColorStop(0, '#10152845');
+    shade.addColorStop(.62, '#14182900');
+    shade.addColorStop(1, '#0c192cab');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  }
+
+  function paintTrack(ctx: CanvasRenderingContext2D, target: Target, second: number) {
+    ctx.strokeStyle = '#e1e6fa33';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let xy = 60; xy < WIDTH; xy += 80) {
+      ctx.moveTo(xy, 0);
+      ctx.lineTo(xy, HEIGHT);
+      if (xy < HEIGHT) {
+        ctx.moveTo(0, xy);
+        ctx.lineTo(WIDTH, xy);
+      }
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    for (let time = 0; time <= PASS_SECONDS; time++) {
+      const { x, y } = location(time);
+      if (!time) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#211d39a6';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = '#ebe3ff';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([8, 9]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (const candidate of TARGETS) {
+      const selected = candidate === target;
+      const { x, y } = location(candidate.center);
+      ctx.strokeStyle = selected ? '#fff1b5' : '#d6dbef';
+      ctx.lineWidth = selected ? 3 : 2;
+      ctx.strokeRect(x - 9, y - 9, 18, 18);
+      ctx.font = selected ? 'bold 20px system-ui' : 'bold 17px system-ui';
+      ctx.textAlign = 'center';
+      const labelWidth = ctx.measureText(candidate.name).width + 20;
+      ctx.fillStyle = '#111727ea';
+      ctx.fillRect(x - labelWidth / 2, y + 22, labelWidth, 32);
+      ctx.fillStyle = selected ? '#fff1b5' : '#edf0ff';
+      ctx.fillText(candidate.name, x, y + 45);
+    }
+
+    const { x, y } = location(second);
+    const start = location(second - target.tolerance);
+    const end = location(second + target.tolerance);
+    const radius = Math.hypot(end.x - start.x, end.y - start.y) / 2 + 5;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(end.y - start.y, end.x - start.x));
+    ctx.fillStyle = inFootprint(target, second) ? '#8cf0cc3f' : '#c2afff42';
+    ctx.strokeStyle = inFootprint(target, second) ? '#8cf0cc' : '#c2afff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(-radius, -24, radius * 2, 48, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#f9f3ff';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 40);
+    ctx.lineTo(x - 8, y - 51);
+    ctx.lineTo(x + 8, y - 51);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function paintImage(ctx: CanvasRenderingContext2D, terrain: HTMLCanvasElement, target: Target, received: number[]) {
+    const { x, y } = location(target.center);
+    const cropWidth = 228;
+    const cropHeight = cropWidth * HEIGHT / WIDTH;
+    ctx.fillStyle = '#13192e';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    const width = WIDTH / STRIP_SECONDS.length;
+    for (const index of STRIP_SECONDS.keys()) {
+      const left = index * width;
+      if (received.includes(index)) {
+        ctx.drawImage(terrain, x - cropWidth / 2 + index * cropWidth / 4, y - cropHeight / 2, cropWidth / 4, cropHeight, left, 0, width, HEIGHT);
+      } else {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(left, 0, width, HEIGHT);
+        ctx.clip();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#343552';
+        ctx.beginPath();
+        for (let hatch = -HEIGHT; hatch <= width; hatch += 28) {
+          ctx.moveTo(left + hatch, HEIGHT);
+          ctx.lineTo(left + hatch + HEIGHT, 0);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.strokeStyle = '#bbabf680';
+      ctx.strokeRect(left + .5, .5, width - 1, HEIGHT - 1);
+      ctx.fillStyle = '#111727';
+      ctx.fillRect(left + 19, 21, 42, 38);
+      ctx.font = 'bold 26px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = received.includes(index) ? '#9ff1d3' : '#e6d9ff';
+      ctx.fillText(String.fromCharCode(65 + index), left + 40, 49);
+    }
+  }
+
+  const root = document.querySelector<HTMLElement>('[data-picture]');
+  if (root) {
+    const $ = <T extends HTMLElement>(query: string) => root.querySelector<T>(query)!;
+    const slider = $<HTMLInputElement>('[data-time-slider]');
+    const canvas = $<HTMLCanvasElement>('[data-map]');
+    const ctx = canvas.getContext('2d');
+    const terrain = document.createElement('canvas');
+    terrain.width = WIDTH;
+    terrain.height = HEIGHT;
+    const terrainCtx = terrain.getContext('2d');
+    if (terrainCtx) paintTerrain(terrainCtx);
+    const stripButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-strip]')];
+    const sendButton = $<HTMLButtonElement>('[data-downlink]');
+    const clearButton = $<HTMLButtonElement>('[data-clear]');
+    const retryButton = $<HTMLButtonElement>('[data-retry]');
+    const message = $('[data-message]');
+    const caption = $('[data-monitor-status]');
+    let target = TARGETS[0];
+    let phase: Phase = 'target';
+    let second = 0;
+    let queue: number[] = [];
+    let received: number[] = [];
+    let complete = false;
+
+    function draw() {
+      if (!ctx || !terrainCtx) return;
+      if (phase === 'send') {
+        paintImage(ctx, terrain, target, received);
+        return;
+      }
+      ctx.drawImage(terrain, 0, 0);
+      paintTrack(ctx, target, second);
+    }
+
+    function renderTime() {
+      $('[data-time]').textContent = String(second).padStart(2, '0');
+      const aligned = inFootprint(target, second);
+      const where = aligned ? 'Inside footprint' : second < target.center ? 'Target ahead' : 'Target behind';
+      $('[data-alignment]').textContent = where;
+      slider.setAttribute('aria-valuetext', second + ' seconds. ' + where);
+      caption.textContent = where;
+      draw();
+    }
+
+    function renderQueue() {
+      const letters = queue.map(index => String.fromCharCode(65 + index));
+      const planned = queue.reduce((sum, index) => sum + STRIP_SECONDS[index], 0);
+      $('[data-queue]').textContent = letters.length ? letters.join(' → ') : 'Queue empty';
+      $('[data-planned]').textContent = planned + ' / ' + CONTACT_SECONDS + ' s queued';
+      $('[data-planned]').classList.toggle('over-budget', planned > CONTACT_SECONDS);
+      sendButton.disabled = !queue.length || complete;
+      clearButton.disabled = !queue.length || complete;
+      stripButtons.forEach((button, index) => {
+        const position = queue.indexOf(index);
+        button.setAttribute('aria-pressed', String(position >= 0));
+        button.disabled = complete;
+        button.querySelector('[data-feature]')!.textContent = target.features[index];
+        button.querySelector('[data-strip-status]')!.textContent =
+          received.includes(index) ? 'On ground' : position >= 0 ? 'Queued ' + (position + 1) : 'Available';
+      });
+    }
+
+    function go(next: Phase, note: string, focus = true) {
+      phase = next;
+      for (const section of root!.querySelectorAll<HTMLElement>('[data-phase]')) {
+        section.hidden = section.dataset.phase !== next;
+      }
+      for (const item of root!.querySelectorAll<HTMLElement>('[data-phase-label]')) {
+        if (item.dataset.phaseLabel === next) item.setAttribute('aria-current', 'step');
+        else item.removeAttribute('aria-current');
+      }
+      $('[data-view]').textContent = next === 'send' ? 'Image at ground station' : 'Ground track';
+      $('[data-frame-note]').hidden = next !== 'send';
+      $('[data-legend]').hidden = next === 'send';
+      retryButton.hidden = true;
+      message.textContent = note;
+      if (next === 'capture') {
+        $('[data-target-name]').textContent = target.name;
+        renderTime();
+      } else {
+        caption.textContent = next === 'target' ? 'Orbit rehearsal' : '0 of 4 strips received';
+        draw();
+      }
+      if (focus) {
+        const destination = root!.querySelector<HTMLElement>('[data-phase="' + next + '"] h3[tabindex]');
+        (destination ?? $<HTMLInputElement>('input[name="picture-target"]:checked')).focus();
+      }
+    }
+
+    for (const radio of root.querySelectorAll<HTMLInputElement>('input[name="picture-target"]')) {
+      radio.addEventListener('change', () => {
+        target = TARGETS[Number(radio.value)];
+        message.textContent = radio.checked ? target.name + ' selected.' : '';
+        draw();
+      });
+    }
+    $('[data-plan]').addEventListener('click', () => {
+      go('capture', 'Move the pass slider. The readout tells you when the target is in view.');
+    });
+    $('[data-retarget]').addEventListener('click', () => {
+      second = 0;
+      slider.value = '0';
+      go('target', 'Choose a different target.');
+    });
+    slider.addEventListener('input', () => {
+      second = Number(slider.value);
+      renderTime();
+    });
+    $('[data-expose]').addEventListener('click', () => {
+      if (!inFootprint(target, second)) {
+        message.textContent = second < target.center
+          ? 'The camera shot short of the target. Move farther along the pass and try again.'
+          : 'The camera passed the target. Move back along the pass and try again.';
+        return;
+      }
+      $('[data-required]').textContent = target.required.map(index => target.features[index].toLowerCase()).join(' and ');
+      renderQueue();
+      go('send', 'Exposure stored on the CubeSat. Queue the evidence you need before the link closes.');
+    });
+
+    stripButtons.forEach((button, index) => button.addEventListener('click', () => {
+      const selected = queue.indexOf(index);
+      if (selected >= 0) queue.splice(selected, 1);
+      else queue.push(index);
+      renderQueue();
+      message.textContent = queue.length ? 'Send essential strips first.' : 'Queue a strip to start.';
+    }));
+    clearButton.addEventListener('click', () => {
+      queue = [];
+      renderQueue();
+      stripButtons[0].focus();
+      message.textContent = 'Queue cleared.';
+    });
+    sendButton.addEventListener('click', () => {
+      const result = sendStrips(queue);
+      received = result.received;
+      caption.textContent = received.length + ' of 4 strips received';
+      complete = target.required.every(index => received.includes(index));
+      draw();
+      if (complete) {
+        message.textContent = 'Mission complete. Both needed features reached the ground in ' + result.used
+          + ' seconds. What did you leave out to fit the contact window?';
+        root!.dispatchEvent(new CustomEvent('mission:complete', { detail: { id: 'bring-back-a-picture' }, bubbles: true }));
+      } else {
+        const missing = target.required.filter(index => !received.includes(index)).map(index => target.features[index].toLowerCase());
+        message.textContent = 'Contact closed with ' + missing.join(' and ') + ' missing. Put essential strips earlier in the queue, then send again in a new simulated contact.';
+      }
+      renderQueue();
+      retryButton.hidden = false;
+      if (complete) retryButton.focus();
+    });
+
+    retryButton.addEventListener('click', () => {
+      complete = false;
+      second = 0;
+      slider.value = '0';
+      queue = [];
+      received = [];
+      go('target', 'Start with a new exposure.');
+    });
+    go('target', 'Select a target to begin.', false);
+  }
+</script>
+
+<style>
+  .picture {
+    --imaging-panel: #181d35;
+    --imaging-border: #444767;
+    --imaging-ink: #f1effc;
+    --imaging-muted: #c0bdd7;
+    --imaging-accent: #dfceff;
+    --imaging-good: #a7ead3;
+    color: var(--imaging-ink);
+    font-size: 1rem;
+  }
+  .picture [hidden] { display: none !important; }
+  .picture-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .4rem;
+    padding: 0;
+    margin: 0 0 .75rem;
+    list-style: none;
+    font: 500 .75rem/1.4 var(--font-mono, monospace);
+  }
+  .picture-steps li {
+    border-bottom: 2px solid var(--imaging-border);
+    color: var(--imaging-muted);
+    padding: .55rem .55rem .75rem;
+  }
+  .picture-steps li[aria-current] {
+    background: #dfceff0e;
+    border-color: var(--imaging-accent);
+    color: var(--imaging-ink);
+  }
+  .picture-workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(19rem, 1fr);
+    align-items: start;
+    gap: .9rem;
+  }
+  .picture-monitor, .picture-controls {
+    border: 1px solid var(--imaging-border);
+    background: var(--imaging-panel);
+    border-radius: .8rem;
+    min-width: 0;
+  }
+  .picture-monitor { overflow: hidden; margin: 0; }
+  .picture-monitor figcaption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .7rem .85rem;
+    font: 600 .74rem/1.4 var(--font-mono, monospace);
+  }
+  .picture-monitor figcaption > span:first-child { display: flex; align-items: center; gap: .45rem; }
+  .picture-monitor figcaption i {
+    background: var(--imaging-good);
+    border-radius: 50%;
+    width: .45rem;
+    height: .45rem;
+    flex: none;
+  }
+  [data-monitor-status] { color: var(--imaging-muted); text-align: right; }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 960 / 510;
+    background: #222b3f;
+  }
+  .picture-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem .9rem;
+    color: var(--imaging-muted);
+    padding: .55rem .85rem .7rem;
+    font-size: .75rem;
+  }
+  .picture-legend span { display: inline-flex; align-items: center; gap: .42rem; }
+  .picture-legend i { display: inline-block; width: .7rem; height: .7rem; }
+  .picture-legend .track-key { height: 0; width: .9rem; border-top: 2px dashed var(--imaging-ink); }
+  .footprint-key { border: 1px solid var(--imaging-accent); border-radius: .15rem; background: #dfceff36; }
+  .target-key { border: 1px solid #fff1b5; }
+  [data-frame-note] { color: var(--imaging-muted); padding: .65rem .85rem; font-size: .8rem; }
+  .picture-controls { padding: .95rem; }
+  .picture-controls h3 { margin: 0 0 .4rem; font-size: clamp(1.1rem, 2.1vw, 1.35rem); line-height: 1.2; }
+  .picture-controls p { margin: 0; color: var(--imaging-muted); font-size: .86rem; line-height: 1.5; }
+  .picture-controls strong { color: var(--imaging-ink); }
+  .picture-controls fieldset, .strip-list {
+    display: grid;
+    gap: .38rem;
+    width: 100%;
+    border: 0;
+    padding: 0;
+    list-style: none;
+    margin: .8rem 0;
+  }
+  .target-option, .strip-list button {
+    display: flex;
+    align-items: center;
+    min-height: 3rem;
+    gap: .6rem;
+    width: 100%;
+    text-align: left;
+    color: var(--imaging-ink);
+    background: #252a45;
+    border: 1px solid var(--imaging-border);
+    border-radius: .45rem;
+    padding: .47rem .65rem;
+    cursor: pointer;
+  }
+  .target-option:has(input:checked), .strip-list button[aria-pressed="true"] {
+    background: #302a50;
+    border-color: var(--imaging-accent);
+  }
+  .target-option:hover, .strip-list button:hover { border-color: var(--imaging-accent); }
+  .target-option input { flex: none; width: 1rem; height: 1rem; accent-color: var(--imaging-accent); }
+  .target-option strong, .strip-list strong { display: block; font-size: .91rem; line-height: 1.3; }
+  .target-option small, .strip-list small { display: block; color: var(--imaging-muted); font-size: .74rem; line-height: 1.35; }
+  .picture-primary, .picture-secondary {
+    min-height: 2.75rem;
+    padding: .46rem .72rem;
+    border: 1px solid var(--imaging-accent);
+    border-radius: .4rem;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: .85rem;
+  }
+  .picture-primary { background: var(--imaging-accent); color: #1c1733; }
+  .picture-primary:hover:not(:disabled) { background: #f0e5ff; }
+  .picture-secondary { background: #252a45; color: var(--imaging-ink); border-color: var(--imaging-border); }
+  .picture-secondary:hover:not(:disabled) { border-color: var(--imaging-accent); }
+  .picture button:disabled { opacity: .55; cursor: default; }
+  .picture button:focus-visible, .picture input:focus-visible, .picture h3:focus-visible {
+    outline: 2px solid var(--imaging-good);
+    outline-offset: 3px;
+  }
+  .time-label, .picture-readout, .strip-cost {
+    font: 600 .76rem/1.4 var(--font-mono, monospace);
+  }
+  .time-label { display: flex; justify-content: space-between; gap: .4rem; margin-top: .9rem; }
+  .time-label > span, .strip-cost { color: var(--imaging-muted); }
+  .picture-slider {
+    display: block;
+    width: 100%;
+    height: 2.75rem;
+    margin: 0;
+    accent-color: var(--imaging-accent);
+    cursor: pointer;
+  }
+  .picture-controls .picture-readout {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .3rem .65rem;
+    margin: 0 0 .7rem;
+    color: var(--imaging-good);
+  }
+  .picture-readout .over-budget { color: #ffc28f; }
+  .picture-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .strip-number {
+    display: grid;
+    width: 1.8rem;
+    height: 1.8rem;
+    place-items: center;
+    border: 1px solid #77719d;
+    border-radius: .35rem;
+    color: var(--imaging-accent);
+    font: 700 .8rem/1 var(--font-mono, monospace);
+    flex-shrink: 0;
+  }
+  .strip-cost { margin-left: auto; white-space: nowrap; }
+  .picture-log {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .6rem;
+    margin: .85rem 0 0;
+    border-left: 3px solid var(--imaging-accent);
+    border-radius: 0 .4rem .4rem 0;
+    color: var(--imaging-ink);
+    background: #24233d;
+    padding: .55rem .75rem;
+  }
+  .picture-log p { margin: 0; max-width: 72ch; font-size: .88rem; line-height: 1.5; }
+  @media(max-width: 760px) {
+    .picture-workbench { grid-template-columns: minmax(0, 1fr); }
+    .picture-steps li { padding-inline: .35rem; }
+  }
+</style>

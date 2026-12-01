@@ -1,5 +1,6 @@
 ---
 import GameHeading from '../../components/GameHeading.astro';
+import GameDebrief from '../../components/GameDebrief.astro';
 import '../../games/game-layout.css';
 import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
@@ -93,6 +94,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         </ul>
       </section>
     </div>
+    <GameDebrief game="rockoon" />
   </div>
   <SiteFooter slot="footer" />
 </Base>

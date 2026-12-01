@@ -1,0 +1,502 @@
+---
+import { BASE_MHZ, PACKET_COUNT, REQUIRED_PACKETS, TUNE_LIMIT_KHZ } from './radio-logic.mjs';
+---
+
+<section class="radio" data-radio aria-labelledby="radio-panel-heading">
+  <header class="radio-header">
+    <div>
+      <h2 id="radio-panel-heading">Tune the receiver</h2>
+    </div>
+  </header>
+
+  <div class="scene" aria-hidden="true">
+    <canvas data-sky width="1080" height="400"></canvas>
+    <span class="scene-tag scene-tag-top">GROUND STATION</span>
+    <span class="scene-tag scene-tag-bottom">LOCAL HORIZON</span>
+  </div>
+
+  <div class="workbench">
+    <div class="spectrum">
+      <div class="spectrum-head">
+        <h3>Radio signal</h3>
+        <span>{BASE_MHZ.toFixed(3)} MHz center</span>
+      </div>
+      <div class="scope" aria-hidden="true">
+        <canvas data-scope width="600" height="112"></canvas>
+      </div>
+      <div class="scale" aria-hidden="true"><span>−12 kHz</span><span>0</span><span>+12 kHz</span></div>
+      <ul class="scope-legend" aria-hidden="true"><li>Signal</li><li>Tuning marker</li></ul>
+      <dl class="readouts">
+        <div><dt>Signal peak</dt><dd data-peak></dd></div>
+        <div><dt>Elevation</dt><dd data-elevation></dd></div>
+        <div><dt>Tuning</dt><dd data-tuning></dd></div>
+      </dl>
+      <div class="radio-control">
+        <button type="button" class="square" data-down aria-label="Tune down by half a kilohertz">−</button>
+        <div class="dial">
+          <label for="radio-dial">Receiver offset</label>
+          <input id="radio-dial" data-dial type="range" min={-TUNE_LIMIT_KHZ} max={TUNE_LIMIT_KHZ} step="0.5" value="0" />
+        </div>
+        <button type="button" class="square" data-up aria-label="Tune up by half a kilohertz">+</button>
+      </div>
+      <p class="hint" data-hint></p>
+      <p class="window" data-phase>Window 1 / {PACKET_COUNT}</p>
+      <div class="actions">
+        <button type="button" class="commit" data-read>Check packet</button>
+        <button type="button" class="action" data-live>Start 36-second pass</button>
+        <button type="button" class="action" data-reset>Reset</button>
+      </div>
+      <p class="result" data-report role="status" aria-atomic="true">Line up your tuning with the peak, then check the packet. Try the timed pass when you’re ready.</p>
+    </div>
+
+    <aside class="pass-board" aria-labelledby="radio-pass-heading">
+      <div class="board-head">
+        <div><p class="eyebrow">Pass log</p><h3 id="radio-pass-heading"><span data-count>0</span> / {PACKET_COUNT} packets</h3></div>
+      </div>
+      <ol aria-label="Packet windows" class="packet-list">
+        {Array.from({length: PACKET_COUNT}, (_, index) => <li data-packet data-state="pending"><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><span class="sr-only">Window {index + 1}: not checked</span></li>)}
+      </ol>
+      <p class="target">Goal: receive {REQUIRED_PACKETS} packets before the satellite sets.</p>
+
+    </aside>
+  </div>
+  <details class="notes">
+    <summary>What did you notice?</summary>
+    <p data-evidence></p>
+    <p>The signal started above the center frequency, crossed it near the highest point, then fell below it as the satellite moved away. This is the Doppler shift. Compare your first and last good tuning offsets. Real passes depend on the orbit and your location. The model compresses the pass and holds each packet’s frequency steady within a window.</p>
+  </details>
+</section>
+
+<style>
+  .radio {
+    --desk-bg: #101c27;
+    --desk-panel: #162734;
+    --desk-line: #375364;
+    --desk-text: #f6f4e8;
+    --desk-muted: #b9d1da;
+    --desk-signal: #7ae4d1;
+    --desk-action: #ffca88;
+    width: 100%;
+    color: var(--desk-text);
+    background: var(--desk-bg);
+    border: 1px solid var(--desk-line);
+    border-radius: 1.25rem;
+    overflow: hidden;
+  }
+  .radio-header, .board-head, .spectrum-head { display: flex; justify-content: space-between; align-items: center; gap: .8rem; flex-wrap: wrap; }
+  .radio-header { padding: 1.15rem clamp(1rem, 3vw, 1.85rem); }
+  .eyebrow, .scene-tag, .spectrum-head span, .scale, .readouts, [data-phase], .packet-list {
+    font-family: var(--font-mono, monospace);
+  }
+  .eyebrow { color: var(--desk-signal); text-transform: uppercase; letter-spacing: .12em; font-size: .77rem; }
+  h2 { font-size: clamp(1.25rem, 3vw, 1.85rem); line-height: 1.16; margin: .25rem 0 0; }
+  h3 { font-size: 1.05rem; }
+  .scene { position: relative; width: 100%; border-block: 1px solid var(--desk-line); background: #152a3d; }
+  .scene canvas { width: 100%; height: auto; aspect-ratio: 27 / 10; display: block; }
+  .scene-tag { position: absolute; inset-inline-start: 3%; padding: .25rem .45rem; border: 1px solid #769baa; background: #101c27; color: #d8ebee; font-size: clamp(.56rem, 1.3vw, .71rem); letter-spacing: .08em; }
+  .scene-tag-top { top: 7%; }
+  .scene-tag-bottom { bottom: 8%; }
+  .workbench { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); padding: clamp(1rem, 3vw, 1.85rem); gap: 1.2rem; }
+  .spectrum, .pass-board { min-width: 0; padding: clamp(.85rem, 2vw, 1.25rem); border: 1px solid var(--desk-line); border-radius: .75rem; background: var(--desk-panel); }
+  .spectrum-head { margin-bottom: .6rem; }
+  .spectrum-head span, .scale, [data-phase] { color: var(--desk-muted); font-size: .74rem; }
+  .scope { border: 1px solid var(--desk-line); border-radius: .3rem; overflow: hidden; }
+  .scope canvas { width: 100%; height: auto; display: block; }
+  .scale { display: flex; justify-content: space-between; padding-top: .25rem; }
+  .scope-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: 0; margin: .45rem 0 0; list-style: none; color: var(--desk-muted); font-size: .73rem; }
+  .scope-legend li { display: flex; align-items: center; gap: .3rem; }
+  .scope-legend li::before { content: ''; width: .8rem; height: .15rem; background: var(--desk-signal); }
+  .scope-legend li:last-child::before { background: var(--desk-action); }
+  .readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .85rem; font-size: .77rem; }
+  .readouts dt { color: var(--desk-muted); }
+  .readouts dd { font-size: clamp(.9rem, 2vw, 1.05rem); font-weight: 600; color: var(--desk-signal); overflow-wrap: anywhere; }
+  .radio-control { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .65rem; margin-block: .9rem .45rem; align-items: end; }
+  .dial { display: grid; gap: .15rem; }
+  .dial label { font-size: .85rem; }
+  .dial input { accent-color: var(--desk-action); width: 100%; min-height: 32px; }
+  .hint { min-height: 2.7em; color: var(--desk-muted); font-size: .88rem; }
+  .pass-board { align-self: stretch; }
+  .packet-list { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35rem; padding: 0; margin-block: .9rem; list-style: none; }
+  .packet-list li { display: grid; place-items: center; min-height: 1.9rem; font-size: .73rem; border-radius: .25rem; border: 1px solid var(--desk-line); color: var(--desk-muted); }
+  [data-packet][data-state='current'] { border-color: var(--desk-action); color: var(--desk-action); }
+  [data-packet][data-state='received'] { background: var(--desk-signal); border-color: var(--desk-signal); color: var(--desk-bg); }
+  [data-packet][data-state='missed'] { border-style: dashed; color: #ffbcaf; }
+  .target, .result { color: var(--desk-muted); font-size: .92rem; }
+  .window { margin-top: .35rem; }
+  .result { margin-top: .65rem; min-height: 2.7em; }
+  .actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
+  button { border: 1px solid #7893a6; border-radius: .35rem; padding: .4rem .7rem; min-height: 44px; background: #1d3545; color: var(--desk-text); cursor: pointer; font-size: .87rem; font-weight: 650; }
+  button:hover:not(:disabled) { background: #28495d; }
+  button:disabled { opacity: .55; cursor: default; }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--desk-action); outline-offset: 3px; }
+  .square { width: 44px; font-size: 1.2rem; }
+  .commit { background: var(--desk-action); color: #23221d; border-color: var(--desk-action); }
+  .commit:hover:not(:disabled) { background: #ffdfac; }
+  .notes { margin: 0 clamp(1rem, 3vw, 1.85rem) 1.2rem; color: var(--desk-muted); }
+  .notes summary { min-height: 44px; align-content: center; cursor: pointer; color: var(--desk-text); }
+  .notes p { max-width: 74ch; padding-bottom: .4rem; font-size: .92rem; }
+  @media (max-width: 760px) {
+    .workbench { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+    .radio-header { padding-block: .7rem; }
+    .dial input { min-height: 44px; }
+  }
+</style>
+
+<script>
+  import {
+    PACKET_COUNT, REQUIRED_PACKETS, WINDOW_MS,
+    TUNE_LIMIT_KHZ, LOCK_RANGE_KHZ, radioWindow, canDecode,
+  } from './radio-logic.mjs';
+
+  const teal = '#7ae4d1';
+  const amber = '#ffca88';
+  const paper = '#fff1d4';
+
+  function line(ctx: CanvasRenderingContext2D, points: number[][], color: string, width = 1) {
+    ctx.beginPath();
+    for (const [index, [x, y]] of points.entries()) {
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  function fill(ctx: CanvasRenderingContext2D, points: number[][], color: string) {
+    ctx.beginPath();
+    for (const [index, [x, y]] of points.entries()) {
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function orbitPoint(progress: number) {
+    return [63 + 955 * progress, 253 - 155 * Math.sin(Math.PI * progress)];
+  }
+
+  const route = Array.from({length: 41}, (_, index) => orbitPoint(index / 40));
+
+  function skyBackground(ctx: CanvasRenderingContext2D) {
+    const twilight = ctx.createLinearGradient(0, 0, 0, 400);
+    twilight.addColorStop(0, '#0e1c32');
+    twilight.addColorStop(.59, '#294958');
+    twilight.addColorStop(.82, '#856164');
+    twilight.addColorStop(1, '#e3a47e');
+    ctx.fillStyle = twilight;
+    ctx.fillRect(0, 0, 1080, 400);
+    const haze = ctx.createRadialGradient(857, 362, 25, 857, 362, 320);
+    haze.addColorStop(0, '#ffae7f99');
+    haze.addColorStop(1, '#ffae7f00');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, 1080, 400);
+
+    for (let i = 1; i < 125; i++) {
+      const x = (i * 191.9 + i * i * 1.07) % 1080;
+      const y = (i * 157.1 + i * i * 2.17) % 260;
+      ctx.globalAlpha = (1 - y / 326) * (.25 + (i % 7) * .1);
+      ctx.fillStyle = i % 4 === 0 ? teal : paper;
+      const size = i % 13 === 0 ? 3 : 1.4;
+      ctx.fillRect(x, y, size, size);
+    }
+    ctx.globalAlpha = 1;
+    line(ctx, [[848, 45], [848, 59]], '#d8e8e0');
+    line(ctx, [[841, 52], [855, 52]], '#d8e8e0');
+    ctx.fillStyle = '#f8dec29c';
+    ctx.beginPath();
+    ctx.arc(940, 160, 22, 0, Math.PI * 2);
+    ctx.fill();
+    fill(ctx, [[0,327],[106,276],[158,286],[240,250],[295,274],[383,320],[436,289],[488,301],[576,263],[609,267],[703,329],[777,288],[821,296],[878,247],[945,287],[980,282],[1080,330],[1080,400],[0,400]], '#343c55');
+    fill(ctx, [[240,250],[295,274],[325,289],[278,280],[254,270],[244,267],[222,270],[200,272]], '#b18f93');
+    fill(ctx, [[878,247],[925,275],[902,266],[874,267],[852,279],[833,281]], '#b18f93');
+    fill(ctx, [[0,349],[115,323],[167,334],[250,314],[349,351],[489,313],[576,330],[653,309],[744,349],[854,314],[942,325],[1010,303],[1080,322],[1080,400],[0,400]], '#1b3948');
+    fill(ctx, [[0,376],[132,351],[248,365],[349,363],[443,340],[477,346],[545,340],[594,354],[750,365],[878,340],[960,345],[1080,329],[1080,400],[0,400]], '#112834');
+    line(ctx, [[0,396],[215,367],[451,390],[660,385],[855,360],[1080,382]], '#29515c', 2);
+    for (let i = 0; i < 58; i++) {
+      const x = (i * 99.7 + i * i * 1.17) % 1080;
+      const y = 365 + (i * 19.8 % 42);
+      line(ctx, [[x,y],[x + 3 + (i % 6),y - 2]], '#36556499');
+    }
+    // Station outbuilding and its illuminated windows.
+    fill(ctx, [[716,330],[775,330],[775,362],[716,362]], '#172436');
+    fill(ctx, [[711,331],[728,317],[770,317],[782,331]], '#456476');
+    fill(ctx, [[733,338],[743,338],[743,346],[733,346]], '#ffca88');
+    fill(ctx, [[748,338],[758,338],[758,346],[748,346]], '#ffca88');
+    fill(ctx, [[759,347],[768,347],[768,362],[759,362]], '#3d5c6d');
+  }
+
+  function dish(ctx: CanvasRenderingContext2D, x: number, y: number) {
+    const pivot: [number, number] = [505, 310];
+    fill(ctx, [[487,356],[523,356],[529,362],[481,362]], '#476577');
+    line(ctx, [[487,356],pivot,[523,356],[487,356]], '#88a9b4', 4);
+    line(ctx, [[496,343],[516,343]], '#88a9b4', 2);
+    line(ctx, [[505,311],[505,354]], '#476577', 2);
+    const angle = Math.atan2(y - pivot[1], x - pivot[0]);
+    ctx.save();
+    ctx.translate(...pivot);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(17, -34);
+    ctx.quadraticCurveTo(-28, 0, 17, 34);
+    ctx.closePath();
+    const panel = ctx.createLinearGradient(-18, -26, 25, 20);
+    panel.addColorStop(0, '#739eaa');
+    panel.addColorStop(1, '#1e485e');
+    ctx.fillStyle = panel;
+    ctx.fill();
+    ctx.strokeStyle = '#b3d9d7';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    line(ctx, [[17,-34],[32,0],[17,34]], '#bed5d1', 1.5);
+    line(ctx, [[4,-20],[16,-20]], '#82afba', 1.3);
+    line(ctx, [[4,20],[16,20]], '#82afba', 1.3);
+    ctx.fillStyle = amber;
+    ctx.fillRect(27, -3.5, 10, 7);
+    ctx.restore();
+    return [pivot[0] + 32 * Math.cos(angle), pivot[1] + 32 * Math.sin(angle)];
+  }
+
+  function cubesat(ctx: CanvasRenderingContext2D, x: number, y: number, progress: number) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.39 + progress * 0.72);
+    // Solar wings with four cells and aluminum rails.
+    for (const direction of [-1, 1]) {
+      ctx.save();
+      ctx.scale(direction, 1);
+      line(ctx, [[12,2],[22,2]], paper, 2);
+      fill(ctx, [[22,-10],[52,-10],[49,12],[22,12]], '#87babe');
+      fill(ctx, [[24,-8],[50,-8],[47,10],[24,10]], '#264b83');
+      line(ctx, [[36,-8],[35,10]], '#83a6d2', 1);
+      line(ctx, [[24,1],[48,1]], '#83a6d2', 1);
+      ctx.restore();
+    }
+    fill(ctx, [[-15,-16],[-2,-22],[17,-15],[18,13],[6,21],[-15,13]], '#eacaa1');
+    fill(ctx, [[-15,-16],[-2,-22],[17,-15],[5,-9]], '#fff1d4');
+    fill(ctx, [[5,-9],[17,-15],[18,13],[6,21]], '#9fa386');
+    fill(ctx, [[-12,-12],[2,-7],[3,16],[-12,11]], '#28434e');
+    line(ctx, [[6,21],[6,31]], paper, 1.7);
+    line(ctx, [[11,-19],[19,-27]], paper, 1.7);
+    ctx.restore();
+  }
+
+  function drawScope(ctx: CanvasRenderingContext2D, offset: number | null, tune: number, elevation: number) {
+    const width = 600;
+    const height = 112;
+    const px = (value: number) => (value + TUNE_LIMIT_KHZ) * width / (2 * TUNE_LIMIT_KHZ);
+    ctx.fillStyle = '#081821';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#ffca8824';
+    ctx.fillRect(px(tune - LOCK_RANGE_KHZ), 0, px(tune + LOCK_RANGE_KHZ) - px(tune - LOCK_RANGE_KHZ), height);
+    for (let column = 50; column < width; column += 50) {
+      line(ctx, [[column,0],[column,height]], column === 300 ? '#527680' : '#284753');
+    }
+    for (let row = 28; row < height; row += 28) line(ctx, [[0,row],[width,row]], '#284753');
+    line(ctx, [[px(tune),0],[px(tune),height]], amber, 2);
+    const trace = [];
+    for (let i = 0; i <= width; i += 3) {
+      const noise = Math.sin(i * 0.71) * 3 + Math.sin(i * 1.38) * 3 + Math.sin(i * 0.11) * 3;
+      const peak = offset === null ? 0 : (52 + 29 * Math.sin(elevation * Math.PI / 180)) * Math.exp(-((i - px(offset)) ** 2) / 280);
+      trace.push([i, 94 - noise - peak]);
+    }
+    fill(ctx, [...trace, [width,height], [0,height]], '#448b7b37');
+    line(ctx, trace, teal, 2.3);
+  }
+
+  const root = document.querySelector<HTMLElement>('[data-radio]');
+  if (root) {
+    const find = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+    const dial = find<HTMLInputElement>('[data-dial]');
+    const down = find<HTMLButtonElement>('[data-down]');
+    const up = find<HTMLButtonElement>('[data-up]');
+    const read = find<HTMLButtonElement>('[data-read]');
+    const live = find<HTMLButtonElement>('[data-live]');
+    const reset = find<HTMLButtonElement>('[data-reset]');
+    const report = find('[data-report]');
+    const phase = find('[data-phase]');
+    const peak = find('[data-peak]');
+    const elevation = find('[data-elevation]');
+    const tuning = find('[data-tuning]');
+    const hint = find('[data-hint]');
+    const count = find('[data-count]');
+    const evidence = find('[data-evidence]');
+    const packets = [...root.querySelectorAll<HTMLLIElement>('[data-packet]')];
+    const sky = find<HTMLCanvasElement>('[data-sky]').getContext('2d');
+    const scope = find<HTMLCanvasElement>('[data-scope]').getContext('2d');
+    const background = document.createElement('canvas');
+    background.width = 1080;
+    background.height = 400;
+    const backgroundContext = background.getContext('2d');
+    if (backgroundContext) skyBackground(backgroundContext);
+
+    type Packet = { state: 'received' | 'missed'; tuningKHz: number };
+    let results: Packet[] = [];
+    let tuningKHz = 0;
+    let running = false;
+    let timed = false;
+    let elapsed = 0;
+    let startedAt = 0;
+    let frame = 0;
+    let lastRendered = 0;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const formatOffset = (offset: number) => `${Math.abs(offset) < 0.05 ? '' : offset > 0 ? '+' : '−'}${Math.abs(offset).toFixed(1)} kHz`;
+    const complete = () => results.length === PACKET_COUNT;
+    const received = () => results.filter(result => result.state === 'received').length;
+    const current = () => radioWindow(Math.min(results.length, PACKET_COUNT - 1));
+
+    function drawSky(locked: boolean) {
+      if (!sky) return;
+      sky.drawImage(background, 0, 0);
+      sky.setLineDash([8, 11]);
+      line(sky, route, '#c7e4e0a1');
+      sky.setLineDash([]);
+      if (!complete()) {
+        const fraction = timed && !reducedMotion.matches ? Math.min(elapsed / WINDOW_MS - results.length, 1) : 0.5;
+        const position = (results.length + fraction) / PACKET_COUNT;
+        const [x, y] = orbitPoint(position);
+        const feed = dish(sky, x, y);
+        const angle = Math.atan2(feed[1] - y, feed[0] - x);
+        const dx = Math.cos(angle), dy = Math.sin(angle);
+        const antenna = [x + 27 * dx, y + 27 * dy];
+        if (locked) {
+          sky.setLineDash([7, 9]);
+          line(sky, [feed, antenna], '#7ae4d1a8', 2);
+          sky.setLineDash([]);
+        }
+        cubesat(sky, x, y, position);
+        // A small steerable antenna faces the ground dish as the spacecraft crosses the sky.
+        line(sky, [[x + 13 * dx, y + 13 * dy], antenna], paper, 2);
+        line(sky, [[antenna[0] - 6 * dy, antenna[1] + 6 * dx], [antenna[0] + 6 * dy, antenna[1] - 6 * dx]], amber, 3);
+      } else {
+        dish(sky, 1022, 254);
+      }
+    }
+
+    function render() {
+      const reading = current();
+      const ended = complete();
+      const locked = canDecode(reading, tuningKHz);
+      const difference = reading.offsetKHz - tuningKHz;
+      const windowNumber = results.length + 1;
+      peak.textContent = ended ? 'Below horizon' : formatOffset(reading.offsetKHz);
+      elevation.textContent = ended ? '—' : `${Math.round(reading.elevation)}°`;
+      tuning.textContent = formatOffset(tuningKHz);
+      dial.setAttribute('aria-valuetext', formatOffset(tuningKHz));
+      count.textContent = String(received());
+      phase.textContent = ended ? 'Pass ended' : timed
+        ? `Window ${windowNumber} / ${PACKET_COUNT} · ${Math.ceil((PACKET_COUNT * WINDOW_MS - elapsed) / 1000)}s`
+        : `Window ${windowNumber} / ${PACKET_COUNT}`;
+      hint.textContent = ended ? 'Reset the desk to try again.' : locked ? 'In range. The receiver can decode this packet.'
+        : difference > 0 ? 'Tune higher to reach the signal peak.' : 'Tune lower to reach the signal peak.';
+      dial.disabled = ended;
+      down.disabled = ended || tuningKHz <= -TUNE_LIMIT_KHZ;
+      up.disabled = ended || tuningKHz >= TUNE_LIMIT_KHZ;
+      read.disabled = ended || timed;
+      live.disabled = ended || (!timed && results.length > 0);
+      live.textContent = running ? 'Pause pass' : timed ? 'Resume pass' : 'Start 36-second pass';
+      for (const [index, packet] of packets.entries()) {
+        const state = results[index]?.state ?? (index === results.length ? 'current' : 'pending');
+        if (packet.dataset.state !== state) {
+          packet.dataset.state = state;
+          const labels = {received: 'received', missed: 'missed', current: 'listening', pending: 'not checked'};
+          packet.title = labels[state];
+          packet.querySelector('.sr-only')!.textContent = `Window ${index + 1}: ${labels[state]}`;
+        }
+      }
+      if (scope) drawScope(scope, ended ? null : reading.offsetKHz, tuningKHz, reading.elevation);
+      drawSky(locked);
+    }
+
+    function capturePacket() {
+      const decoded = canDecode(current(), tuningKHz);
+      results.push({state: decoded ? 'received' : 'missed', tuningKHz});
+      if (complete()) {
+        running = false;
+        const decodedPackets = results.filter(packet => packet.state === 'received');
+        const first = decodedPackets[0];
+        const last = decodedPackets.at(-1);
+        if (first && last && decodedPackets.length > 1) {
+          evidence.textContent = `First packet received at ${formatOffset(first.tuningKHz)}. Last packet received at ${formatOffset(last.tuningKHz)}.`;
+        } else if (first) {
+          evidence.textContent = `Your packet came in at ${formatOffset(first.tuningKHz)}.`;
+        }
+        if (received() >= REQUIRED_PACKETS) {
+          report.textContent = `Mission complete. You received ${received()} packets. Compare the first and last tuning offsets in the debrief.`;
+          root!.dispatchEvent(new CustomEvent('mission:complete', {bubbles: true, detail: {id: 'catch-a-whisper'}}));
+        } else {
+          report.textContent = `You received ${received()} packets. Reset and keep the tuning marker close to the moving signal peak.`;
+        }
+      } else {
+        report.textContent = `Packet ${results.length} ${decoded ? 'received' : 'missed'}. The signal has moved.`;
+      }
+    }
+
+    function tune(value: number) {
+      tuningKHz = Math.min(TUNE_LIMIT_KHZ, Math.max(-TUNE_LIMIT_KHZ, value));
+      dial.value = String(tuningKHz);
+      render();
+    }
+
+    function tick(now: number) {
+      if (!running) return;
+      elapsed = Math.min(now - startedAt, PACKET_COUNT * WINDOW_MS);
+      const previousWindow = results.length;
+      while (elapsed >= (results.length + 1) * WINDOW_MS && !complete()) capturePacket();
+      if (now - lastRendered > 125 || previousWindow !== results.length) {
+        lastRendered = now;
+        render();
+      }
+      if (running) frame = requestAnimationFrame(tick);
+    }
+
+    function pause() {
+      running = false;
+      cancelAnimationFrame(frame);
+      render();
+    }
+
+    read.addEventListener('click', () => {
+      if (!complete() && !timed) {
+        capturePacket();
+        render();
+      }
+    });
+    live.addEventListener('click', () => {
+      if (complete()) return;
+      if (running) {
+        pause();
+        report.textContent = 'Pass paused. Resume when you’re ready.';
+      } else {
+        timed = true;
+        running = true;
+        startedAt = performance.now() - elapsed;
+        report.textContent = 'One packet arrives every three seconds. Keep your tuning near the signal peak.';
+        render();
+        frame = requestAnimationFrame(tick);
+      }
+    });
+    reset.addEventListener('click', () => {
+      cancelAnimationFrame(frame);
+      running = false;
+      results = [];
+      evidence.textContent = '';
+      elapsed = 0;
+      timed = false;
+      report.textContent = 'Ready for a new pass. Tune to the signal peak, then check the packet.';
+      tune(0);
+    });
+    dial.addEventListener('input', () => tune(dial.valueAsNumber));
+    down.addEventListener('click', () => tune(tuningKHz - 0.5));
+    up.addEventListener('click', () => tune(tuningKHz + 0.5));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && running) {
+        pause();
+        report.textContent = 'Pass paused while this tab was away.';
+      }
+    });
+    render();
+  }
+</script>

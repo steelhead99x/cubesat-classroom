@@ -1,6 +1,7 @@
 ---
 import CrewRoom from '../../components/CrewRoom.astro';
 import GameHeading from '../../components/GameHeading.astro';
+import GameDebrief from '../../components/GameDebrief.astro';
 import '../../games/game-layout.css';
 import '../../games/field-kit.css';
 import Base from '../../layouts/Base.astro';
@@ -107,6 +108,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       <GameSteps steps={STEPS} keysNote={KEYS} listId="rc-keys" />
     </details>
     <p class="note mt-4">The motors use NAR certification data (B6 4.3 N·s, C6 8.8 N·s, D12 16.8 N·s). The rocket is a 24.8 mm body tube with flat chutes (Cd 0.75), and its descent speed follows v = √(2mg ÷ ρCdA). Opening the chute on command copies a Jolly Logic Chute Release. Wind grows with height on a 1/7 power law. It’s a desk model, so real flights will differ. Always fly by the NAR safety code with an adult. Play with others uses Media over QUIC (MoQ) on the moq.pro relay.</p>
+    <GameDebrief game="recovery" />
   </div>
   <SiteFooter slot="footer" />
 </Base>
