@@ -7,17 +7,17 @@ minutes: 15
 skill: Tuning and Doppler shift
 tool:
   name: Satellite pedal trainer
-  href: /#pedal-lab
-  note: "Desk simulation. Use the pass controls below the pedal."
+  href: /#pedal-pass
+  note: "Desk simulation. Take a pencil and paper to record your scores."
 beginner:
   steps:
-    - "Tap **ENGAGE**. Set **TUNE** to 145.800 MHz."
-    - "Press **Start a pass**. Adjust TUNE when the pass readout says **not heard**."
+    - "Choose **2 m**, turn on **ENGAGE**, and set **TUNE step** to 1 kHz."
+    - "Press **Start a pass**. Use **+** and **−** to follow the signal. Use **Pause pass** if you need time to read."
   check: "Write down the percentage heard."
   discuss: "When did the frequency drift most from 145.800 MHz?"
 intermediate:
   steps:
-    - "Run a pass with **TUNE step** set to 5 kHz. Keep **ENGAGE** on."
+    - "Set **TUNE step** to 5 kHz. Check **ENGAGE**, then start the pass."
     - "Repeat with 1 kHz steps. Compare the scores and the gold line against the green band."
   check: "Two scores and one point where you lost the carrier."
   discuss: "Why can a 5 kHz step jump past the signal?"
