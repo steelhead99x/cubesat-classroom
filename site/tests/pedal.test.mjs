@@ -112,6 +112,24 @@ test('below the horizon the tuner says there is no carrier yet, not that you are
   assert.equal(b.out.now, 'only noise');
 });
 
+test('the pass signal chain uses dBFS and reports the output only when engaged', () => {
+  const pass = { adcDbfs: -56, clipping: false, heard: true, decoded: true };
+  const state = { band: '2', offsetKhz: 0, peak: 0.002, gainDb: 20, level: 30, pass };
+  const lookup = engaged => Object.fromEntries(chain({ ...state, engaged }).map(b => [b.id, b]));
+  assert.equal(lookup(false).out.now, 'muted');
+  assert.equal(lookup(true).out.now, 'beacon decoded');
+  assert.equal(lookup(true).adc.now, 'input -56 dBFS');
+  assert.doesNotMatch(lookup(true).adc.why, /60–95%/);
+});
+
+test('the pass debrief tells an engaged learner on the wrong band to change bands', () => {
+  const log = [{ inView: true, heard: false, engaged: true, tunedOffsetHz: null, dt: 30 }];
+  const tip = passDebrief(log);
+  assert.equal(tip.part, 'band');
+  assert.match(tip.text, /70 cm filter blocked the beacon for 30 s/);
+  assert.match(tip.text, /Select 2 m/);
+});
+
 test('a muted pass is explained as muted, not as tuning', () => {
   const sec = (passS, extra) => ({ passS, inView: true, dopplerHz: 0, tunedOffsetHz: 0, heard: true, decoded: true, engaged: true, ...extra });
   // Tuned to the carrier the whole time, but ENGAGE off for most of it.

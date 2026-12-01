@@ -143,7 +143,7 @@ export const byQuest = {
   },
   'follow-the-doppler': {
     hint: {
-      beginner: "Check ENGAGE before you start the pass.",
+      beginner: "Choose 2 m and turn on ENGAGE. Pause the pass if you need time to read the tuning prompt.",
       intermediate: "Tap TUNE step to switch to 1 kHz.",
       professional: "Compare the two percentages in the pass result.",
     },

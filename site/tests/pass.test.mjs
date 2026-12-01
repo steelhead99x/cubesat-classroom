@@ -43,6 +43,26 @@ test('staying on the nominal frequency loses the carrier as Doppler grows', () =
   assert.ok(followed.heard, 'retuning 3 kHz up catches it');
 });
 
+test('a carrier below the station SNR threshold still contributes in-band power', () => {
+  const pass = makePass({ levelAt1000kmDbfs: -100 });
+  const s = pass.at(pass.duration / 2);
+  assert.equal(s.inPassband, true);
+  assert.ok(s.snrDb > 0 && s.snrDb < 3);
+  assert.ok(s.dbfs > s.noiseDbfs);
+  assert.equal(s.heard, false);
+  assert.equal(s.decoded, false);
+});
+
+test('the hardware band filter can block the carrier before the ADC', () => {
+  const pass = makePass({ levelAt1000kmDbfs: -40 });
+  const s = pass.at(pass.duration / 2, { gainDb: 42, bandAllowsCarrier: false });
+  assert.equal(s.inView, true);
+  assert.equal(s.inPassband, false);
+  assert.equal(s.heard, false);
+  assert.equal(s.clipping, false);
+  assert.ok(Math.abs(s.adcDbfs - s.noiseDbfs) < 1e-9);
+});
+
 test('too much gain clips and stops the decode', () => {
   const pass = makePass({ levelAt1000kmDbfs: -40 });
   const s = pass.at(pass.duration / 2, { gainDb: 42 });
