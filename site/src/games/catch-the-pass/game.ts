@@ -92,33 +92,54 @@ function init(root: HTMLElement) {
 
   // ---- Screen geometry: azimuth -90..90 across, elevation 0..90 up. ----
   const pad = { l: 34, r: 14, t: 16, b: 40 };
-  const W = () => canvas.width / devicePixelRatio, H = () => canvas.height / devicePixelRatio;
-  const toX = (az: number) => pad.l + (az + 90) / 180 * (W() - pad.l - pad.r);
-  const toY = (el: number) => H() - pad.b - el / 90 * (H() - pad.t - pad.b);
+  // Map pointer input and drawing in CSS pixels even when the backing store uses a
+  // different scale. Keep only the current viewport's sky to bound canvas memory.
+  let width = 0, height = 0, needsDraw = true;
+  const backdrop = document.createElement('canvas');
+  const backdropCtx = backdrop.getContext('2d')!;
+  let backdropLevel: Level | undefined;
+  let backdropReady = false;
+  const toX = (az: number) => pad.l + (az + 90) / 180 * (width - pad.l - pad.r);
+  const toY = (el: number) => height - pad.b - el / 90 * (height - pad.t - pad.b);
   const fromXY = (x: number, y: number) => ({
-    az: Math.max(-90, Math.min(90, (x - pad.l) / (W() - pad.l - pad.r) * 180 - 90)),
-    el: Math.max(0, Math.min(90, (H() - pad.b - y) / (H() - pad.t - pad.b) * 90)),
+    az: Math.max(-90, Math.min(90, (x - pad.l) / (width - pad.l - pad.r) * 180 - 90)),
+    el: Math.max(0, Math.min(90, (height - pad.b - y) / (height - pad.t - pad.b) * 90)),
   });
   const dashEl = $<HTMLElement>('.dash'), deckEl = $<HTMLElement>('.deck');
   function resize() {
     // Leave room for the numbers above and the controls below, so a whole pass can be played
     // without scrolling: the signal bar, the sky and the buttons all stay on screen.
-    const chrome = dashEl.offsetHeight + ($<HTMLElement>('[data-now]').offsetHeight) + deckEl.offsetHeight + 36;
-    // Inside the shared one-screen layout the stage box sets the size (game-layout.css), so
-    // fill it; otherwise size the sky from the width and the room left on screen.
-    const fitsStage = getComputedStyle(canvas).position === 'absolute';
+    // Inside the shared layout the stage sets the size. Only measure the dashboard
+    // and deck for the fallback, where the canvas must reserve that space itself.
     const w = canvas.clientWidth;
-    const h = fitsStage ? canvas.clientHeight : Math.round(Math.min(w * (w < 560 ? 0.85 : 0.56), Math.max(220, innerHeight - chrome)));
-    if (!fitsStage) canvas.style.height = h + 'px';
-    if (!w || !h) return;
-    canvas.width = Math.round(w * devicePixelRatio); canvas.height = Math.round(h * devicePixelRatio);
-    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    let h = canvas.clientHeight;
+    if (getComputedStyle(canvas).position !== 'absolute') {
+      const chrome = dashEl.offsetHeight + ($<HTMLElement>('[data-now]').offsetHeight) + deckEl.offsetHeight + 36;
+      h = Math.round(Math.min(w * (w < 560 ? 0.85 : 0.56), Math.max(220, innerHeight - chrome)));
+      canvas.style.height = h + 'px';
+    }
+    if (w <= pad.l + pad.r || h <= pad.t + pad.b) return;
+    const density = Math.min(devicePixelRatio || 1, 2);
+    const pixelsX = Math.round(w * density), pixelsY = Math.round(h * density);
+    if (width === w && height === h && canvas.width === pixelsX && canvas.height === pixelsY) return;
+    width = w;
+    height = h;
+    backdrop.width = canvas.width = pixelsX;
+    backdrop.height = canvas.height = pixelsY;
+    backdropReady = false;
     draw();
   }
   new ResizeObserver(resize).observe(canvas);
   addEventListener('resize', resize);
+  void document.fonts.ready.then(() => {
+    backdropReady = false;
+    needsDraw = true;
+  });
 
-  const stars = Array.from({ length: 70 }, (_, i) => { const r = G.rng(i + 1); return { x: r(), y: r() * 0.85, s: r() * 1.4 + 0.3, p: r() * 6 }; });
+  const stars = Array.from({ length: 70 }, (_, i) => {
+    const r = G.rng(i + 1);
+    return { x: r(), y: r() * 0.85, size: r() * 1.65 + 0.3, alpha: r() * 0.55 + 0.2 };
+  });
 
   // ---- Levels and modes ----
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-level]')];
@@ -555,12 +576,16 @@ function init(root: HTMLElement) {
     while (pops.length && pops[0].age > 1.2) pops.shift();
     if (flash) { flash.age += dt; if (flash.age > 0.35) flash = null; }
     if (shake > 0) shake = Math.max(0, shake - dt * 40);
-    // Drawing the sky is the costly part: skip it while the game is scrolled out of view.
-    if (skyVisible) draw();
+    // Keep the simulation and relay clock running while the stage is offscreen.
+    // Idle or paused stages only need another paint when content changes.
+    if (skyVisible && (needsDraw || (running && !paused) || pops.length || flash || shake > 0)) draw();
     requestAnimationFrame(frame);
   }
   let skyVisible = true;
-  new IntersectionObserver(([e]) => { skyVisible = e.isIntersecting; }).observe(canvas);
+  new IntersectionObserver(([entry]) => {
+    skyVisible = entry.isIntersecting;
+    if (skyVisible) needsDraw = true;
+  }).observe(canvas);
   const round = (v: number) => Math.round(v * 10) / 10;
 
   function update(dt: number) {
@@ -686,6 +711,7 @@ function init(root: HTMLElement) {
   function css(el: HTMLElement, prop: 'width' | 'left', value: string) { if (el.style[prop] !== value) el.style[prop] = value; }
   function hud() {
     if (!game) return;
+    needsDraw = true;
     const left = Math.max(0, game.level.duration - game.t) / (mode === 'missions' ? G.MISSION_SPEED : 1);
     put(hudEl.snr, (game.snr < -60 ? '—' : game.snr.toFixed(1) + ' dB') + (game.locked ? ' · locked' : ''));
     css(hudEl.bar, 'width', pct(game.snr) + '%');
@@ -753,83 +779,177 @@ function init(root: HTMLElement) {
   /** The canvas label changes only when what it says changes, not every frame. */
   function setLabel(text: string) { if (text !== skyLabel) { skyLabel = text; canvas.setAttribute('aria-label', text); } }
 
-  function draw() {
-    const w = W(), h = H();
-    if (!w || !h) return;
-    const t = performance.now() / 1000;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (shake > 0 && !reduced.matches) {
-      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-    }
-    const gy = h - pad.b;
-    const g = ctx.createLinearGradient(0, 0, 0, gy);
-    g.addColorStop(0, '#070b2e'); g.addColorStop(0.55, '#1a2470'); g.addColorStop(0.85, '#4b3a8f'); g.addColorStop(1, '#c46a7a');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    const glow = ctx.createRadialGradient(w / 2, gy, 0, w / 2, gy, w * 0.6);
-    glow.addColorStop(0, 'rgba(255,170,110,.35)'); glow.addColorStop(1, 'rgba(255,170,110,0)');
-    ctx.fillStyle = glow; ctx.fillRect(0, 0, w, gy);
-    for (const s of stars) {
-      ctx.globalAlpha = reduced.matches ? 0.6 : 0.4 + 0.3 * Math.sin(t * 1.5 + s.p);
-      ctx.fillStyle = '#fff'; ctx.fillRect(s.x * w, s.y * (h - pad.b), s.s, s.s);
+  function drawBackdrop(level: Level | undefined) {
+    const ctx = backdropCtx;
+    const w = width, h = height, gy = h - pad.b;
+    ctx.setTransform(backdrop.width / w, 0, 0, backdrop.height / h, 0, 0);
+
+    const sky = ctx.createLinearGradient(0, 0, 0, gy);
+    sky.addColorStop(0, '#080f2e');
+    sky.addColorStop(0.58, '#1e326b');
+    sky.addColorStop(0.86, '#57507d');
+    sky.addColorStop(1, '#c77b7e');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    const glow = ctx.createRadialGradient(w * 0.64, gy, 0, w * 0.64, gy, w * 0.68);
+    glow.addColorStop(0, 'rgba(255,180,128,.38)');
+    glow.addColorStop(1, 'rgba(255,180,128,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, gy);
+    ctx.fillStyle = '#fff';
+    for (const star of stars) {
+      ctx.globalAlpha = star.alpha;
+      ctx.fillRect(star.x * w, star.y * gy, star.size, star.size);
     }
     ctx.globalAlpha = 1;
-    // Elevation grid
-    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '11px "IBM Plex Mono", monospace'; ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.setLineDash([2, 6]);
-    for (const az of [-60, -30, 0, 30, 60]) {
-      ctx.beginPath(); ctx.moveTo(toX(az), pad.t); ctx.lineTo(toX(az), gy); ctx.stroke();
-    }
-    for (const el of [30, 60]) { ctx.beginPath(); ctx.moveTo(pad.l, toY(el)); ctx.lineTo(w - pad.r, toY(el)); ctx.stroke(); ctx.fillText(el + '°', 6, toY(el) + 4); }
-    ctx.setLineDash([]);
-    // Ground: two rows of hills and a ground station dish that points where your antenna points
-    ctx.fillStyle = '#2a2158';
-    ctx.beginPath(); ctx.moveTo(0, gy);
-    for (let x = 0; x <= w; x += 8) ctx.lineTo(x, gy - 10 - 8 * Math.sin(x / 70) - 5 * Math.sin(x / 23 + 1));
-    ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.fill();
-    const gg = ctx.createLinearGradient(0, gy, 0, h);
-    gg.addColorStop(0, '#141a44'); gg.addColorStop(1, '#0a0f2c');
-    ctx.fillStyle = gg;
-    ctx.beginPath(); ctx.moveTo(0, gy + 4);
-    for (let x = 0; x <= w; x += 8) ctx.lineTo(x, gy + 2 - 4 * Math.sin(x / 45 + 2));
-    ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.fill();
-    {
-      const dx = w / 2, dy = gy + 6;
-      const aim = game ? Math.atan2(toY(game.ant.el) - dy, toX(game.ant.az) - dx) : -Math.PI / 2;
-      ctx.fillStyle = '#5f6aa8'; ctx.fillRect(dx - 2, dy, 4, 16); ctx.fillRect(dx - 9, dy + 14, 18, 4);
-      ctx.save(); ctx.translate(dx, dy); ctx.rotate(aim + Math.PI / 2);
-      ctx.fillStyle = '#d9def5'; ctx.beginPath(); ctx.ellipse(0, 0, 13, 6, 0, 0, Math.PI); ctx.fill();
-      ctx.strokeStyle = '#d9def5'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, -11); ctx.stroke();
-      ctx.fillStyle = game && game.locked ? '#7ff0a8' : '#ffd23f'; ctx.beginPath(); ctx.arc(0, -12, 2.2, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '10px "IBM Plex Mono", monospace'; ctx.fillText('horizon', 6, h - 8);
+
+    // The colored orbit, its rise/set ticks and the elevation grid don't move during a pass.
     ctx.font = '11px "IBM Plex Mono", monospace';
-    if (!game) return;
+    ctx.fillStyle = 'rgba(255,255,255,.72)';
+    ctx.strokeStyle = 'rgba(255,255,255,.15)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 6]);
+    ctx.beginPath();
+    for (const az of [-60, -30, 0, 30, 60]) {
+      ctx.moveTo(toX(az), pad.t);
+      ctx.lineTo(toX(az), gy);
+    }
+    for (const el of [30, 60]) {
+      ctx.moveTo(pad.l, toY(el));
+      ctx.lineTo(w - pad.r, toY(el));
+      ctx.fillText(el + '°', 6, toY(el) + 4);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Three ridge profiles give the station a horizon even on a short phone screen.
+    function hills(base: number, height: number, length: number, fill: string) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w + 8; x += 8) {
+        ctx.lineTo(x, gy + base - height * (Math.sin(x / length) + .35 * Math.sin(x / 23 + 1)));
+      }
+      ctx.lineTo(w + 8, h);
+      ctx.closePath();
+      ctx.fill();
+    }
+    hills(-11, 13, 73, '#3e3e67');
+    hills(0, 7, 52, '#222b53');
+    hills(12, 4, 42, '#0c1935');
+    ctx.fillStyle = '#859cc8';
+    ctx.font = '10px "IBM Plex Mono", monospace';
+    ctx.fillText('HORIZON', 6, h - 8);
+
+    const dishX = w / 2, dishY = gy + 6;
+    ctx.strokeStyle = '#8ca3c5';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(dishX - 8, dishY + 16);
+    ctx.lineTo(dishX, dishY);
+    ctx.lineTo(dishX + 8, dishY + 16);
+    ctx.stroke();
+    ctx.fillStyle = '#6d84ab';
+    ctx.fillRect(dishX - 12, dishY + 15, 24, 4);
+
+    if (!level) return;
+    // Sample the track once. Stroke each continuous sunlight/shadow section as a path,
+    // so the dash pattern continues around the curve instead of restarting every segment.
+    const boundaries = level.eclipse ? [0, ...level.eclipse, 1] : [0, 1];
+    ctx.setLineDash([4, 6]);
+    ctx.lineWidth = 2;
+    for (let i = 1; i < boundaries.length; i++) {
+      const start = boundaries[i - 1], end = boundaries[i];
+      if (end <= start) continue;
+      const samples = Math.ceil((end - start) * 60);
+      ctx.strokeStyle = G.inEclipse(level, (start + end) / 2) ? '#a5b0cd9c' : '#ffe29baa';
+      ctx.beginPath();
+      for (let n = 0; n <= samples; n++) {
+        const point = G.satPosition(level, start + n / samples * (end - start));
+        if (n === 0) ctx.moveTo(toX(point.az), toY(point.el));
+        else ctx.lineTo(toX(point.az), toY(point.el));
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#f3d6a4';
+    ctx.font = '10px "IBM Plex Mono", monospace';
+    for (const time of [0, 1]) {
+      const point = G.satPosition(level, time);
+      const x = toX(point.az), y = toY(point.el);
+      ctx.beginPath();
+      ctx.arc(x, y, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      if (w >= 300) ctx.fillText(time ? 'SET' : 'RISE', x - (time ? 8 : 12), y - 10);
+    }
+  }
+
+  function draw() {
+    if (!width || !height) return;
+    const w = width, h = height;
+    if (!backdropReady || backdropLevel !== game?.level) {
+      drawBackdrop(game?.level);
+      backdropLevel = game?.level;
+      backdropReady = true;
+    }
+    needsDraw = false;
+    // Copy the static sky one pixel for one pixel, then draw moving objects in CSS coordinates.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(backdrop, 0, 0);
+    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+    ctx.save();
+    const t = performance.now() / 1000;
+    if (shake > 0 && !reduced.matches) {
+      ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+    }
+    const gy = h - pad.b;
+    const dishX = w / 2, dishY = gy + 6;
+    const aimX = game ? toX(game.ant.az) : dishX;
+    const aimY = game ? toY(game.ant.el) : pad.t;
+    const aim = Math.atan2(aimY - dishY, aimX - dishX);
+    const feedX = dishX + 12 * Math.cos(aim), feedY = dishY + 12 * Math.sin(aim);
+    ctx.save();
+    ctx.translate(dishX, dishY);
+    ctx.rotate(aim + Math.PI / 2);
+    ctx.fillStyle = '#97b6d5';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 7, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = '#e4ecf7';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(14, 0);
+    ctx.moveTo(-9, 2);
+    ctx.lineTo(0, -12);
+    ctx.lineTo(9, 2);
+    ctx.stroke();
+    ctx.fillStyle = game?.locked ? '#7ff0a8' : '#ffe09b';
+    ctx.beginPath();
+    ctx.arc(0, -12, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.font = '11px "IBM Plex Mono", monospace';
+    if (!game) { ctx.restore(); return; }
     const level = game.level;
     // Interference source
     if (level.interference) {
-      const x = toX(G.NEIGHBOR.az), y = h - pad.b;
+      const x = toX(G.NEIGHBOR.az), y = gy;
       ctx.strokeStyle = '#ef6b6c'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x, y - 18); ctx.lineTo(x + 6, y); ctx.stroke();
       const rings = reduced.matches ? [10, 20] : [0, 1, 2].map(i => ((t * 18 + i * 10) % 30) + 6);
       for (const r of rings) { ctx.globalAlpha = 1 - r / 36; ctx.beginPath(); ctx.arc(x, y - 18, r, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
       ctx.globalAlpha = 1; ctx.fillStyle = '#ef6b6c'; ctx.fillText('915 MHz noise', x - 40, y + 26);
     }
-    // Predicted track (dotted), grey in Earth's shadow
-    ctx.lineWidth = 2; ctx.setLineDash([3, 6]);
-    for (let i = 0; i < 60; i++) {
-      const a = G.satPosition(level, i / 60), b = G.satPosition(level, (i + 1) / 60);
-      ctx.strokeStyle = G.inEclipse(level, i / 60) ? 'rgba(160,160,180,.45)' : 'rgba(255,210,63,.55)';
-      ctx.beginPath(); ctx.moveTo(toX(a.az), toY(a.el)); ctx.lineTo(toX(b.az), toY(b.el)); ctx.stroke();
-    }
-    ctx.setLineDash([]);
     const p = game.t / level.duration;
     const sat = G.satPosition(level, p);
     const shade = G.inEclipse(level, p);
     const pxPerDeg = (w - pad.l - pad.r) / 180;
-    // Other stations
-    for (const v of stations.values()) {
-      const s = v.state;
+    // Show a small sample of the active pass. The class board still counts every station.
+    let displayed = 0;
+    for (const { state: s } of stations.values()) {
+      if (s.slot !== liveSlot) continue;
+      if (displayed++ === 8) break;
       ctx.strokeStyle = 'rgba(185,164,255,.75)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
       const radius = G.antennaFor(G.LIVE, s.antenna).beam / 2 * pxPerDeg;
       ctx.beginPath(); ctx.arc(toX(s.az), toY(s.el), radius, 0, Math.PI * 2); ctx.stroke();
@@ -838,7 +958,18 @@ function init(root: HTMLElement) {
     // Satellite
     if (!game.done && p > 0) {
       const x = toX(sat.az), y = toY(sat.el);
-      const downlink = Math.atan2(gy + 6 - y, w / 2 - x);
+      const downlink = Math.atan2(dishY - y, dishX - x);
+      if (game.locked && game.transmit && !game.safe) {
+        // The link starts at the radio antenna on the spacecraft and ends at the dish feed.
+        ctx.strokeStyle = 'rgba(127,240,168,.72)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([2, 5]);
+        ctx.beginPath();
+        ctx.moveTo(x + 13 * Math.cos(downlink), y + 13 * Math.sin(downlink));
+        ctx.lineTo(feedX, feedY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       if (game.transmit && !game.safe) {
         const halo = ctx.createRadialGradient(x, y, 0, x, y, 26);
         halo.addColorStop(0, shade ? 'rgba(160,170,210,.35)' : 'rgba(255,220,120,.45)'); halo.addColorStop(1, 'rgba(255,220,120,0)');
@@ -852,21 +983,34 @@ function init(root: HTMLElement) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(downlink + Math.PI / 2);
-      const sx = 0, sy = 0;
-      // Solar panels with cells, a gold body and a little antenna
+      // Aluminum rails, a two-tone chassis, and blue cells with a hinge at each wing root.
       for (const side of [-1, 1]) {
-        const px = side < 0 ? sx - 22 : sx + 8;
-        ctx.fillStyle = shade ? '#3f4668' : '#2f63c9'; ctx.fillRect(px, sy - 5, 14, 10);
-        ctx.strokeStyle = shade ? '#59607e' : '#a4c9ff'; ctx.lineWidth = 1;
-        ctx.strokeRect(px + .5, sy - 4.5, 13, 9);
-        ctx.beginPath(); ctx.moveTo(px + 7, sy - 5); ctx.lineTo(px + 7, sy + 5); ctx.moveTo(px, sy); ctx.lineTo(px + 14, sy); ctx.stroke();
-        ctx.fillStyle = '#9aa3c8'; ctx.fillRect(side < 0 ? sx - 8 : sx + 6, sy - 1, 2, 2);
+        const panelX = side < 0 ? -25 : 10;
+        ctx.fillStyle = shade ? '#3f4668' : '#2e5fb1';
+        ctx.fillRect(panelX, -5, 15, 10);
+        ctx.strokeStyle = shade ? '#78849f' : '#a0ceef';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(panelX + .5, -4.5, 14, 9);
+        ctx.beginPath();
+        ctx.moveTo(panelX + 5, -5); ctx.lineTo(panelX + 5, 5);
+        ctx.moveTo(panelX + 10, -5); ctx.lineTo(panelX + 10, 5);
+        ctx.moveTo(panelX, 0); ctx.lineTo(panelX + 15, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#a5b9d0';
+        ctx.fillRect(side < 0 ? -10 : 7, -1, 3, 2);
       }
-      const body = ctx.createLinearGradient(sx - 6, sy - 6, sx + 6, sy + 6);
-      body.addColorStop(0, shade ? '#a0a6c0' : '#fff2b0'); body.addColorStop(1, shade ? '#6a7092' : '#e0a91c');
-      ctx.fillStyle = body; ctx.fillRect(sx - 6, sy - 6, 12, 12);
-      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.strokeRect(sx - 5.5, sy - 5.5, 11, 11);
-      ctx.strokeStyle = '#e8ecff'; ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx, sy - 13); ctx.stroke();
+      ctx.fillStyle = shade ? '#7f8ba6' : '#f2cd78';
+      ctx.fillRect(-7, -6, 14, 12);
+      ctx.fillStyle = shade ? '#a7b4cd' : '#ffebbb';
+      ctx.fillRect(-7, -6, 14, 3);
+      ctx.fillStyle = shade ? '#535e7b' : '#aa783f';
+      ctx.fillRect(4, -3, 3, 9);
+      ctx.fillStyle = '#19284d';
+      ctx.fillRect(-3, -1, 5, 4);
+      ctx.strokeStyle = '#e8ecff';
+      ctx.beginPath();
+      ctx.moveTo(-3, -6); ctx.lineTo(0, -13); ctx.lineTo(3, -6);
+      ctx.stroke();
       ctx.restore();
       if (game.safe) { ctx.fillStyle = '#ef6b6c'; ctx.fillText('SAFE MODE', x + 10, y + 18); }
     }
@@ -881,7 +1025,7 @@ function init(root: HTMLElement) {
     const br = G.antennaFor(level, game.antenna).beam / 2 * pxPerDeg;
     const col = game.locked ? '111,211,160' : '255,210,63';
     ctx.strokeStyle = `rgba(${col},.25)`; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
-    ctx.beginPath(); ctx.moveTo(w / 2, h - pad.b + 2); ctx.lineTo(ax, ay); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(feedX, feedY); ctx.lineTo(ax, ay); ctx.stroke(); ctx.setLineDash([]);
     const fill = ctx.createRadialGradient(ax, ay, br * 0.2, ax, ay, br);
     fill.addColorStop(0, `rgba(${col},.05)`); fill.addColorStop(1, `rgba(${col},${game.locked ? .32 : .2})`);
     ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(ax, ay, br, 0, Math.PI * 2); ctx.fill();
@@ -946,6 +1090,7 @@ function init(root: HTMLElement) {
       }
     }
     setLabel(`Sky view. Satellite at elevation ${Math.round(sat.el)} degrees. Your antenna at elevation ${Math.round(game.ant.el)}. Signal ${game.locked ? 'locked' : 'not locked'}.`);
+    ctx.restore();
   }
 
   // ---- Deep links ----

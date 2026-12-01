@@ -11,6 +11,7 @@ import { patch } from '../patches.mjs';
 import * as Room from './room.mjs';
 import { claimSeat, loadSeat, saveSeat } from './seat.mjs';
 import { Renderer, rocketSvg, type Scene } from './render';
+import { makeAimGuide } from './canvas-scene.mjs';
 import type { RoomLink, LinkStatus, Snapshot } from './net';
 
 type Snap = { clock?: { turn: number; until: number }; forecast?: { turn: number; high: boolean }; p?: number; catchUp?: boolean; cs: string; joined: number; creator?: boolean; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]>; host?: Host; rising?: number; log?: Record<number, { angle: number; power: number; weapon: string } | 'skip'>; shopLog?: Record<number, string[][]>; standin?: Record<string, string>; claim?: number; follows?: { id: string; epoch: number } };
@@ -50,6 +51,7 @@ function start(root: HTMLElement) {
   const fullBtn = $<HTMLButtonElement>('[data-full]');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const view = new Renderer(canvas, reduced);
+  const aimGuide = makeAimGuide();
   new ResizeObserver(() => view.resize()).observe(canvas);
   view.resize();
 
@@ -460,6 +462,7 @@ function start(root: HTMLElement) {
         shot: phase === 'flight' ? { path: anim.path, pos: anim.pos } : null };
     }
     const act = canAct() && match.phase === 'play';
+    const guide = act ? aimGuide(match) : null;
     const pads = match.field.units;
     // This screen's balloon climbing, or another crew's balloon they have told us is rising.
     let progress = ascent ? ascent.elapsed / LIFT_TIME : 0;
@@ -476,8 +479,7 @@ function start(root: HTMLElement) {
     return {
       target: G.targetPosition(match.field), terrain: match.field.terrain, pads, units, wind: match.field.wind, colors, names,
       active: match.phase === 'play' ? match.turn : -1,
-      preview: act ? G.aimPreview(match, 40) : null,
-      targetPreview: act ? Array.from({ length: 9 }, (_, i) => G.targetPosition(match!.field!, i / 4)) : undefined, drag: act ? drag : null, shot: null,
+      preview: guide?.preview ?? null, targetPreview: guide?.targetPreview, drag: act ? drag : null, shot: null,
       ghost: act && ghosts.round === match.round ? ghosts.paths[match.turn] ?? null : null,
     };
   }

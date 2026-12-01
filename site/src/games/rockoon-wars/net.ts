@@ -164,7 +164,7 @@ export class RoomLink {
     this.#ticket = token.ticket ?? '';
     const origin = new Moq.Origin.Producer();
     const connection = await connectRelay({
-      url: new URL(token.url), publish: origin.consume(), consume: origin, signal: AbortSignal.timeout(6_000),
+      url: new URL(token.url), publish: origin.consume(), consume: origin, signal: this.#abort?.signal,
     }).catch(error => { try { origin.close(); } catch { /* already closed */ } throw error; });
     if (!live()) {
       // The player left (or started again) while this connection was opening: drop it.

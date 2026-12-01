@@ -74,9 +74,11 @@ test('all three missions can be completed on desktop and phone and persist on th
         const link = page.locator('main .mission-card a[href="/missions/' + challenge.id + '/"]');
         if (phone) await link.tap();
         else await link.press('Enter');
+        await page.waitForURL(origin + '/missions/' + challenge.id + '/');
         await page.locator('[data-mission-run="' + challenge.id + '"]').waitFor();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
           challenge.id + ' overflows at ' + width + 'px');
+        await page.waitForLoadState('load');
         await challenge.play(page, press);
         await page.waitForFunction(id => localStorage.getItem('cubesat-mission-complete:' + id) === 'yes', challenge.id);
         const response = await page.goto(origin + '/missions/');

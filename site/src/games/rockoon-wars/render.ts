@@ -3,6 +3,7 @@
 // with sky above and the hills carried on past the edges.
 import * as G from './logic.mjs';
 import { drawCloud, driftCloud } from '../clouds.mjs';
+import { canvasSurface, sameTerrain } from './canvas-scene.mjs';
 
 type Unit = { x: number; y: number; angle: number; power: number; weapon: string };
 export type Scene = {
@@ -31,7 +32,8 @@ export class Renderer {
   #sky: HTMLCanvasElement = document.createElement('canvas');
   #skySeed = -1;
   #ground: HTMLCanvasElement = document.createElement('canvas');
-  #groundKey = '';
+  #groundTerrain: number[] | null = null;
+  #groundTop = 0;
   #particles: Particle[] = [];
   #floats: Float[] = [];
   #booms: Boom[] = [];
@@ -49,17 +51,19 @@ export class Renderer {
   /** Matches the canvas to its box on screen, at the screen's pixel density. */
   resize() {
     const r = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
-    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
-    if (w === this.canvas.width && h === this.canvas.height && dpr === this.dpr) return;
-    this.canvas.width = w; this.canvas.height = h;
+    if (!r.width || !r.height) return;
+    const { dpr, width, height } = canvasSurface(r.width, r.height, window.devicePixelRatio || 1);
+    if (width === this.canvas.width && height === this.canvas.height && dpr === this.dpr
+      && r.width === this.cw && r.height === this.ch) return;
+    this.canvas.width = width;
+    this.canvas.height = height;
     this.dpr = dpr; this.cw = r.width; this.ch = r.height;
     // Fit the whole world, keep it on the ground, and leave sky above: all of its height plus
     // a strip for the wind sign, so the sky ring is never cut off at the top.
     this.scale = Math.min(this.cw / G.W, this.ch / (G.H + 40));
     this.ox = (this.cw - G.W * this.scale) / 2;
     this.oy = this.ch - G.H * this.scale;
-    this.#skySeed = -1; this.#groundKey = '';
+    this.#skySeed = -1; this.#groundTerrain = null;
   }
 
   /** Sprites never get smaller than this many screen pixels per world unit. */
@@ -124,7 +128,10 @@ export class Renderer {
     const terrain = scene?.terrain ?? (this.#attract ??= G.makeTerrain(11));
     this.#screen();
     if (scene?.settling) { ctx.save(); ctx.translate(shx, shy); this.#paintGround(ctx, terrain, false); ctx.restore(); }
-    else ctx.drawImage(this.#groundFor(terrain), shx, shy, this.cw, this.ch);
+    else {
+      const ground = this.#groundFor(terrain);
+      ctx.drawImage(ground, shx, shy + this.#groundTop / this.dpr, ground.width / this.dpr, ground.height / this.dpr);
+    }
     if (!scene) return;
     this.#world(shx, shy);
     ctx.save();
@@ -144,9 +151,18 @@ export class Renderer {
       ctx.fillStyle = hexA(ring.color, ring.points === 10 ? 1 : 0.17);
       ctx.fill();
       ctx.strokeStyle = ring.color;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = Math.max(1.8, 1 / this.scale);
       ctx.stroke();
     }
+    // The amber ring is an instrument target. Short ticks mark its true center without hiding the score bands.
+    ctx.strokeStyle = '#fff2ca';
+    ctx.lineWidth = Math.max(1.1, 0.65 / this.scale);
+    ctx.beginPath();
+    for (const [x, y] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      ctx.moveTo(scene.target.x + x * 10, scene.target.y + y * 10);
+      ctx.lineTo(scene.target.x + x * 15, scene.target.y + y * 15);
+    }
+    ctx.stroke();
     ctx.restore();
     if (scene.ghost) this.#drawGhost(scene.ghost);
     if (scene.preview) {
@@ -198,7 +214,7 @@ export class Renderer {
     x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const w = this.cw, h = this.ch;
     const g = x.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#0b1240'); g.addColorStop(0.45, '#26307a'); g.addColorStop(0.75, '#6a4f9e'); g.addColorStop(1, '#e98a6b');
+    g.addColorStop(0, '#101c36'); g.addColorStop(0.45, '#293d5a'); g.addColorStop(0.75, '#73566d'); g.addColorStop(1, '#e3946d');
     x.fillStyle = g; x.fillRect(0, 0, w, h);
     const r = G.rng(seed * 31 + 7);
     for (let i = 0; i < 140; i++) {
@@ -212,27 +228,56 @@ export class Renderer {
     x.fillStyle = sun; x.fillRect(0, 0, w, h);
     x.fillStyle = '#ffdeaa';
     x.beginPath(); x.arc(w * 0.78, this.screenY(140), Math.max(4, w * 0.016), 0, Math.PI * 2); x.fill();
-    // Two ranges of far-off mountains
-    for (const [layer, color, base, amp] of [[0, '#3b3576', 170, 90], [1, '#2c2a5e', 120, 70]] as const) {
+    // Three depth layers give the landing field a silhouette without crowding the aim markers.
+    const ridges = [
+      { color: '#545370', highlight: '#ce9a88', base: 173, variation: 58 },
+      { color: '#36465c', highlight: '#8e7e8d', base: 127, variation: 60 },
+      { color: '#23394b', highlight: '#5c6576', base: 85, variation: 65 },
+    ];
+    ridges.forEach(({ color, highlight, base, variation }, layer) => {
       const pr = G.rng(seed * 13 + layer * 101);
-      x.fillStyle = color; x.beginPath(); x.moveTo(0, h);
-      let y = base + pr() * amp;
-      for (let px = -20; px <= w + 20; px += 18) {
-        y += (pr() - 0.5) * 26; y = Math.max(base - 10, Math.min(base + amp, y));
-        x.lineTo(px, this.screenY(y));
+      const ridge: [number, number][] = [];
+      const stride = Math.max(22, w / 30);
+      for (let px = -stride; px <= w + 2 * stride; px += stride) {
+        const slope = Math.sin(px / w * 10 + layer * 2) * 0.32;
+        ridge.push([px, this.screenY(base + variation * (0.45 + slope + pr() * 0.4))]);
       }
-      x.lineTo(w, h); x.closePath(); x.fill();
-    }
+      x.fillStyle = color;
+      x.beginPath();
+      x.moveTo(0, h);
+      for (const [px, py] of ridge) x.lineTo(px, py);
+      x.lineTo(w, h);
+      x.closePath();
+      x.fill();
+      x.fillStyle = highlight;
+      for (let i = 1; i < ridge.length - 1; i++) {
+        const [px, py] = ridge[i];
+        const [lx, ly] = ridge[i - 1];
+        const [rx, ry] = ridge[i + 1];
+        if (py >= ly || py >= ry) continue;
+        x.beginPath();
+        x.moveTo(px, py);
+        x.lineTo(px + (rx - px) * 0.64, py + (ry - py) * 0.64);
+        x.lineTo(px + (rx - px) * 0.17, py + 5 + layer * 2);
+        x.lineTo(px + (lx - px) * 0.25, py + (ly - py) * 0.25);
+        x.fill();
+      }
+    });
     return c;
   }
 
   #groundFor(terrain: number[]) {
-    const key = `${this.canvas.width}x${this.canvas.height}:${terrain.join(',')}`;
-    if (key === this.#groundKey) return this.#ground;
-    this.#groundKey = key;
-    const c = this.#ground; c.width = this.canvas.width; c.height = this.canvas.height;
+    if (sameTerrain(this.#groundTerrain, terrain)) return this.#ground;
+    // Shot impacts can cut this array in place. A numeric snapshot also avoids the per-frame terrain string.
+    this.#groundTerrain = terrain.slice();
+    const c = this.#ground;
+    const highest = Math.max(...terrain);
+    const edge = Math.max(5, 7 * this.scale);
+    this.#groundTop = Math.max(0, Math.floor((this.screenY(highest) - edge) * this.dpr));
+    c.width = this.canvas.width;
+    c.height = Math.max(1, this.canvas.height - this.#groundTop);
     const x = c.getContext('2d')!;
-    x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    x.setTransform(this.dpr, 0, 0, this.dpr, 0, -this.#groundTop);
     this.#paintGround(x, terrain, true);
     return c;
   }
@@ -246,15 +291,29 @@ export class Renderer {
     const g = x.createLinearGradient(0, sy(300), 0, this.ch);
     g.addColorStop(0, SOIL[0]); g.addColorStop(0.35, SOIL[1]); g.addColorStop(0.75, SOIL[2]); g.addColorStop(1, SOIL[3]);
     x.fillStyle = g; x.fill(path);
-    // Pebbles and strata, clipped to the ground (skipped while the ground is settling)
+    // Low-contrast strata and pebbles are painted once per terrain revision.
     if (pebbles) {
-    x.save(); x.clip(path);
-    const r = G.rng(99);
-    for (let i = 0; i < 260; i++) {
-      x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.18)' : 'rgba(255,220,170,.10)';
-      x.beginPath(); x.ellipse(r() * this.cw, sy(r() * 300), 1 + r() * 2.5, 0.8 + r() * 1.5, 0, 0, Math.PI * 2); x.fill();
-    }
-    x.restore();
+      x.save();
+      x.clip(path);
+      for (let band = 1; band <= 5; band++) {
+        x.beginPath();
+        for (let px = 0; px <= this.cw + 8; px += 8) {
+          const py = sy(145 - band * 26 + Math.sin(px / this.cw * 6 + band * .45) * 9);
+          if (px === 0) x.moveTo(px, py);
+          else x.lineTo(px, py);
+        }
+        x.strokeStyle = band % 2 ? '#edc08e32' : '#17162669';
+        x.lineWidth = 1.5 + band * 0.23;
+        x.stroke();
+      }
+      const r = G.rng(99);
+      for (let i = 0; i < 260; i++) {
+        x.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.18)' : 'rgba(255,220,170,.10)';
+        x.beginPath();
+        x.ellipse(r() * this.cw, sy(r() * 300), 1 + r() * 2.5, 0.8 + r() * 1.5, 0, 0, Math.PI * 2);
+        x.fill();
+      }
+      x.restore();
     }
     // Grass on top: a bright edge over a darker band
     const top = new Path2D();
@@ -348,12 +407,18 @@ export class Renderer {
 
   #drawPreview(points: number[][]) {
     const { ctx } = this;
-    points.forEach(([x, y], i) => {
-      if (i % 2) return;
-      const a = 1 - i / points.length;
-      ctx.fillStyle = `rgba(255,226,122,${(0.25 + a * 0.75).toFixed(2)})`;
-      ctx.beginPath(); ctx.arc(x, y, 1.4 + a * 1.4, 0, Math.PI * 2); ctx.fill();
-    });
+    for (let band = 0; band < 4; band++) {
+      const start = Math.ceil(band * points.length / 4);
+      const end = Math.ceil((band + 1) * points.length / 4);
+      ctx.beginPath();
+      for (let i = start + (start % 2); i < end; i += 2) {
+        const [x, y] = points[i], radius = 1.4 + (1 - i / points.length) * 1.4;
+        ctx.moveTo(x + radius, y);
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = `rgba(255,226,122,${1 - band * 0.18})`;
+      ctx.fill();
+    }
   }
 
   /** The climb the balloon will make before it lets go: pad to release point, dashed. */
@@ -389,9 +454,26 @@ export class Renderer {
       ctx.beginPath(); ctx.moveTo(shot.path[j - 1][0], shot.path[j - 1][1]); ctx.lineTo(shot.path[j][0], shot.path[j][1]); ctx.stroke();
     }
     const [x, y] = shot.path[i];
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, 9);
-    glow.addColorStop(0, 'rgba(255,255,230,1)'); glow.addColorStop(0.3, 'rgba(255,210,90,.8)'); glow.addColorStop(1, 'rgba(255,150,60,0)');
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+    const [prevX, prevY] = shot.path[Math.max(0, i - 1)];
+    const [nextX, nextY] = shot.path[Math.min(shot.path.length - 1, i + 1)];
+    const k = this.k;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(nextY - prevY, nextX - prevX));
+    ctx.scale(k, k);
+    // The nose stays on the exact simulation sample where a hit is awarded.
+    ctx.fillStyle = '#ffb668';
+    ctx.beginPath();
+    ctx.moveTo(-7, -2); ctx.lineTo(-12, 0); ctx.lineTo(-7, 2); ctx.fill();
+    ctx.fillStyle = '#cbd8e3';
+    ctx.beginPath();
+    ctx.moveTo(-8, -2); ctx.lineTo(-10, -4); ctx.lineTo(-5, -2);
+    ctx.lineTo(-5, 2); ctx.lineTo(-10, 4); ctx.lineTo(-8, 2); ctx.fill();
+    ctx.fillStyle = '#fff3d4';
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.quadraticCurveTo(-3, 2.3, -7.5, 2);
+    ctx.lineTo(-7.5, -2); ctx.quadraticCurveTo(-3, -2.3, 0, 0); ctx.fill();
+    ctx.restore();
     ctx.lineCap = 'butt';
   }
 
