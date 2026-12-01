@@ -40,14 +40,14 @@ test('a missing, blocked or damaged store reads as no seat', () => {
   const store = tabStore();
   for (const raw of ['', 'not json', 'null', '[]', '{"player":"xyz","ticket":"AAAAAAAAAAAAAAAAAAAA"}',
     JSON.stringify({ ...seat, ticket: 'bad ticket!' }), JSON.stringify({ ...seat, player: '0123456789AB' })]) {
-    store.setItem('rockoon-seat:K7QX2', raw);
+    store.setItem('rockoon-501-seat:K7QX2', raw);
     assert.equal(loadSeat(store, 'K7QX2'), null, raw);
   }
 });
 
 test('only a real flag makes a room maker, and a bad join time is replaced', () => {
   const store = tabStore();
-  store.setItem('rockoon-seat:K7QX2', JSON.stringify({ ...seat, creator: 'yes', joined: 'soon' }));
+  store.setItem('rockoon-501-seat:K7QX2', JSON.stringify({ ...seat, creator: 'yes', joined: 'soon' }));
   const back = loadSeat(store, 'K7QX2');
   assert.equal(back.creator, false);
   assert.ok(Number.isFinite(back.joined) && back.joined > 0);
@@ -65,12 +65,12 @@ test('saving refuses a bad seat or room, and survives a full store', () => {
 test('credentials must be strings, and a join time peers would reject is replaced', () => {
   const store = tabStore();
   // A player object with a broken toString must read as no seat rather than throw.
-  store.setItem('rockoon-seat:K7QX2', JSON.stringify({ ...seat, player: { toString: 1 } }));
+  store.setItem('rockoon-501-seat:K7QX2', JSON.stringify({ ...seat, player: { toString: 1 } }));
   assert.equal(loadSeat(store, 'K7QX2'), null);
-  store.setItem('rockoon-seat:K7QX2', JSON.stringify({ ...seat, ticket: ['A'.repeat(43)] }));
+  store.setItem('rockoon-501-seat:K7QX2', JSON.stringify({ ...seat, ticket: ['A'.repeat(43)] }));
   assert.equal(loadSeat(store, 'K7QX2'), null);
   for (const joined of [1.5, -1, 1e15, '1700000000000']) {
-    store.setItem('rockoon-seat:K7QX2', JSON.stringify({ ...seat, joined }));
+    store.setItem('rockoon-501-seat:K7QX2', JSON.stringify({ ...seat, joined }));
     const back = loadSeat(store, 'K7QX2');
     assert.ok(Number.isInteger(back.joined) && back.joined > 0 && back.joined <= 1e14, String(joined));
   }

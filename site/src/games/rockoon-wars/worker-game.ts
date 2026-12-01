@@ -2,7 +2,7 @@ import { setupInvite } from '../room-invite';
 // Rockoon Battle. Local and online play share the same simulation and animation.
 // The Worker orders online actions; each browser plays the committed timeline.
 import * as G from './logic.mjs';
-import { playDisplay } from './play-display';
+import { centeredRelease, checkoutSummary, playDisplay, pointsLeft } from './play-display';
 import { createRockoonSound, type Cue } from './sound';
 import { STEPS } from './steps.mjs';
 import { icon } from '../icons.mjs';
@@ -39,7 +39,7 @@ function start(root: HTMLElement) {
   const toast = $<HTMLDivElement>('[data-toast]');
   const hud = {
     launch: $<HTMLButtonElement>('[data-fire]'), air: $('[data-air]'), angle: $('[data-angle]'), power: $('[data-power]'), rocket: $('[data-rocket]'), rocketIcon: $('[data-rocket-icon]'),
-    round: $('[data-round]'), board: $('[data-board]'), controls: $('[data-controls]'), wait: $('[data-wait]'), now: $('[data-now]'),
+    round: $('[data-round]'), controls: $('[data-controls]'), wait: $('[data-wait]'), now: $('[data-now]'),
   };
   const pauseBtn = $<HTMLButtonElement>('[data-pause]');
   const soundBtn = $<HTMLButtonElement>('[data-sound]');
@@ -68,7 +68,7 @@ function start(root: HTMLElement) {
   let ascent: { turn: number; elapsed: number; meterMs: number } | null = null;
   /** Another crew's balloon seen rising (from their `rising` flag): which turn, and since when. */
   let remoteRise: { key: string; since: number } | null = null;
-  let anim: null | { phase: 'lift' | 'flight' | 'boom' | 'settle' | 'rest'; t: number; pos: number; path: number[][]; flightSamples: number; before: Field; after: Field; blast: ReturnType<typeof G.fire>['blast']; weapon: string; hit: ReturnType<typeof G.fire>['hit']; scored: boolean; shooter: number } = null;
+  let anim: null | { phase: 'lift' | 'flight' | 'boom' | 'settle' | 'rest'; t: number; pos: number; path: number[][]; before: Field; after: Field; blast: ReturnType<typeof G.fire>['blast']; weapon: string; hit: ReturnType<typeof G.fire>['hit']; scored: boolean; shooter: number } = null;
   /** Each player's last shot this round, drawn faintly so they can correct for the wind. */
   let ghosts: { round: number; paths: Record<number, number[][]> } = { round: -1, paths: {} };
   let banner: null | { title: string; text: string } = null; // round or match results, until dismissed
@@ -80,7 +80,7 @@ function start(root: HTMLElement) {
   // The room this tab is in: from the link, or, after an in-page link (such as a help step) has
   // replaced the #room fragment, from this tab's session (see startOnline).
   let joinCode = new URLSearchParams(location.hash.slice(1)).get('room') ?? '';
-  if (!joinCode) { try { joinCode = sessionStorage.getItem('rockoon-worker-room') ?? ''; } catch { /* storage blocked */ } }
+  if (!joinCode) { try { joinCode = sessionStorage.getItem('rockoon-501-worker-room') ?? ''; } catch { /* storage blocked */ } }
   if (joinCode) menuStep = 'join';
   let lastTurnKey = '';
   let shotNote = ''; // what the last shot did, shown with the next turn
@@ -168,8 +168,6 @@ function start(root: HTMLElement) {
   const shooter = () => match!.field!.units[match!.turn];
 
   const display = playDisplay(root);
-  const meter = $('[data-accuracy]');
-  const marker = $('[data-accuracy-marker]');
   const meterPosition = () => 1 - 4 * Math.abs(((ascent?.meterMs ?? 0) % METER_CYCLE_MS) / METER_CYCLE_MS - 0.5);
   let localClock: { turn: number; until: number } | undefined;
   function turnClock() {
@@ -204,7 +202,7 @@ function start(root: HTMLElement) {
         if (ghosts.round !== match.round) ghosts = { round: match.round, paths: {} };
         ghosts.paths[shooterIndex] = result.path;
         // match.field is the same object until the next round starts, so keep a copy to draw.
-        anim = { phase: staged ? 'flight' : 'lift', t: 0, pos: 0, path: result.path, flightSamples: result.flightSamples, before, after: match.field!, blast: result.blast, weapon: result.weapon, hit: result.hit, scored: false, shooter: shooterIndex };
+        anim = { phase: staged ? 'flight' : 'lift', t: 0, pos: 0, path: result.path, before, after: match.field!, blast: result.blast, weapon: result.weapon, hit: result.hit, scored: false, shooter: shooterIndex };
         drag = null;
         if (staged) cue('release');
         return render();
@@ -248,7 +246,7 @@ function start(root: HTMLElement) {
     const u = shooter();
     u.weapon = G.readyWeapon(match, match.turn);
     const position = meterPosition();
-    const offset = Math.abs(position) <= 0.16 ? 0 : Math.round(position * 12);
+    const offset = centeredRelease(position) ? 0 : Math.round(position * 12);
     const shot = { angle: Math.max(0, Math.min(180, u.angle + offset)), power: u.power, weapon: u.weapon };
     if (mode === 'online') link?.send({ kind: 'fire', version: playedActions, shot });
     else snapOf(id).turns[match.log.length] = shot;
@@ -262,8 +260,9 @@ function start(root: HTMLElement) {
     const frameMs = now - last;
     const dt = Math.min(0.05, frameMs / 1000);
     last = now;
-    if (anim && !paused) advance(dt);
-    if (ascent && !paused && ascent.elapsed < LIFT_TIME) {
+    const held = paused || (howto && mode === 'local');
+    if (anim && !held) advance(dt);
+    if (ascent && !held && ascent.elapsed < LIFT_TIME) {
       ascent.elapsed = Math.min(LIFT_TIME, ascent.elapsed + dt);
       if (ascent.elapsed === LIFT_TIME) {
         cue('ready');
@@ -273,8 +272,9 @@ function start(root: HTMLElement) {
     } else if (ascent && canAct()) {
       ascent.meterMs += frameMs;
     }
-    meter.hidden = !ascent || ascent.elapsed < LIFT_TIME || !canAct();
-    if (!meter.hidden) marker.style.left = `${50 + 50 * meterPosition()}%`;
+    const ready = !!ascent && ascent.elapsed >= LIFT_TIME && canAct();
+    const climb = ascent && ascent.elapsed < LIFT_TIME && canAct() ? ascent.elapsed / LIFT_TIME : undefined;
+    display.release(ready ? meterPosition() : undefined, climb);
     if (host && match?.phase === 'play' && !anim) {
       if (mode === 'online' && !banner && !howto && roomState?.awaitingReady && myTurn() && !link?.pending('ready', playedActions)) {
         link?.send({ kind: 'ready', version: playedActions });
@@ -283,15 +283,15 @@ function start(root: HTMLElement) {
         localClock = { turn: match.log.length, until: Date.now() + TURN_MS };
       }
       const clock = turnClock();
-      if (clock && paused && mode === 'local') clock.until += frameMs;
+      if (clock && held && mode === 'local') clock.until += frameMs;
       const remaining = clock ? clock.until - turnNow() : undefined;
       display.timer(remaining, TURN_MS);
-      if (remaining !== undefined && remaining <= 0 && mode === 'local' && !paused && !banner) {
+      if (remaining !== undefined && remaining <= 0 && mode === 'local' && !held && !banner) {
         say('Time expired. Turn passed to the next crew.', true);
         step();
       }
     } else display.timer(undefined, TURN_MS);
-    view.draw(scene(), paused ? 0 : dt, sceneSeed());
+    view.draw(scene(), held ? 0 : dt, sceneSeed());
   }
   requestAnimationFrame(frame);
 
@@ -322,10 +322,12 @@ function start(root: HTMLElement) {
 
   function hitFeedback(a: NonNullable<typeof anim>) {
     const { hit } = a;
-    if (hit.points) cue(hit.bullseye ? 'bullseye' : 'ring');
-    const frame = hit.points ? hit.at : a.pos;
-    const { x, y } = G.targetPosition(a.before, frame / G.FLIGHT_SAMPLES_PER_SECOND);
-    view.float(x, y + 22, hit.points ? `${hit.label} +${hit.points}` : 'Miss', hit.bullseye ? '#fff4af' : '#ffdd87');
+    const shooter = match!.players[a.shooter];
+    const checkout = hit.points > 0 && !hit.bust && pointsLeft(shooter.score) === 0;
+    if (hit.points) cue(hit.bust ? 'bust' : checkout ? 'checkout' : 'point');
+    const [x, y] = a.path[Math.min(a.path.length - 1, Math.floor(hit.points ? hit.at : a.pos))];
+    const label = checkout ? 'Checkout!' : hit.bust ? 'Bust' : hit.points ? `−${hit.points}` : 'No score';
+    view.float(x, y + 16, label, hit.bust ? '#ff9ea9' : '#ffdd87');
   }
 
   /** What the canvas shows right now, including a shot in progress. */
@@ -352,7 +354,7 @@ function start(root: HTMLElement) {
           : { ...pad, ...G.balloonPosition(before.units[i], before.wind, lift) };
       });
       const away = phase === 'flight' || phase === 'boom' || phase === 'settle';
-      return { ...before, target: G.targetPosition(before, Math.min(anim.pos, anim.flightSamples) / G.FLIGHT_SAMPLES_PER_SECOND), terrain: reshaped ? after.terrain : before.terrain, pads, units, colors, names, released: away ? shooter : undefined, active: -1, preview: null, drag: null,
+      return { ...before, terrain: reshaped ? after.terrain : before.terrain, pads, units, colors, names, released: away ? shooter : undefined, active: -1, preview: null, drag: null,
         shot: phase === 'flight' ? { path: anim.path, pos: anim.pos } : null };
     }
     const act = canAct() && match.phase === 'play';
@@ -370,18 +372,18 @@ function start(root: HTMLElement) {
     const units = progress > 0 ? pads.map((u, i) => i === match!.turn
       ? { ...u, ...G.balloonPosition(u, match!.field!.wind, progress) } : u) : pads;
     return {
-      target: G.targetPosition(match.field), terrain: match.field.terrain, pads, units, wind: match.field.wind, colors, names,
+      terrain: match.field.terrain, pads, units, wind: match.field.wind, colors, names,
       active: match.phase === 'play' ? match.turn : -1,
       preview: act ? G.aimPreview(match, 40) : null,
-      targetPreview: act ? Array.from({ length: 9 }, (_, i) => G.targetPosition(match!.field!, i / 4)) : undefined, drag: act ? drag : null, shot: null,
+      drag: act ? drag : null, shot: null,
       ghost: act && ghosts.round === match.round ? ghosts.paths[match.turn] ?? null : null,
     };
   }
   function finishShot() {
-    const { blast, weapon, hit } = anim!;
-    const score = hit.bullseye ? `Bullseye award! +${hit.points} points.`
-      : hit.points ? `${hit.label}! +${hit.points} point${hit.points === 1 ? '' : 's'}.` : 'Missed the target.';
-    const impact = blast?.air ? 'Rocket burst at the target.' : blast?.cutDepth
+    const { blast, weapon, hit, shooter } = anim!;
+    const opponent = hit.opponent === undefined ? undefined : match!.players[hit.opponent]?.name;
+    const score = checkoutSummary(hit, match!.players[shooter], opponent);
+    const impact = blast?.air ? '' : blast?.cutDepth
       ? `${G.WEAPON[weapon].name} impact: ${G.WEAPON[weapon].impact.name.toLowerCase()}.`
       : blast ? 'Hit bedrock.' : '';
     const moved = blast?.moved.map(({ crew }) => match!.players[crew].name) ?? [];
@@ -458,16 +460,18 @@ function start(root: HTMLElement) {
       hud.rocket.title = rocket.impact.name;
       if (hud.rocketIcon.dataset.w !== u.weapon) { hud.rocketIcon.innerHTML = rocketSvg(u.weapon, 30); hud.rocketIcon.dataset.w = u.weapon; }
     }
-    hud.round.textContent = match ? `Round ${Math.max(1, match.round)}/${match.rounds}` : '';
+    hud.round.textContent = match ? `Round ${Math.max(1, match.round)}` : '';
     const board = match ? match.players.map((pl, i) => {
       const cls = i === turn && !anim ? 'now' : '';
-      return `<li${cls ? ` class="${cls}"` : ''} style="--c:${pl.color}"><b>${esc(pl.name)}</b><span class="cr" title="Credits">${icon('credit', 15)}<span class="sr-only">Credits</span> ${pl.credits}</span><span class="pt" title="Points">${icon('star', 15)}<span class="sr-only">Points</span> ${pl.score}</span></li>`;
+      return `<li${cls ? ` class="${cls}" aria-current="true"` : ''} style="--c:${pl.color}"><b>${esc(pl.name)}</b><span class="cr" title="Credits">${icon('credit', 15)}<span class="sr-only">Credits</span> ${pl.credits}</span><span class="pt">${pointsLeft(pl.score)} <span class="left">left</span></span></li>`;
     }).join('') : '';
-    if (hud.board.dataset.html !== board) { hud.board.innerHTML = board; hud.board.dataset.html = board; }
+    display.players(board);
     const act = canAct();
     for (const b of hud.controls.querySelectorAll('button')) (b as HTMLButtonElement).disabled = !act;
     root.dataset.playing = String(playing || !!anim);
     const rising = !!ascent && ascent.elapsed < LIFT_TIME;
+    display.shotStep(anim ? (anim.phase === 'lift' ? 0 : anim.phase === 'flight' ? 1 : 2)
+      : playing ? (ascent && !rising ? 1 : 0) : undefined);
     display.phase(howto || banner ? '' : paused ? 'Paused' : anim ? 'Shot in play'
       : playing ? (!act ? 'Waiting' : rising ? 'Balloon rising' : ascent ? 'Ready to release' : 'Your turn')
       : match?.phase === 'shop' ? 'Shop' : '');
@@ -488,7 +492,7 @@ function start(root: HTMLElement) {
     hud.wait.textContent = wait;
     const now = playing && act && p ? (rising ? 'Wait for the balloon to reach the top.' : ascent
       ? 'Press Release rocket when the marker is in the center.'
-      : `${p.name}: aim at the gold ring, then press Launch balloon.`)
+      : `${p.name}: aim at another crew, then press Launch balloon.`)
       : playing && wait ? wait
       : match?.phase === 'shop' && !banner && !howto ? 'Each crew chooses rockets, then presses Done.'
       : '';
@@ -560,7 +564,7 @@ function start(root: HTMLElement) {
       <ol class="steps">
         ${pick.map(([i, s]) => `<li><span class="pic">${icon(s.pic, 34)}</span><b>Step ${i + 1}: ${esc(s.title)}</b><span>${esc(s.text)}</span></li>`).join('')}
       </ol>
-      <p class="small"><a href="#steps">See all ${STEPS.length} steps</a>, each with its own link to share.</p>
+      <p class="small"><a href="#game-debrief">Open the 501 lesson</a></p>
       <div class="row"><button type="button" class="go big" data-act="howto">Got it!</button></div>`;
   }
 
@@ -580,7 +584,7 @@ function start(root: HTMLElement) {
         <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     }
     return `<div class="logo">${patch('rockoon', 'Rockoon Battle')}</div><h3 class="title">Rockoon Battle</h3>
-      <p>Lift off from the hillside. Send your rocket through the sky ring. Highest score after the last round wins.</p>
+      <p>Score on another crew’s balloon or pad. Start on 501 and reach exactly zero to win.</p>
       <div class="row col"><button type="button" class="go big" data-act="to-local">${icon('crew')} Play on this computer</button><button type="button" class="go big alt" data-act="to-online">${icon('globe')} Play online</button></div>`;
   }
 
@@ -622,7 +626,7 @@ function start(root: HTMLElement) {
 
   function scoresHtml() {
     return `<ol class="round-scores" aria-label="Standings">${[...match!.players].sort((a, b) => b.score - a.score)
-      .map(p => `<li><h4><i style="background:${p.color}" aria-hidden="true"></i>${esc(p.name)}</h4><dl><div><dt>Points</dt><dd>${p.score}</dd></div><div><dt>Bullseyes</dt><dd>${p.bullseyes}</dd></div><div><dt>Credits</dt><dd>${p.credits}</dd></div></dl></li>`).join('')}</ol>`;
+      .map(p => `<li><h4><i style="background:${p.color}" aria-hidden="true"></i>${esc(p.name)}</h4><dl><div><dt>Left</dt><dd>${pointsLeft(p.score)}</dd></div><div><dt>Scored</dt><dd>${p.score}</dd></div><div><dt>Credits</dt><dd>${p.credits}</dd></div></dl></li>`).join('')}</ol>`;
   }
 
   function shopHtml() {
@@ -721,7 +725,7 @@ function start(root: HTMLElement) {
     host = { seed: crypto.getRandomValues(new Uint32Array(1))[0], rounds: roundsFor(order.length), order, names };
     mine = order;
     mode = 'local';
-    match = Room.matchFor(host);
+    match = Room.matchFor(host, '501');
     banner = null; shopPick = {}; paused = false; lastTurnKey = '';
     say('New game. Each player shops first, then round 1 starts.');
     bringIntoView();
@@ -801,7 +805,7 @@ function start(root: HTMLElement) {
         if (notice) lobbyNotice = notice;
         followRoom(state);
       },
-    });
+    }, '501');
     bringIntoView();
     const ticket = saved?.ticket ?? lobbyTickets.get(code) ?? Array.from(crypto.getRandomValues(new Uint8Array(24)),
       byte => byte.toString(16).padStart(2, '0')).join('');
@@ -823,7 +827,7 @@ function start(root: HTMLElement) {
     const joined = kept?.joined ?? Date.now();
     if (store) {
       saveSeat(store, code, { player: me, ticket: thisLink.ticket, creator: state.creator === me, joined });
-      try { store.setItem('rockoon-worker-room', code); } catch { /* storage blocked */ }
+      try { store.setItem('rockoon-501-worker-room', code); } catch { /* storage blocked */ }
     }
     followRoom(state, true);
   }
@@ -858,7 +862,7 @@ function start(root: HTMLElement) {
     link?.stop(); link = null;
     joinAttempt++; joining = false;
     releaseSeat?.(); releaseSeat = null;
-    try { sessionStorage.removeItem('rockoon-worker-room'); } catch { /* storage blocked */ }
+    try { sessionStorage.removeItem('rockoon-501-worker-room'); } catch { /* storage blocked */ }
     mode = 'menu'; menuStep = nextMenu; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0; mine = []; me = ''; lastTurnKey = '';
     pauseBtn.setAttribute('aria-pressed', 'false');

@@ -43,6 +43,17 @@ test('games and lessons catalogs filter, link to playable pages, and preserve le
         assert.equal(await gameCard.count(), count);
         assert.equal(await page.locator('[data-game-count]').textContent(), count + ' games');
       }
+      const search = page.getByRole('searchbox', { name: 'Search games' });
+      await search.fill('Camera Sunlight');
+      assert.deepEqual(await gameCard.locator('h3').allTextContents(), ['Keep the Lights On']);
+      await press(page.locator('[data-game-filter="radio"]'));
+      assert.equal(await gameCard.count(), 0);
+      assert.equal(await page.locator('[data-game-count]').textContent(), '0 games');
+      await press(page.getByRole('button', { name: 'Clear filters' }));
+      assert.equal(await gameCard.count(), 10);
+      assert.equal(await search.inputValue(), '');
+      assert.equal(await search.evaluate(input => document.activeElement === input), true);
+      assert.equal(await page.getByRole('link', { name: 'Pedal trainer' }).getAttribute('href'), '/#pedal-lab');
       const games = await gameCard.evaluateAll(cards => cards.map(card => ({
         play: card.querySelector('a.play').getAttribute('href'),
         lesson: card.querySelector('a.lesson').getAttribute('href'),
@@ -87,6 +98,7 @@ test('games and lessons catalogs filter, link to playable pages, and preserve le
     await fallback.goto(server.origin + '/games/');
     assert.equal(await fallback.locator('[data-game-topic]:visible').count(), 10);
     assert.equal(await fallback.locator('[data-game-filter]:visible').count(), 0);
+    assert.equal(await fallback.getByRole('searchbox').count(), 0);
     await fallback.goto(server.origin + '/quests/');
     assert.equal(await fallback.locator('[data-lesson-topic]:visible').count(), 19);
     assert.equal(await fallback.locator('[data-topic-filter]:visible').count(), 0);

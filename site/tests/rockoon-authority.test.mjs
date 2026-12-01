@@ -5,10 +5,10 @@ import { matchFor, apply } from '../src/games/rockoon-wars/room.mjs';
 import { fingerprint } from '../src/games/rockoon-wars/logic.mjs';
 import worker from '../src/worker.mjs';
 
-function lobby() {
+function lobby(rules) {
   let room = null, now = 1_000_000;
   const send = (kind, ticket, args = {}) => {
-    const result = handleRoom(structuredClone(room), { kind, ticket, ...args }, now);
+    const result = handleRoom(structuredClone(room), { kind, ticket, rules, ...args }, now);
     room = result.room;
     return result;
   };
@@ -57,6 +57,29 @@ test('a scheduled skip wins over a late shot and every seat replays one history'
   const replay = matchFor(state.host);
   for (const action of state.actions) apply(replay, action);
   assert.equal(fingerprint(replay), fingerprint(game.room.match));
+});
+
+test('stored ring and checkout rooms keep their rules across reconnects and replay', () => {
+  for (const rules of [undefined, '501']) {
+    const game = lobby(rules);
+    const { a, b, send, begin } = game;
+    const otherRules = rules === '501' ? undefined : '501';
+    assert.equal(send('join', a.ticket, { rules: otherRules }).status, 404);
+    assert.equal(begin().host.rules, rules);
+    if (!rules) delete game.room.match.rules; // A ring room persisted by a previous release.
+    send('shop', a.ticket, { version: 0, buys: [] });
+    const shop = send('shop', b.ticket, { version: 0, buys: [] }).body.state;
+    const seat = shop.waiting.ids[0] === a.player ? a : b;
+    send('rise', seat.ticket, { version: 1 });
+    send('fire', seat.ticket, { version: 1, shot: { angle: 85, power: 55, weapon: 'baby' } });
+    const rejoined = send('join', a.ticket).body;
+    assert.equal(rejoined.seat.player, a.player);
+    assert.equal(rejoined.state.host.rules, rules);
+    const replay = matchFor(rejoined.state.host);
+    for (const action of rejoined.state.actions) apply(replay, action);
+    assert.equal(replay.rules, rules ?? 'ring');
+    assert.equal(fingerprint(replay), fingerprint(game.room.match));
+  }
 });
 
 test('a creator who leaves the lobby can be replaced, and the room expires', () => {
@@ -115,6 +138,12 @@ test('the Worker bounds and rate-limits the new same-origin endpoint', async () 
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get('retry-after'), '60');
   assert.equal(calls.length, 1);
+  assert.equal((await post({ room: 'K7QX2', kind: '501:join' })).status, 200);
+  assert.equal(calls[1].name, '501:K7QX2');
+  assert.equal(calls[1].body.rules, '501');
+  assert.equal(calls[1].body.kind, 'join');
+  assert.equal((await post({ room: 'K7QX2', kind: '501:unknown' })).status, 400);
+  assert.equal(calls.length, 2);
 });
 
 test('lobby retries keep the same seat and only the host can remove or select other seats', () => {

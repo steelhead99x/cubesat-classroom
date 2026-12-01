@@ -2,29 +2,30 @@
 title: Rockoon Battle
 patch: Wind reader
 order: 7
-summary: "Aim at the moving ring and time the balloon release."
+summary: "Keep score on paper and try to finish at exactly zero."
 minutes: 15
-skill: Prediction and correction
+skill: Scoring and prediction
 tool:
   name: Rockoon Battle
   href: /games/rockoon-wars/
   note: "Desk simulation for two to four crews. Use one computer. If Help is open, press Got it!"
 beginner:
   steps:
+    - "Take paper and a pencil. Write **501** for each crew."
     - "Press **Play on this computer**, choose **2**, then press **Done** for each crew."
-    - "Aim at the moving ring. Press **Launch balloon**, then **Release rocket** when the marker is in the green centre."
-  check: "Record your first score. Each turn lasts 15 seconds."
-  discuss: "What did you have to watch after launching the balloon?"
+    - "Aim at the other crew’s balloon or pad. Press **Launch balloon**, then **Release rocket** when the marker is green."
+  check: "Subtract the points from your crew’s starting balance. Compare it with the scoreboard."
+  discuss: "What happens if you score more points than you have left?"
 intermediate:
   steps:
-    - "For one crew, record the wind arrow and score on its first shot."
-    - "On the next turn for that crew, keep the rocket and power the same. Try a small aim change and time the release again."
-  check: "Record any change in the pad or ring position before comparing scores."
-  discuss: "Why might two shots with the same aim score differently?"
+    - "Try a shot at a balloon and a ground scan near a pad. Record the target and points for each shot."
+    - "Subtract the points from your balance. If the shot busts, write **bust** and keep the old balance."
+  check: "Your balances match the scoreboard after both shots."
+  discuss: "When is a ground scan a better choice than a balloon hit?"
 professional:
   steps:
-    - "Open **Barometer challenge** during a turn. Record the pad pressure, pick a forecast and read the release pressure."
-    - "For three shots, log the timing result and score. Note whether the rocket burst at the ring or hit the ground."
-  check: "You have two pressure readings and three shots to compare."
-  discuss: "Why would a ground impact affect the next shot?"
+    - "When your crew has 20 or fewer points left, write down the score you need to win."
+    - "Pick a target and predict your points before the shot. Record the actual points and your remaining balance."
+  check: "Your notes show the prediction, the result and whether the shot finished the match or went bust."
+  discuss: "If you have 25 points left, how could you set up a finish in two turns?"
 ---

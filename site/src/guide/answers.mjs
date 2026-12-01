@@ -131,14 +131,14 @@ export const byQuest = {
   },
   'rockoon-battle': {
     hint: {
-      beginner: "Launch balloon first. Release rocket when the marker reaches green.",
-      intermediate: "Compare two turns for the same crew and watch the moving ring.",
-      professional: "Open Barometer challenge during a turn to reveal release pressure after your forecast.",
+      beginner: "Write 501 for each crew. After a shot, subtract its points from the crew’s balance.",
+      intermediate: "Balloon hits score 40 or 60. A ground scan near a pad scores 1 to 20.",
+      professional: "Check how many points are left before picking a target for the finish.",
     },
     why: {
-      beginner: "The balloon and rocket are two separate steps.",
-      intermediate: "A ground impact can move the pad for the next shot.",
-      professional: "Pressure and aim are model outputs, so record them separately.",
+      beginner: "The first crew to reach exactly zero wins.",
+      intermediate: "A shot that would take the score below zero is a bust. The balance stays the same.",
+      professional: "A smaller score can set up the next turn when one shot cannot finish the match.",
     },
   },
   'follow-the-doppler': {

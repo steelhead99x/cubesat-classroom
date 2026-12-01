@@ -172,6 +172,91 @@ test('the match ends after the last round with the top score winning', () => {
   assert.equal(m.players[m.winner].score, Math.max(...m.players.map(p => p.score)));
 });
 
+const beginDuel = () => R.startRound(R.createMatch({ seed: 3, players: players(2), rounds: 1, rules: '501' }));
+
+test('a 501 duel has no shared ring and keeps going past the old round limit', () => {
+  const match = beginDuel();
+  assert.equal(match.rules, '501');
+  assert.equal(R.targetPosition(match.field), null);
+  assert.deepEqual(match.players.map(player => R.CHECKOUT_TOTAL - player.score), [501, 501]);
+  while (match.phase === 'play') R.skip(match);
+  assert.equal(match.phase, 'shop');
+  assert.deepEqual(match.winners, []);
+  R.startRound(match);
+  assert.equal(match.round, 2);
+  assert.equal(match.turn, 1);
+  assert.notEqual(R.fingerprint(match), R.fingerprint(begin()));
+});
+
+test('duel balloons score 40 or 60, using the first opposing balloon crossed', () => {
+  const field = { units: [{ x: 100, y: 80 }, { x: 200, y: 80 }, { x: 300, y: 80 }] };
+  const y = R.balloonTarget(field.units[1]).y;
+  const rim = R.duelHit(field, 0, [[80, y + 7], [320, y + 7]], null);
+  assert.equal(rim.opponent, 1);
+  assert.equal(rim.points, 40);
+  assert.equal(rim.bullseye, false);
+  assert.ok(rim.entry < rim.at);
+  const center = R.duelHit(field, 0, [[320, y], [80, y]], null);
+  assert.equal(center.opponent, 2, 'encounter order is independent of player index');
+  assert.equal(center.points, 60);
+  assert.equal(center.bullseye, true);
+  assert.equal(R.duelHit(field, 0, [[90, y], [120, y]], null).points, 0);
+});
+
+test('pad scans offer all 20 singles and never score on the shooter’s side of a tie', () => {
+  const field = { units: [{ x: 100, y: 80 }, { x: 200, y: 80 }] };
+  for (let points = 1; points <= 20; points++) {
+    const end = { x: 200 + 3 * (20 - points) + 1, y: 80 };
+    const hit = R.duelHit(field, 0, [[end.x, end.y]], end);
+    assert.equal(hit.points, points);
+    assert.equal(hit.opponent, 1);
+    assert.equal(hit.entry, null);
+  }
+  for (const x of [100, 150, 260]) {
+    assert.equal(R.duelHit(field, 0, [[x, 80]], { x, y: 80 }).points, 0);
+  }
+});
+
+test('501 checkout wins immediately and busts preserve points and credits', () => {
+  const shot = { angle: 30, power: 50, weapon: 'baby' };
+  const setup = gap => {
+    const match = beginDuel();
+    match.field.terrain.fill(80);
+    match.field.wind = 0;
+    Object.assign(match.field.units[0], { x: 120, y: 80 });
+    const { end } = R.trajectory(match, match.field.units[0], shot.angle, shot.power);
+    Object.assign(match.field.units[1], { x: Math.floor(end.x) + gap, y: 80 });
+    match.players[0].score = 500;
+    return match;
+  };
+  const checkout = setup(59);
+  const exact = R.fire(checkout, shot);
+  assert.equal(exact.hit.points, 1);
+  assert.equal(exact.hit.bust, false);
+  assert.equal(checkout.players[0].score, 501);
+  assert.equal(checkout.players[0].credits, R.START_CREDITS + 5);
+  assert.equal(checkout.players[1].score, 0);
+  assert.equal(checkout.phase, 'over');
+  assert.equal(checkout.winner, 0);
+  assert.deepEqual(checkout.winners, [0]);
+  assert.deepEqual(exact.events.at(-1), { type: 'over', winner: 0, winners: [0] });
+
+  const overshoot = setup(0);
+  const before = structuredClone(overshoot);
+  const bust = R.fire(overshoot, shot);
+  assert.equal(bust.hit.points, 20);
+  assert.equal(bust.hit.bust, true);
+  assert.equal(bust.hit.opponent, 1);
+  assert.equal(overshoot.players[0].score, 500);
+  assert.equal(overshoot.players[0].credits, R.START_CREDITS);
+  assert.equal(overshoot.turn, 1);
+  assert.equal(overshoot.phase, 'play');
+  assert.equal(bust.blast.air, false, 'scoring on a pad still deforms the hills');
+  assert.ok(bust.blast.moved.some(move => move.crew === 1));
+  assert.deepEqual(R.fire(before, shot), bust);
+  assert.equal(R.fingerprint(before), R.fingerprint(overshoot));
+});
+
 // ---- Online rooms (src/games/rockoon-wars/room.mjs) ----
 import * as Room from '../src/games/rockoon-wars/room.mjs';
 
@@ -491,11 +576,11 @@ test('the remaining committer can replay a stand-in copy after earlier players l
   assert.equal(R.fingerprint(Room.replay(four, snapshots, { gone: [a, b, c], me: watcher }).match), R.fingerprint(remaining));
 });
 
-test('v8 rooms use their own namespace and check the handoff fields', () => {
+test('v9 rooms use their own namespace and check the handoff fields', () => {
   const [a, b, c] = ids;
-  assert.equal(Room.ROOM_NAMESPACE, 'rockoon-battle-v8');
+  assert.equal(Room.ROOM_NAMESPACE, 'rockoon-battle-v9');
   const base = snap(host.names[a], { host });
-  for (const p of [4, 5, 6, 7]) assert.equal(Room.cleanSnapshot({ ...base, p }), null);
+  for (const p of [4, 5, 6, 7, 8]) assert.equal(Room.cleanSnapshot({ ...base, p }), null);
   const valid = Room.cleanSnapshot({ ...base, claim: 5, follows: { id: b, epoch: 6 } });
   assert.equal(valid.claim, 5);
   assert.deepEqual(valid.follows, { id: b, epoch: 6 });
@@ -506,6 +591,14 @@ test('v8 rooms use their own namespace and check the handoff fields', () => {
   }
   assert.equal(Room.cleanSnapshot({ ...base, follows: { id: c, epoch: 2 } }).follows, undefined);
   assert.equal(Room.cleanSnapshot({ ...base, host: undefined, claim: 1 }).claim, undefined);
+});
+
+test('long checkout matches keep shop records after the old round-20 cutoff', () => {
+  const [a] = ids;
+  const player = snap(host.names[a], { host, shops: { 21: ['rocket'] }, shopLog: { 21: [['rocket'], []] } });
+  const clean = Room.cleanSnapshot(player);
+  assert.deepEqual(clean.shops[21], ['rocket']);
+  assert.deepEqual(clean.shopLog[21], [['rocket'], []]);
 });
 
 function handoffRoom(count = 2) {

@@ -31,7 +31,7 @@ const games = [
   {
     href: base + '/games/rockoon-wars/',
     name: 'Rockoon Battle',
-    text: 'Launch a balloon from the ground, release a rocket and score by flying through the sky ring.',
+    text: 'Score against other crews’ balloons and pads. Count down from 501 to exactly zero.',
     mode: '2–4 players, local or online',
     time: '5–15 minutes',
     topic: 'field',
@@ -40,7 +40,7 @@ const games = [
   {
     href: base + '/games/keep-the-lights-on/',
     name: 'Keep the Lights On',
-    text: 'Run a 1U power budget through sunlight and eclipse. Switch the radio and camera, and stay above the safe-mode floor.',
+    text: 'Keep the battery charged through sunlight and eclipse. Switch the radio and camera on only when you need them.',
     mode: 'Solo or live crew challenge',
     time: 'About 2–3 minutes',
     topic: 'orbit',
@@ -58,7 +58,7 @@ const games = [
   {
     href: base + '/games/hold-the-point/',
     name: 'Hold the Point',
-    text: 'Keep a CubeSat pointed with a reaction wheel. Stay inside the error limit during a contact, and do not let the wheel fill up.',
+    text: 'Use a reaction wheel to point the antenna during a contact window. Coast before the wheel fills up.',
     mode: 'Solo or live crew challenge',
     time: 'About 1 minute',
     topic: 'orbit',
@@ -101,8 +101,11 @@ const games = [
         sizes="(max-width: 670px) 100vw, 78vw" format="webp" loading="eager" fetchpriority="high" />
       <div class="shell hero-content">
         <h1>Classroom games</h1>
-        <p>Catch a radio signal, guide a satellite, or play with your crew. No account needed.</p>
-        <a class="hero-action" href="#find-a-game">Find a game <span aria-hidden="true">↓</span></a>
+        <p>Catch a signal, plan an orbit, or launch a balloon rocket. No account needed.</p>
+        <div class="hero-actions">
+          <a class="hero-action" href="#find-a-game">Find a game <span aria-hidden="true">↓</span></a>
+          <a class="hero-pedal" href={base + '/#pedal-lab'}>Pedal trainer <span aria-hidden="true">→</span></a>
+        </div>
       </div>
     </header>
 
@@ -111,12 +114,19 @@ const games = [
         <h2 id="games-roster-heading">Choose a game</h2>
         <p class="game-count" data-game-count role="status" aria-atomic="true">{games.length} games</p>
       </div>
-      <div class="game-filters" data-game-filters role="group" aria-label="Filter by topic" hidden>
-        <button type="button" data-game-filter="all" aria-pressed="true" aria-controls="games-list">All games</button>
-        {topics.map(topic => (
-          <button type="button" data-game-filter={topic.id} aria-pressed="false" aria-controls="games-list">{topic.label}</button>
-        ))}
+      <div class="catalog-tools" data-game-filters hidden>
+        <div class="game-filters" role="group" aria-label="Filter by topic">
+          <button type="button" data-game-filter="all" aria-pressed="true" aria-controls="games-list">All games</button>
+          {topics.map(topic => (
+            <button type="button" data-game-filter={topic.id} aria-pressed="false" aria-controls="games-list">{topic.label}</button>
+          ))}
+        </div>
+        <label class="game-search">
+          <span class="sr-only">Search games</span>
+          <input type="search" data-game-search placeholder="Search by game or skill" autocomplete="off" aria-controls="games-list" />
+        </label>
       </div>
+      <p class="sound-guide"><Fragment set:html={icon('sound-off', 18)} /><span>Games start quiet. Select <strong>Sound</strong> during play to hear cues.</span></p>
       <ul id="games-list" class="games-list">
         {games.map(game => (
           <li class="game-card" data-game-topic={game.topic}>
@@ -143,6 +153,10 @@ const games = [
           </li>
         ))}
       </ul>
+      <div class="game-empty" data-game-empty hidden>
+        <p>No games match your search.</p>
+        <button type="button" data-game-reset>Clear filters</button>
+      </div>
 
       <aside class="mission-links" aria-label="More ways to play and learn">
         <div>
@@ -164,33 +178,51 @@ const games = [
 <script>
   const filters = document.querySelector<HTMLElement>('[data-game-filters]');
   const count = document.querySelector<HTMLElement>('[data-game-count]');
-  const cards = [...document.querySelectorAll<HTMLElement>('[data-game-topic]')];
-  if (filters && count) {
+  const search = document.querySelector<HTMLInputElement>('[data-game-search]');
+  const empty = document.querySelector<HTMLElement>('[data-game-empty]');
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-game-topic]')].map(card => ({
+    card,
+    text: card.querySelector('.game-info')?.textContent?.toLowerCase() ?? '',
+  }));
+  if (filters && count && search && empty) {
     const buttons = [...filters.querySelectorAll<HTMLButtonElement>('[data-game-filter]')];
+    let activeTopic = 'all';
     const showTopic = (topic: string) => {
+      activeTopic = topic;
+      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       let shown = 0;
-      for (const card of cards) {
-        const visible = topic === 'all' || card.dataset.gameTopic === topic;
+      for (const { card, text } of cards) {
+        const visible = (topic === 'all' || card.dataset.gameTopic === topic) && words.every(word => text.includes(word));
         card.hidden = !visible;
         if (visible) shown++;
       }
       for (const filter of buttons) filter.setAttribute('aria-pressed', String(filter.dataset.gameFilter === topic));
-      count.textContent = shown === 1 ? '1 game' : shown + ' games';
+      const label = shown === 1 ? '1 game' : shown + ' games';
+      if (count.textContent !== label) count.textContent = label;
+      empty.hidden = shown !== 0;
     };
     const restoreTopic = () => {
       const topic = new URL(location.href).searchParams.get('topic');
       showTopic(topic && buttons.some(button => button.dataset.gameFilter === topic) ? topic : 'all');
     };
+    const setTopic = (topic: string) => {
+      const url = new URL(location.href);
+      if (topic === 'all') url.searchParams.delete('topic');
+      else url.searchParams.set('topic', topic);
+      history.replaceState(history.state, '', url);
+      showTopic(topic);
+    };
     for (const button of buttons) {
       button.addEventListener('click', () => {
-        const topic = button.dataset.gameFilter ?? 'all';
-        const url = new URL(location.href);
-        if (topic === 'all') url.searchParams.delete('topic');
-        else url.searchParams.set('topic', topic);
-        history.replaceState(history.state, '', url);
-        showTopic(topic);
+        setTopic(button.dataset.gameFilter ?? 'all');
       });
     }
+    search.addEventListener('input', () => showTopic(activeTopic));
+    empty.querySelector('[data-game-reset]')?.addEventListener('click', () => {
+      search.value = '';
+      setTopic('all');
+      search.focus();
+    });
     restoreTopic();
     window.addEventListener('popstate', restoreTopic);
     filters.hidden = false;
@@ -213,7 +245,7 @@ const games = [
   .games-hero {
     position: relative;
     isolation: isolate;
-    min-height: clamp(20rem, 29vw, 27rem);
+    min-height: clamp(16.5rem, 25vw, 21rem);
     display: grid;
     align-items: center;
     overflow: hidden;
@@ -238,10 +270,10 @@ const games = [
     background: linear-gradient(90deg, #0b192d 0%, #0b192df5 23%, #0b192d94 46%, transparent 72%),
       linear-gradient(0deg, #0b192d 0%, #0b192d80 8%, transparent 30%);
   }
-  .hero-content { padding-block: clamp(2rem, 5vw, 3.75rem); }
+  .hero-content { padding-block: clamp(1.9rem, 4vw, 3rem); }
   .hero-content h1 {
-    max-width: 9ch;
-    font-size: clamp(2.75rem, 6.5vw, 5.5rem);
+    max-width: 14ch;
+    font-size: clamp(2.65rem, 5.8vw, 4.85rem);
     font-weight: 790;
     line-height: .93;
     letter-spacing: -.07em;
@@ -249,31 +281,37 @@ const games = [
   .hero-content p {
     color: #e1e9f7;
     max-width: 35ch;
-    margin-block: 1rem 1.45rem;
+    margin-block: .85rem 1.15rem;
     font-size: clamp(1rem, 2.1vw, 1.22rem);
     line-height: 1.55;
   }
-  .hero-action {
+  .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; }
+  .hero-action, .hero-pedal {
     display: inline-flex;
     align-items: center;
-    gap: 1rem;
-    min-height: 3rem;
-    padding: .66rem 1.1rem;
+    gap: .55rem;
+    min-height: 2.75rem;
+    font-weight: 750;
+  }
+  .hero-action {
+    padding: .58rem .9rem;
     border-radius: .3rem;
     background: var(--games-highlight);
     color: #14243d;
-    font-weight: 750;
     text-decoration: none;
   }
   .hero-action:hover { background: #fff; }
+  .hero-pedal { color: #fff; text-decoration: underline; text-underline-offset: .2em; }
+  .hero-pedal:hover { color: var(--games-highlight); }
   .games-roster { padding-block: clamp(1.55rem, 4vw, 3.1rem) clamp(2rem, 5vw, 4rem); scroll-margin-block-start: 4.6rem; }
   .roster-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem 1rem; margin-bottom: 1rem; }
   .roster-head h2 { font-size: clamp(1.65rem, 3.8vw, 2.55rem); letter-spacing: -.04em; }
   .game-count, .game-topic { font: 600 .8rem var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
   .game-count { color: var(--games-action); }
-  .game-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.25rem; }
-  .game-filters[hidden], .game-card[hidden] { display: none; }
-  .game-filters button {
+  .catalog-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem .85rem; }
+  .game-filters { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .catalog-tools[hidden], .game-card[hidden], .game-empty[hidden] { display: none; }
+  .game-filters button, .game-empty button {
     min-height: 2.75rem;
     padding: .5rem .9rem;
     border: 1px solid #a3b6cf;
@@ -284,13 +322,37 @@ const games = [
     font-weight: 650;
     cursor: pointer;
   }
-  .game-filters button:hover { border-color: var(--games-action); }
+  .game-filters button:hover, .game-empty button:hover { border-color: var(--games-action); }
   .game-filters button[aria-pressed="true"] { background: var(--games-action); border-color: var(--games-action); color: #fff; }
+  .game-search { flex: 0 1 16rem; }
+  .game-search input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: .45rem .8rem;
+    border: 1px solid #8195b1;
+    border-radius: .35rem;
+    background: var(--games-panel);
+    color: var(--games-ink);
+    font-size: 1rem;
+  }
+  .game-search input::placeholder { color: var(--games-text); opacity: 1; }
+  .sound-guide {
+    display: flex;
+    align-items: flex-start;
+    gap: .45rem;
+    margin-block: .8rem 1.1rem;
+    color: var(--games-text);
+    font-size: .89rem;
+    line-height: 1.45;
+  }
+  .sound-guide :global(svg) { flex: none; margin-top: .12rem; color: #883a49; }
+  .game-empty { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1rem; padding: 1rem; border: 1px solid var(--games-line); border-radius: .4rem; background: var(--games-panel); }
   .games-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.8rem, 2.2vw, 1.3rem); margin: 0; padding: 0; list-style: none; }
   .game-card {
     --game-stage: #263d62;
     display: grid;
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(4.6rem, 23%) minmax(0, 1fr);
     min-width: 0;
     border-radius: .65rem;
     border: 1px solid var(--games-line);
@@ -300,18 +362,17 @@ const games = [
   .game-card[data-game-topic="field"] { --game-stage: #3a2f46; }
   .patch-stage {
     display: grid;
-    place-items: center;
-    min-height: clamp(6rem, 10vw, 8.5rem);
-    padding: .8rem;
-    border-radius: .6rem .6rem 0 0;
-    border-bottom: 2px solid var(--games-red);
+    place-items: start center;
+    padding: 1rem .4rem;
+    border-radius: .6rem 0 0 .6rem;
+    border-inline-end: 2px solid var(--games-red);
     background:
       radial-gradient(ellipse at center, var(--game-stage) 12%, transparent 85%),
       repeating-linear-gradient(90deg, #8aa2c423 0 1px, transparent 1px 20px),
       repeating-linear-gradient(0deg, #8aa2c423 0 1px, transparent 1px 20px),
       #17263c;
   }
-  .game-patch { width: clamp(4.8rem, 9vw, 6.5rem); filter: drop-shadow(0 5px 5px #060e18b3); }
+  .game-patch { width: min(100%, 5.25rem); filter: drop-shadow(0 5px 5px #060e18b3); }
   .game-patch :global(.patch) { display: block; width: 100%; height: auto; }
   .game-info { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; min-width: 0; padding: clamp(.9rem, 2.2vw, 1.35rem); }
   .game-topic { color: var(--games-action); }
@@ -332,7 +393,7 @@ const games = [
   .game-actions .play { min-height: 2.75rem; gap: .45rem; background: var(--games-action); border-color: transparent; color: #fff; }
   .game-actions .play:hover { background: #132b4d; color: #fff; }
   .game-actions .lesson { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--games-action); font-weight: 700; text-decoration: underline; text-underline-offset: .2rem; }
-  .games-catalog :is(a, button):focus-visible { outline: 3px solid var(--games-action); outline-offset: 3px; }
+  .games-catalog :is(a, button, input):focus-visible { outline: 3px solid var(--games-action); outline-offset: 3px; }
   .games-hero a:focus-visible { outline-color: #fff; }
   .mission-links {
     display: grid;
@@ -347,15 +408,14 @@ const games = [
   .mission-links a { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .5rem; margin-top: .2rem; color: var(--games-action); font-weight: 700; text-underline-offset: .2rem; }
   @media (max-width: 920px) { .games-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 670px) {
-    .games-hero { align-items: end; min-height: 0; }
-    .games-cover { width: 100%; height: 67%; object-position: 86% center; }
-    .games-hero::after { background: linear-gradient(0deg, #0b192d 14%, #0b192d 30%, #0b192dbd 56%, transparent 89%); }
-    .hero-content { padding-block: 8.25rem 1.65rem; }
+    .games-hero { min-height: 0; }
+    .games-cover { width: 100%; height: 100%; object-position: 78% center; }
+    .games-hero::after { background: linear-gradient(90deg, #0b192dfb 0%, #0b192df2 43%, #0b192dab 75%, #0b192d54 100%); }
+    .hero-content { padding-block: 2.15rem 1.55rem; }
   }
   @media (max-width: 580px) {
+    .game-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+    .game-search { flex-basis: 100%; }
     .games-list, .mission-links { grid-template-columns: minmax(0, 1fr); }
-    .game-card { grid-template-columns: minmax(4.6rem, 23%) minmax(0, 1fr); grid-template-rows: 1fr; }
-    .patch-stage { align-items: start; padding: 1rem .4rem; border: 0; border-inline-end: 2px solid var(--games-red); border-radius: .6rem 0 0 .6rem; }
-    .game-patch { width: min(100%, 5.25rem); }
   }
 </style>
