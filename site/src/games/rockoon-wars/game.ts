@@ -109,6 +109,7 @@ function start(root: HTMLElement) {
     const active = document.fullscreenElement === root;
     fullBtn.setAttribute('aria-pressed', String(active));
     fullBtn.title = active ? 'Exit full screen' : 'Full screen';
+    fullBtn.setAttribute('aria-label', fullBtn.title);
   });
 
   const sound = createRockoonSound(soundBtn);
@@ -119,8 +120,6 @@ function start(root: HTMLElement) {
     if (mode === 'menu' || (mode === 'online' && !paused)) return;
     paused = !paused;
     if (paused) sound.stop();
-    pauseBtn.innerHTML = icon(paused ? 'play' : 'pause');
-    pauseBtn.setAttribute('aria-pressed', String(paused));
     say(paused ? 'Paused.' : 'Playing again.');
     render();
   }
@@ -495,7 +494,12 @@ function start(root: HTMLElement) {
     root.dataset.fp = match && !anim ? G.fingerprint(match) : '';
     root.dataset.mode = mode;
     pauseBtn.disabled = mode === 'online';
-    pauseBtn.title = mode === 'online' ? 'An online match cannot be paused' : 'Pause';
+    if (pauseBtn.getAttribute('aria-pressed') !== String(paused)) {
+      pauseBtn.innerHTML = icon(paused ? 'play' : 'pause');
+      pauseBtn.setAttribute('aria-pressed', String(paused));
+    }
+    pauseBtn.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    pauseBtn.title = mode === 'online' ? 'An online match cannot be paused' : paused ? 'Resume (P)' : 'Pause (P)';
     renderHud();
     renderOverlay();
     turnToast();
@@ -700,7 +704,7 @@ function start(root: HTMLElement) {
     const cards = G.WEAPONS.filter(w => w.price).map(w => {
       const have = p.ammo[w.id as keyof typeof p.ammo] + picks.filter(x => x === w.id).length * w.pack;
       const poor = credits < w.price;
-      return `<li class="card${poor ? ' poor' : ''}">${rocketSvg(w.id, 48)}<b>${esc(w.name)}</b><span class="say">${esc(`Scan +${w.radius} px · ${w.impact.name}`)}</span>
+      return `<li class="card${poor ? ' poor' : ''}">${rocketSvg(w.id, 48)}<b>${esc(w.name)}</b><span class="say">${esc(`Ground impact · ${w.impact.name}`)}</span>
         <span class="price">${w.pack} for ${w.price} credits</span><span class="have">You have ${have}</span>
         <button type="button" data-act="buy" data-w="${w.id}"${poor ? ' disabled' : ''} aria-label="Buy ${w.pack} ${esc(w.name)} for ${w.price} credits">${poor ? 'Not enough' : 'Buy'}</button></li>`;
     }).join('');
@@ -992,7 +996,6 @@ function start(root: HTMLElement) {
     try { sessionStorage.removeItem('rockoon-501-room'); } catch { /* storage blocked */ }
     mode = 'menu'; menuStep = 'home'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
     snaps.clear(); seen.clear(); mine = []; me = ''; lastTurnKey = '';
-    pauseBtn.setAttribute('aria-pressed', 'false');
     net.textContent = '';
     if (location.hash) history.replaceState(null, '', location.pathname);
     render();
@@ -1065,11 +1068,11 @@ function start(root: HTMLElement) {
   // The buttons: hold to keep turning.
   const parseAdj = (b: HTMLElement) => { const [k, d] = (b.dataset.adj ?? '').split(':'); return [k as 'angle' | 'power' | 'weapon', Number(d)] as const; };
   let hold: ReturnType<typeof setTimeout> | undefined;
-  const stopHold = () => { clearTimeout(hold); hold = undefined; };
+  let holdPointer: number | undefined;
+  const stopHold = () => { clearTimeout(hold); hold = undefined; holdPointer = undefined; };
   hud.controls.addEventListener('pointerdown', e => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-adj]');
-    if (!btn || btn.disabled || e.button !== 0 || !e.isPrimary) return;
-    stopHold();
+    if (!btn || btn.disabled || e.button !== 0 || !e.isPrimary || holdPointer !== undefined) return;
     const [kind, d] = parseAdj(btn);
     adjust(kind, d);
     if (kind === 'weapon') return;
@@ -1080,9 +1083,12 @@ function start(root: HTMLElement) {
       hold = setTimeout(again, 60);
     };
     btn.setPointerCapture(e.pointerId);
+    holdPointer = e.pointerId;
     hold = setTimeout(again, 350);
   });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) hud.controls.addEventListener(ev, stopHold);
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    hud.controls.addEventListener(event, e => { if (e.pointerId === holdPointer) stopHold(); });
+  }
   window.addEventListener('blur', stopHold);
   hud.controls.addEventListener('click', e => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
@@ -1110,7 +1116,13 @@ function start(root: HTMLElement) {
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
     if (t.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (mode === 'menu' || howto) return;
+    if (howto) {
+      if (e.key === 'Escape' && !e.repeat && !document.fullscreenElement) { e.preventDefault(); closeHowto(); }
+      return;
+    }
+    if (mode === 'menu') return;
+    // Holding Enter on Launch must not also trigger Release.
+    if (e.repeat && e.key === 'Enter' && t.closest('[data-fire]')) { e.preventDefault(); return; }
     const big = e.shiftKey ? 5 : 1;
     let handled = true;
     switch (e.key) {
@@ -1142,7 +1154,6 @@ function start(root: HTMLElement) {
       display.lastShot('');
       mode = 'menu'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
       snaps.clear(); seen.clear(); mine = []; lastTurnKey = '';
-      pauseBtn.setAttribute('aria-pressed', 'false');
     }
     joinCode = code;
     menuStep = 'join';

@@ -6,7 +6,7 @@ import Base from '../../layouts/Base.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import { icon } from '../../games/icons.mjs';
-import { WEAPONS, START_CREDITS } from '../../games/rockoon-wars/logic.mjs';
+import { PAD_SCORE_RADIUS, WEAPONS, START_CREDITS } from '../../games/rockoon-wars/logic.mjs';
 import { KEYS } from '../../games/rockoon-wars/steps.mjs';
 import { siteOrigin } from '../../origin';
 
@@ -103,9 +103,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       </section>
       <section aria-labelledby="arms-title">
         <h2 id="arms-title">The shop</h2>
+        <p class="mt-2">All rockets use the same {PAD_SCORE_RADIUS}-pixel ground scoring range. They leave different marks on the hillside.</p>
         <ul class="mt-3 list-disc space-y-1.5 pl-5">
           {WEAPONS.map(w => (
-            <li><strong>{w.name}</strong> · {w.price ? `${w.pack} for ${w.price} credits` : 'free, never runs out'}. Ground scan range: {w.radius} pixels. Ground impact: {w.impact.name.toLowerCase()}.</li>
+            <li><strong>{w.name}</strong> · {w.price ? `${w.pack} for ${w.price} credits` : 'free, never runs out'}. Ground impact: {w.impact.name.toLowerCase()}.</li>
           ))}
         </ul>
       </section>

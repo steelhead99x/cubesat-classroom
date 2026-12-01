@@ -72,16 +72,22 @@ test('Rockoon Battle keeps the 501 score and two launch phases visible on a phon
         const held = await timer.textContent();
         await page.waitForTimeout(1300);
         assert.equal(await timer.textContent(), held, 'opening Help freezes the local countdown');
-        await page.locator('[data-act="howto"]').click();
+        await page.locator('[data-act="howto"]').press('Escape');
+        await page.locator('[data-act="howto"]').waitFor({ state: 'hidden' });
       }
 
       const phase = page.locator('[data-shot-steps] [aria-current="step"]');
       assert.equal(await phase.textContent(), 'Balloon');
-      await page.getByRole('button', { name: 'Launch balloon' }).click();
+      const launch = page.getByRole('button', { name: 'Launch balloon' });
+      await launch.focus();
+      await page.keyboard.down('Enter');
       await page.locator('[data-lift-progress]').waitFor();
       const release = page.getByRole('button', { name: 'Release rocket' });
       await release.waitFor();
       assert.equal(await phase.textContent(), 'Release');
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      assert.equal(await page.locator('[data-rw]').getAttribute('data-turns'), '0', 'held Enter does not release the rocket');
       await page.getByText('Release now', { exact: true }).waitFor();
       await release.click();
       const result = page.locator('[data-last-shot]');

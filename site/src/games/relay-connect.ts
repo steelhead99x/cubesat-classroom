@@ -12,6 +12,7 @@ import * as Moq from '@moq/net';
 
 const KEY = 'moq:websocket-until';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const CONNECT_TIMEOUT_MS = 6_000;
 
 function skipUntil(): number {
   try { return Number(localStorage.getItem(KEY)) || 0; } catch { return 0; }
@@ -30,19 +31,32 @@ export async function connectRelay(
   props: Moq.Connection.ConnectProps,
   connect: (p: Moq.Connection.ConnectProps) => Promise<Moq.Connection.Established> = Moq.Connection.connect,
 ): Promise<Moq.Connection.Established> {
-  const g = globalThis as Global;
-  const native = g.WebTransport;
-  const skip = native !== undefined && Date.now() < skipUntil();
-  // @moq/net checks for WebTransport synchronously when connect() starts, so hiding it for
-  // just that call makes this one session WebSocket-only. It is put back straight away.
-  if (skip) g.WebTransport = undefined;
-  let pending: Promise<Moq.Connection.Established>;
+  const signal = props.signal;
+  signal?.throwIfAborted();
+  const attempt = new AbortController();
+  const cancel = () => attempt.abort(signal?.reason);
+  signal?.addEventListener('abort', cancel, { once: true });
+  const timeout = setTimeout(() => {
+    attempt.abort(new DOMException('The relay connection timed out.', 'TimeoutError'));
+  }, CONNECT_TIMEOUT_MS);
+
   try {
-    pending = connect(props);
+    const g = globalThis as Global;
+    const native = g.WebTransport;
+    const skip = native !== undefined && Date.now() < skipUntil();
+    // The library checks for WebTransport before its first await. Limit the override to that call.
+    if (skip) g.WebTransport = undefined;
+    let pending: Promise<Moq.Connection.Established>;
+    try {
+      pending = connect({ ...props, signal: attempt.signal });
+    } finally {
+      if (skip) g.WebTransport = native;
+    }
+    const connection = await pending;
+    remember(connection.transport, native !== undefined && !skip);
+    return connection;
   } finally {
-    if (skip) g.WebTransport = native;
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', cancel);
   }
-  const connection = await pending;
-  remember(connection.transport, native !== undefined && !skip);
-  return connection;
 }

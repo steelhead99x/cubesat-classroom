@@ -59,3 +59,26 @@ test('a browser without WebTransport never stores a skip', async () => {
   await connectRelay({ url: new URL('https://cdn.moq.pro/x') }, f.connect);
   assert.equal(store.has('moq:websocket-until'), false);
 });
+
+function stalledConnect({ signal }) {
+  return new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+}
+
+test('leaving the room aborts an in-flight handshake without waiting for its timeout', async () => {
+  const leave = new AbortController();
+  const opening = connectRelay({ url: new URL('https://cdn.moq.pro/x'), signal: leave.signal }, stalledConnect);
+  leave.abort();
+  await assert.rejects(opening, { name: 'AbortError' });
+  await assert.rejects(connectRelay({ url: new URL('https://cdn.moq.pro/x'), signal: leave.signal }, () => {
+    assert.fail('an abandoned room started another transport');
+  }), { name: 'AbortError' });
+});
+
+test('the handshake still has a timeout if the player stays', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const opening = connectRelay({ url: new URL('https://cdn.moq.pro/x') }, stalledConnect);
+  t.mock.timers.tick(6000);
+  await assert.rejects(opening, { name: 'TimeoutError' });
+});
