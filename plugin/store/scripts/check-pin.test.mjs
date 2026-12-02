@@ -50,7 +50,7 @@ test('the catalog entry draft does not suggest pinning HEAD', () => {
   assert.doesNotMatch(entry.source.sha, /ls-remote|HEAD/);
   // The entry pins the exact #145 merge commit; the forms tell submitters to confirm it with check-pin.mjs.
   assert.match(entry.source.sha, /^[0-9a-f]{40}$/);
-  assert.equal(entry.source.sha, '404a2073d0a4dd8914a04a5be29b53cee7e51dad');
+  assert.equal(entry.source.sha, '5d4af30231eaf5240ee50b91c721e985be0603ab');
   for (const f of ['../forms/grok-marketplace-pr.md', '../scripts/build-forms.mjs']) {
     const text = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /ls-remote/, f);

@@ -15,6 +15,10 @@ import { fileURLToPath } from 'node:url';
 export const PLUGIN_PR = 145;
 const SHA = /^[0-9a-f]{40}$/;
 
+// main's history was rewritten once (a stray author identity was replaced), so GitHub's record of
+// #145 still names the pre-rewrite merge commit. Map it to the same merge commit on today's main.
+export const REWRITTEN = { '404a2073d0a4dd8914a04a5be29b53cee7e51dad': '5d4af30231eaf5240ee50b91c721e985be0603ab' };
+
 /**
  * Pure check, so it can be tested without the network.
  * facts: { pr: { merged, merge_commit_sha, base }, onMain: boolean,
@@ -52,7 +56,7 @@ async function facts(repo, sha, listing) {
   const prRes = await gh(`${repo}/pulls/${PLUGIN_PR}`);
   if (!prRes.ok) throw new Error(`GitHub answered ${prRes.status} for #${PLUGIN_PR}`);
   const p = await prRes.json();
-  const pr = { merged: p.merged === true, merge_commit_sha: p.merged ? p.merge_commit_sha : null, base: p.base?.ref };
+  const pr = { merged: p.merged === true, merge_commit_sha: p.merged ? (REWRITTEN[p.merge_commit_sha] ?? p.merge_commit_sha) : null, base: p.base?.ref };
   if (!sha) return { pr };
   // `sha` is on main when comparing it to main shows main as identical or ahead.
   const cmp = await gh(`${repo}/compare/${sha}...main`);
