@@ -13,6 +13,6 @@ On submit day, the Grok catalog entry, the xai-org/plugin-marketplace PR and eve
 ### How to check
 
 - [ ] `node --test plugin/store/scripts/check-pin.test.mjs` passes (7 tests).
-- [ ] `node plugin/store/scripts/check-pin.mjs` prints the #145 merge commit (404a2073d0a4dd8914a04a5be29b53cee7e51dad), and `node plugin/store/scripts/check-pin.mjs <that sha>` prints ok. Any other SHA fails.
+- [ ] `node plugin/store/scripts/check-pin.mjs` prints the #145 merge commit (5d4af30231eaf5240ee50b91c721e985be0603ab), and `node plugin/store/scripts/check-pin.mjs <that sha>` prints ok. Any other SHA fails.
 - [ ] `bash plugin/store/grok/dry-run.sh <that sha>` ends with "DRY RUN OK", and `node plugin/store/scripts/check-listing.mjs` passes.
 - [ ] `quest --root . check` exits 0, and the pull request was not merged automatically.
