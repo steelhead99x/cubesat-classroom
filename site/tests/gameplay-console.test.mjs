@@ -6,6 +6,34 @@ import { findChrome, serveDist } from './mobile/serve.mjs';
 const chrome = findChrome();
 const ready = chrome && existsSync(new URL('../dist/games/catch-the-pass/index.html', import.meta.url));
 
+test('game shortcuts preserve browser shortcuts and focus outside the game', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage();
+    await page.goto(origin + '/games/pick-the-orbit/');
+    const game = page.locator('[data-pto]');
+    const shortcuts = await game.evaluate(root => {
+      const button = root.querySelector('[data-help]');
+      const outside = document.querySelector('h1');
+      const send = (target, key, extra = {}) =>
+        !target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra }));
+      return [
+        send(outside, 'h'),
+        send(button, 'h', { ctrlKey: true }),
+        send(button, 'Enter'),
+        send(button, 'h'),
+      ];
+    });
+    assert.deepEqual(shortcuts, [false, false, false, true]);
+    await game.getByRole('heading', { name: 'How to play', exact: true }).waitFor();
+  } finally {
+    await browser.close();
+    await close();
+  }
+});
+
 test('Catch the Pass waits for Start and fills a high-density sky canvas', { skip: !ready }, async () => {
   const { chromium } = await import('playwright-core');
   const { origin, close } = await serveDist();
@@ -34,6 +62,26 @@ test('Catch the Pass waits for Start and fills a high-density sky canvas', { ski
     assert.equal(await page.locator('[data-log]').textContent(), 'No packets yet.');
     assert.equal(await progress.getAttribute('value'), '0');
     assert.equal(await status.textContent(), 'Get ready');
+
+    const sky = page.locator('[data-ctp] .stage canvas');
+    const transmitter = page.locator('[data-tx]');
+    await sky.focus();
+    await page.keyboard.down('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), 'false');
+    await page.keyboard.down('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), 'false', 'holding Space does not toggle again');
+    await page.keyboard.up('Space');
+    await page.keyboard.press('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), 'true');
+
+    const aim = page.locator('[data-aim="ArrowUp"]');
+    await aim.hover();
+    await page.mouse.down();
+    assert.equal(await aim.getAttribute('data-held'), 'true');
+    await aim.dispatchEvent('pointerup', { pointerId: 99, pointerType: 'touch' });
+    assert.equal(await aim.getAttribute('data-held'), 'true', 'another pointer cannot release the aim button');
+    await page.mouse.up();
+    assert.equal(await aim.getAttribute('data-held'), 'false');
   } finally {
     await browser.close();
     await close();

@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Make the Link: drawing, input and the pass loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -279,10 +280,8 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    const target = ev.target;
-    if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable]') || (target !== document.body && !root.contains(target)))) return;
+    if (!useGameShortcut(ev, root)) return;
     const key = ev.key;
-    if (key === 'Enter' && target instanceof Element && target.closest('button, a, summary')) return;
     if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(key)) { keys.add(key); ev.preventDefault(); }
     if (key === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (key === 'p' || key === 'P' || key === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }

@@ -68,6 +68,18 @@ test('switching SF abandons the packet on air', () => {
   assert.equal(game.sf, 12);
 });
 
+test('switching SF updates the lock immediately without advancing the pass', () => {
+  const game = G.createGame(G.LEVELS[1], 5);
+  game.t = game.level.duration / 2;
+  game.ant = G.satPosition(game.level, 0.5);
+  const time = game.t;
+  G.setSf(game, 7);
+  assert.equal(game.locked, false);
+  G.setSf(game, 12);
+  assert.equal(game.locked, true);
+  assert.equal(game.t, time);
+});
+
 test('holding the transmitter saves battery and sends nothing', () => {
   const game = G.createGame({ ...G.LEVELS[3], eclipse: [0, 1] }, 5);
   G.setTransmit(game, false);

@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Keep the Lights On: drawing, input and the level loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -370,10 +371,9 @@ function init(root: HTMLElement) {
     }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    if (!useGameShortcut(ev, root)) return;
     const key = ev.key;
     if (key === 'Enter') {
-      if (ev.target instanceof HTMLElement && ev.target.closest('button, a, summary')) return;
       ev.preventDefault();
       if (helpOpen) closeHelp();
       else if (!game || game.ended || !running) start();
