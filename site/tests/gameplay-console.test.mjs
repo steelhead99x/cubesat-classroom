@@ -62,6 +62,26 @@ test('Catch the Pass waits for Start and fills a high-density sky canvas', { ski
     assert.equal(await page.locator('[data-log]').textContent(), 'No packets yet.');
     assert.equal(await progress.getAttribute('value'), '0');
     assert.equal(await status.textContent(), 'Get ready');
+
+    const sky = page.locator('[data-ctp] .stage canvas');
+    const transmitter = page.locator('[data-tx]');
+    await sky.focus();
+    await page.keyboard.down('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), 'false');
+    await page.keyboard.down('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), 'false', 'holding Space does not toggle again');
+    await page.keyboard.up('Space');
+    await page.keyboard.press('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), 'true');
+
+    const aim = page.locator('[data-aim="ArrowUp"]');
+    await aim.hover();
+    await page.mouse.down();
+    assert.equal(await aim.getAttribute('data-held'), 'true');
+    await aim.dispatchEvent('pointerup', { pointerId: 99, pointerType: 'touch' });
+    assert.equal(await aim.getAttribute('data-held'), 'true', 'another pointer cannot release the aim button');
+    await page.mouse.up();
+    assert.equal(await aim.getAttribute('data-held'), 'false');
   } finally {
     await browser.close();
     await close();

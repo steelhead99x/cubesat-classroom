@@ -53,6 +53,7 @@ function init(root: HTMLElement) {
   let liveSlot = -1;
   let last = performance.now();
   const keys = new Set<string>();
+  const aimPointers = new Map<string, number>();
   let pointer: { az: number; el: number } | null = null;
   let pointerId: number | null = null;
   const pops: { x: number; y: number; text: string; age: number; kind: 'ok' | 'miss' }[] = [];
@@ -312,8 +313,7 @@ function init(root: HTMLElement) {
   function refreshReceiver() {
     if (!game) return;
     Object.assign(game.receiver, receiver);
-    game.snr = G.readReceiver(game).snr;
-    game.locked = game.snr >= G.SF[game.sf as 7 | 9 | 12].minSnr;
+    G.updateLock(game);
     hud();
     draw();
   }
@@ -352,11 +352,17 @@ function init(root: HTMLElement) {
     const aimFrom = inCanvas || (target.matches('button') && !target.matches('[data-level], [data-mode], [data-rx-engage]'));
     if (aimKeys.includes(k) && aimFrom) { keys.add(k); pointer = null; e.preventDefault(); }
     else if (k === '1' || k === '2' || k === '3') { if (game) G.setSf(game, G.SF_ORDER[Number(k) - 1]); hud(); }
-    else if (k === ' ' && inCanvas) { if (game) G.setTransmit(game, !game.transmit); hud(); e.preventDefault(); }
+    else if (k === ' ' && inCanvas) {
+      e.preventDefault();
+      if (!e.repeat && game) { G.setTransmit(game, !game.transmit); hud(); }
+    }
     else if (!e.repeat && (k === 'p' || k === 'Escape') && running && mode === 'missions') { e.preventDefault(); setPaused(!paused); }
     else if (k === 'Enter' && inCanvas && !running && mode === 'missions') { e.preventDefault(); start(); }
   });
   root.addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  root.addEventListener('focusout', e => {
+    if (!(e.relatedTarget instanceof Node) || !root.contains(e.relatedTarget)) clearAim();
+  });
   canvas.addEventListener('blur', () => keys.clear());
   window.addEventListener('blur', clearAim);
 
@@ -364,19 +370,28 @@ function init(root: HTMLElement) {
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-aim]')) {
     const key = b.dataset.aim!;
     const down = (e: PointerEvent) => {
-      if (e.button !== 0 || helpOpen) return;
+      if (e.button !== 0 || helpOpen || aimPointers.has(key)) return;
       e.preventDefault();
       if (!running && mode === 'missions' && overlay.hidden) start();
-      keys.add(key); pointer = null; b.dataset.held = 'true';
+      aimPointers.set(key, e.pointerId); pointer = null; b.dataset.held = 'true';
       b.setPointerCapture(e.pointerId);
     };
-    const up = () => { keys.delete(key); b.dataset.held = 'false'; };
+    const up = (e: PointerEvent) => {
+      if (aimPointers.get(key) !== e.pointerId) return;
+      aimPointers.delete(key);
+      b.dataset.held = 'false';
+    };
     b.addEventListener('pointerdown', down);
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(ev, up);
     // Keyboard users: Enter or Space on a focused arrow button nudges the antenna.
-    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); keys.add(key); } });
-    b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') up(); });
-    b.addEventListener('blur', up);
+    b.addEventListener('keydown', e => {
+      if (helpOpen || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      keys.add(key);
+    });
+    b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') keys.delete(key); });
+    b.addEventListener('blur', () => keys.delete(key));
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
 
@@ -401,6 +416,7 @@ function init(root: HTMLElement) {
 
   function clearAim() {
     keys.clear();
+    aimPointers.clear();
     pointerId = null;
     pointer = null;
     for (const b of root.querySelectorAll<HTMLElement>('[data-held="true"]')) b.dataset.held = 'false';
@@ -408,10 +424,11 @@ function init(root: HTMLElement) {
 
   function input() {
     const r = { az: 0, el: 0 };
-    if (keys.has('ArrowLeft') || keys.has('a')) r.az -= 1;
-    if (keys.has('ArrowRight') || keys.has('d')) r.az += 1;
-    if (keys.has('ArrowUp') || keys.has('w')) r.el += 1;
-    if (keys.has('ArrowDown') || keys.has('s')) r.el -= 1;
+    const held = (arrow: string, letter: string) => keys.has(arrow) || keys.has(letter) || aimPointers.has(arrow);
+    if (held('ArrowLeft', 'a')) r.az -= 1;
+    if (held('ArrowRight', 'd')) r.az += 1;
+    if (held('ArrowUp', 'w')) r.el += 1;
+    if (held('ArrowDown', 's')) r.el -= 1;
     if (r.az || r.el) return { rate: r };
     return pointer ? { target: pointer } : {};
   }

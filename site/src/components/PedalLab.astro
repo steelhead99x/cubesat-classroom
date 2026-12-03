@@ -812,12 +812,25 @@ const parts = [
   };
   for (const knob of panel.querySelectorAll<SVGGElement>('[data-knob]')) {
     const name = knob.dataset.knob!;
+    let pointerId: number | null = null;
     let lastX = 0, lastY = 0, rest = 0, moved = false;
-    knob.addEventListener('pointerdown', (e) => { lastX = e.clientX; lastY = e.clientY; rest = 0; moved = false; knob.setPointerCapture(e.pointerId); });
+    knob.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || pointerId !== null) return;
+      knob.setPointerCapture(e.pointerId);
+      pointerId = e.pointerId;
+      lastX = e.clientX; lastY = e.clientY; rest = 0; moved = false;
+    });
     // Pressing the TUNE encoder switches its step, like the real encoder's push switch.
-    knob.addEventListener('pointerup', () => { if (name === 'tune' && !moved && passS !== null) setStep(1 - stepIndex); });
+    knob.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== pointerId) return;
+      pointerId = null;
+      if (name === 'tune' && !moved && passS !== null) setStep(1 - stepIndex);
+    });
+    const cancel = (e: PointerEvent) => { if (e.pointerId === pointerId) pointerId = null; };
+    knob.addEventListener('pointercancel', cancel);
+    knob.addEventListener('lostpointercapture', cancel);
     knob.addEventListener('pointermove', (e) => {
-      if (!knob.hasPointerCapture(e.pointerId)) return;
+      if (e.pointerId !== pointerId) return;
       // Drag right or up to turn clockwise. One step per 6 px (12 px for TUNE, like detents).
       // On a phone a vertical swipe scrolls the page, so sideways drags turn the knob.
       rest += (e.clientX - lastX) + (lastY - e.clientY); lastX = e.clientX; lastY = e.clientY;
@@ -825,7 +838,11 @@ const parts = [
       const steps = Math.trunc(rest / size);
       if (steps) { moved = true; rest -= steps * size; nudge(name, steps); }
     });
-    knob.addEventListener('wheel', (e) => { e.preventDefault(); nudge(name, e.deltaY < 0 ? 1 : -1); }, { passive: false });
+    knob.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey || e.deltaY === 0) return;
+      e.preventDefault();
+      nudge(name, e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
   }
   render();
 </script>

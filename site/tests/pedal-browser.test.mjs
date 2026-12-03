@@ -138,3 +138,32 @@ test('the pedal bench can be completed and restarted with keyboard controls', { 
     assert.equal(await prediction.locator('[data-exp-result]').innerText(), '');
   });
 });
+
+test('the pedal tune knob preserves zoom and only its released pointer changes the step', { skip }, async () => {
+  await withTrainer({ width: 1280, height: 900 }, 'pedal-lab', async (page, trainer) => {
+    await trainer.locator('[data-pass-start]').click();
+    await trainer.locator('[data-pass-pause]').click();
+    const knob = trainer.locator('[data-knob="tune"]');
+    const step = trainer.locator('[data-step]');
+    const display = trainer.locator('[data-display]');
+    const initial = await display.innerText();
+
+    const zoomAllowed = await knob.evaluate(target => target.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -10, ctrlKey: true, bubbles: true, cancelable: true }),
+    ));
+    assert.equal(zoomAllowed, true);
+    assert.equal(await display.innerText(), initial);
+    await knob.dispatchEvent('wheel', { deltaY: -10, bubbles: true, cancelable: true });
+    assert.match(await display.innerText(), /145\.805 MHz/);
+
+    await knob.hover();
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.up({ button: 'right' });
+    assert.match(await step.innerText(), /5 kHz/);
+    await page.mouse.down();
+    await knob.dispatchEvent('pointerup', { pointerId: 99, pointerType: 'touch' });
+    assert.match(await step.innerText(), /5 kHz/);
+    await page.mouse.up();
+    assert.match(await step.innerText(), /1 kHz/);
+  });
+});
