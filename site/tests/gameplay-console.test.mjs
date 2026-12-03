@@ -6,6 +6,34 @@ import { findChrome, serveDist } from './mobile/serve.mjs';
 const chrome = findChrome();
 const ready = chrome && existsSync(new URL('../dist/games/catch-the-pass/index.html', import.meta.url));
 
+test('game shortcuts preserve browser shortcuts and focus outside the game', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage();
+    await page.goto(origin + '/games/pick-the-orbit/');
+    const game = page.locator('[data-pto]');
+    const shortcuts = await game.evaluate(root => {
+      const button = root.querySelector('[data-help]');
+      const outside = document.querySelector('h1');
+      const send = (target, key, extra = {}) =>
+        !target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra }));
+      return [
+        send(outside, 'h'),
+        send(button, 'h', { ctrlKey: true }),
+        send(button, 'Enter'),
+        send(button, 'h'),
+      ];
+    });
+    assert.deepEqual(shortcuts, [false, false, false, true]);
+    await game.getByRole('heading', { name: 'How to play', exact: true }).waitFor();
+  } finally {
+    await browser.close();
+    await close();
+  }
+});
+
 test('Catch the Pass waits for Start and fills a high-density sky canvas', { skip: !ready }, async () => {
   const { chromium } = await import('playwright-core');
   const { origin, close } = await serveDist();

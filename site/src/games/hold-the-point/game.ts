@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Hold the Point: drawing, input and the level loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -298,10 +299,8 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    const control = ev.target instanceof HTMLElement && ev.target.closest('button, a, input, textarea, select, summary');
-    if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select')) return;
+    if (!useGameShortcut(ev, root)) return;
     const k = ev.key;
-    if (control && (k === 'Enter' || k === ' ')) return;
     if (['arrowleft', 'arrowright', 'arrowdown', 'a', 'd', 's', ' '].includes(k.toLowerCase())) {
       if (!running || paused) return;
       keys.add(k.toLowerCase()); ev.preventDefault(); keyboardCommand();

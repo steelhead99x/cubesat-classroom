@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Read the Beacon: a timed downlink pass. Rules live in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -395,10 +396,8 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    const target = ev.target;
-    if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable]') || (target !== document.body && !root.contains(target)))) return;
+    if (!useGameShortcut(ev, root)) return;
     const k = ev.key;
-    if (k === 'Enter' && target instanceof Element && target.closest('button, a, summary')) return;
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (k === 'p' || k === 'P' || k === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
