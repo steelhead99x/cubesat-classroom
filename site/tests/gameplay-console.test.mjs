@@ -101,3 +101,33 @@ test('Rockoon Battle keeps the 501 score and two launch phases visible on a phon
     await close();
   }
 });
+
+test('Rockoon Battle shows a barometer forecast result in both entry points', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    for (const suffix of ['', '?mode=worker']) {
+      await page.goto(origin + '/games/rockoon-wars/' + suffix);
+      if (suffix) {
+        await page.getByRole('button', { name: 'Got it!' }).click();
+        await page.getByRole('button', { name: 'Play on this computer' }).click();
+        await page.getByRole('button', { name: '2', exact: true }).click();
+        await page.locator('[data-act="done"]').click();
+        await page.locator('[data-act="done"]').click();
+      }
+      await page.getByText('Your turn', { exact: true }).first().waitFor();
+      const challenge = page.locator('[data-pressure]');
+      await challenge.locator('summary').click();
+      await challenge.getByRole('button', { name: '900 hPa or higher' }).click();
+      await challenge.locator('[data-forecast-result]').filter({ hasText: /Correct crew forecasts: [01]\/1\./ }).waitFor();
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await close();
+  }
+});
