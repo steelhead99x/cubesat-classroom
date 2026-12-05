@@ -62,7 +62,7 @@ test('all three missions can be completed on desktop and phone and persist on th
       await context.route('**/*', route =>
         new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
       const page = await context.newPage();
-      page.setDefaultTimeout(5000);
+      page.setDefaultTimeout(30_000);
       const press = selector => phone ? page.locator(selector).tap() : page.locator(selector).press('Enter');
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));

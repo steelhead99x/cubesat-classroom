@@ -57,7 +57,9 @@ if [ -f deny.toml ]; then
 fi
 
 echo "=== Shell scripts and Python checks ==="
-bash -n docs/start.sh scripts/*.sh mcp/scripts/*.sh
+for script in docs/start.sh scripts/*.sh mcp/scripts/*.sh; do
+  bash -n "$script"
+done
 command -v shellcheck >/dev/null 2>&1 || { echo "error: shellcheck is required" >&2; exit 1; }
 shellcheck docs/start.sh scripts/*.sh mcp/scripts/*.sh
 (cd hardware/solar-face/gen && python3 test_drc.py)

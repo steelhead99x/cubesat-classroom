@@ -327,6 +327,21 @@ fn sparse_bins_and_incomplete_labels() {
 }
 
 #[test]
+fn invalid_frequency_axes_do_not_create_bins() {
+    for (low, step) in [
+        ("NaN", "10"),
+        ("-1", "10"),
+        ("0", "inf"),
+        ("0", "0"),
+        ("0", "-1"),
+        ("1e100", "1"),
+    ] {
+        let row = format!("date,time,{low},40,{step},1,-10,-20");
+        assert!(sweep::parse(&row).0.is_empty());
+    }
+}
+
+#[test]
 fn zero_power_bins() {
     // rtl_power writes -inf for a zero-power bin: it counts as 0 W, and a bin with zero
     // power in every sweep is skipped.
