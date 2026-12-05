@@ -211,3 +211,29 @@ test('game opening briefs fit their stages on portrait and landscape phones', { 
     await close();
   }
 });
+
+test('Hold the Point runs the Rust engine and still starts if WebAssembly is unavailable', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    for (const engine of ['bevy', 'browser']) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      if (engine === 'browser') await page.route('**/*.wasm', route => route.abort());
+      await page.goto(origin + '/games/hold-the-point/');
+      const game = page.locator('[data-htp]');
+      await game.and(page.locator(`[data-engine-ready="${engine}"]`)).waitFor();
+      await game.locator('[data-act="start"]').click();
+      assert.equal(await game.getAttribute('data-engine'), engine);
+      const left = game.locator('[data-cmd="1"]');
+      await left.hover();
+      await page.mouse.down();
+      await page.waitForFunction(() => parseInt(document.querySelector('[data-wheel-load]').textContent, 10) > 0);
+      await page.mouse.up();
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    await close();
+  }
+});

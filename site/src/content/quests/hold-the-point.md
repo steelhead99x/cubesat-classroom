@@ -23,7 +23,7 @@ intermediate:
   discuss: "What can a full wheel no longer do?"
 professional:
   steps:
-    - "Find `H_MAX` and `T_WHEEL` in `hold-the-point/logic.mjs`. Divide momentum capacity by torque."
+    - "Find `MOMENTUM_LIMIT` and `WHEEL_TORQUE` in `crates/classroom-games/src/lib.rs`. Divide momentum capacity by torque."
     - "On **Don’t fill the wheel**, watch how long a full command takes to fill the wheel."
   check: "A calculated time and an observation in seconds."
   discuss: "Why might the game time differ if the wheel was already spinning?"
