@@ -354,6 +354,18 @@ fn finite_power_bins_survive_conversion_limits() {
 }
 
 #[test]
+fn sweep_stats_reports_only_finite_peak_to_floor_differences() {
+    for (levels, expected) in [
+        ("-45,-45,-20", Some(25.0)),
+        ("-45,-45,-45", Some(0.0)),
+        ("-1.7e308,-1.7e308,1.7e308", None),
+    ] {
+        let (points, _) = sweep::parse(&format!("d,t,0,30,10,1,{levels}"));
+        assert_eq!(sweep::stats(&points).peak_above_floor_db, expected);
+    }
+}
+
+#[test]
 fn sweep_commands_reject_overflowed_level_differences() {
     let dir = scratch("out-of-range");
     let (base, test, csv) = (

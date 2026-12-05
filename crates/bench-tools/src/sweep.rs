@@ -211,8 +211,8 @@ pub struct Stats {
     pub peak_db: f64,
     /// Strongest bin frequency.
     pub peak_mhz: f64,
-    /// How far the strongest bin stands above the floor.
-    pub peak_above_floor_db: f64,
+    /// How far the strongest bin stands above the floor, or `None` if out of range.
+    pub peak_above_floor_db: Option<f64>,
 }
 
 /// Summarise a sweep.
@@ -225,13 +225,14 @@ pub fn stats(pts: &[Point]) -> Stats {
     dbs.sort_by(f64::total_cmp);
     let peak = max_by(pts, |p| p.1);
     let floor = median(&dbs);
+    let above_floor = peak.1 - floor;
     Stats {
         bins: dbs.len(),
         floor_median_db: floor,
         floor_p10_db: dbs[dbs.len() / 10],
         peak_db: peak.1,
         peak_mhz: peak.0 / 1e6,
-        peak_above_floor_db: peak.1 - floor,
+        peak_above_floor_db: above_floor.is_finite().then_some(above_floor),
     }
 }
 
@@ -414,11 +415,13 @@ fn py_float(v: f64) -> String {
     }
 }
 
+const DIFFERENCE_OUT_OF_RANGE: &str = "sweep level difference is out of range";
+
 fn finite_difference(db: f64) -> Result<f64, Fail> {
     if db.is_finite() {
         Ok(db)
     } else {
-        fail("sweep level difference is out of range")
+        fail(DIFFERENCE_OUT_OF_RANGE)
     }
 }
 
@@ -429,7 +432,9 @@ fn finite_difference(db: f64) -> Result<f64, Fail> {
 pub fn summary(files: &[String], out: &mut impl Write) -> Result<(), Fail> {
     for p in files {
         let s = stats(&load(p)?);
-        let above_floor = finite_difference(s.peak_above_floor_db)?;
+        let above_floor = s
+            .peak_above_floor_db
+            .ok_or_else(|| Fail(DIFFERENCE_OUT_OF_RANGE.into()))?;
         let m = sidecar(p);
         writeln!(
             out,
