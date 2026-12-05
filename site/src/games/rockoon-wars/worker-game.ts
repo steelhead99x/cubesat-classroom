@@ -12,7 +12,7 @@ import { claimSeat, loadSeat, saveSeat } from './seat.mjs';
 import { Renderer, rocketSvg, type Scene } from './render';
 import type { RoomLink, LinkStatus, RoomState } from './authority-net';
 
-type Snap = { cs: string; joined: number; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]> };
+type Snap = { cs: string; joined: number; forecast?: { turn: number; high: boolean }; turns: Record<number, { angle: number; power: number; weapon: string }>; shops: Record<number, string[]> };
 type Host = { seed: number; rounds: number; order: string[]; names: Record<string, string> };
 type Match = ReturnType<typeof G.createMatch>;
 type Field = NonNullable<Match['field']>;
@@ -427,8 +427,8 @@ function start(root: HTMLElement) {
       if (!match || match.phase !== 'play') return;
       const id = mode === 'online' ? me : mine[match.turn];
       if (!snaps.has(id)) return;
+      // Forecasts stay on this screen: the Worker room protocol has no message for them yet.
       snapOf(id).forecast = { turn: match.log.length, high: button.dataset.forecast === 'high' };
-      publish();
       renderHud();
     });
   }

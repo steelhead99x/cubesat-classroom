@@ -98,6 +98,7 @@ echo "Using node $(node -v)"
   cd site
   npm ci
   "$patch_python" "$ROOT/hardware/patches/gen/patches.py" check
+  npm run typecheck
   npm run build
   npm test
   npm run build:github
