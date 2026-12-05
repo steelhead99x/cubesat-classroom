@@ -64,6 +64,7 @@ jobs:
         working-directory: .
         run: bash scripts/classroom-games-wasm.sh --check
       - run: npm ci
+      - run: npm run typecheck
       - run: npm run build
       - name: Worker behaviour tests (redirects, Origin check, preview gate, guide off)
         run: npm test
