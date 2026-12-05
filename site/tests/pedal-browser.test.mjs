@@ -105,9 +105,10 @@ test('the pedal bench can be completed and restarted with keyboard controls', { 
     assert.match(await task.innerText(), /2 of 3/);
     await tune.press('Enter');
     await check.press('Enter');
-    assert.match(await task.innerText(), /3 of 3/);
+    assert.match(await task.innerText(), /3 of 3.*Raise GAIN/);
     await gain.press('End');
     assert.match(await display.innerText(), /clipping/i);
+    assert.match(await task.innerText(), /Lower GAIN.*Check setting/);
     await gain.press('Home');
     for (let i = 0; i < 17; i++) await gain.press('ArrowRight');
     await check.press('Enter');

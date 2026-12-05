@@ -6,6 +6,7 @@ import { patch } from '../patches.mjs';
 import { icon } from '../icons.mjs';
 import { createFeel } from './feel';
 import { bindStageHold } from './input.mjs';
+import { loadPointingEngine } from './engine';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-htp]');
@@ -21,6 +22,12 @@ function init(root: HTMLElement) {
   const bestKey = 'hold-the-point:best';
   const howtoKey = 'hold-the-point:how-to-seen';
   const feel = createFeel();
+  let engine: Awaited<ReturnType<typeof loadPointingEngine>> = null;
+  let rustRound = false;
+  void loadPointingEngine().then(loaded => {
+    engine = loaded;
+    root.dataset.engineReady = loaded ? 'bevy' : 'browser';
+  });
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
     try {
@@ -78,6 +85,9 @@ function init(root: HTMLElement) {
     markHowto(); helpOpen = false; paused = false;
     releaseInput();
     game = G.createGame(G.LEVELS[levelIndex]);
+    rustRound = engine !== null;
+    if (rustRound) engine?.start(game.level);
+    root.dataset.engine = rustRound ? 'bevy' : 'browser';
     running = true; last = performance.now(); wasSat = false; wasInside = false; wasContact = false; lastAimCue = -Infinity; flash = null;
     root.dataset.playing = '1'; root.dataset.levels = '0';
     setOverlay(null);
@@ -245,7 +255,8 @@ function init(root: HTMLElement) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (running && !paused && game && !game.ended) {
-      G.step(game, {}, dt);
+      if (rustRound && engine) engine.step(game, dt);
+      else G.step(game, {}, dt);
       if (game.ended) {
         running = false; root.dataset.playing = '0';
         recordStars(game);

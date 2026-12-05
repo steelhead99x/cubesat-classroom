@@ -88,6 +88,7 @@ rustfmt --edition 2024 --check scripts/print-stl.rs
 "$patch_python" scripts/check-print-files.py
 
 echo "=== Site and Worker ==="
+bash scripts/classroom-games-wasm.sh --check
 if ! pick_node24; then
   echo "error: Node.js >= 22.23.4 is required for site/ and mobile/" >&2
   exit 1

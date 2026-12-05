@@ -9,7 +9,7 @@ import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // Every player subscribes to the other stations in the room, so a class can watch together.
 // Without a token (offline, not configured, relay unreachable) the game keeps working alone.
 import * as Moq from '@moq/net';
-import { connectRelay } from '../relay-connect';
+import { connectRelay, renewalDeadline } from '../relay-connect';
 
 export const GAME = 'hold-the-point';
 
@@ -110,8 +110,8 @@ export class ClassRoom {
       }
       if (!live()) return;
       try {
-        const expiresIn = token.expires * 1000 - Date.now();
-        await this.#session(token, Math.max(30_000, expiresIn - 30_000), live);
+        const renewAt = renewalDeadline(token);
+        await this.#session(token, renewAt, live);
         if (!live()) return;
         this.#retry = 0;
       } catch (error) {
@@ -166,7 +166,7 @@ export class ClassRoom {
     return body as Token;
   }
 
-  async #session(token: Token, lifetimeMs: number, live: () => boolean) {
+  async #session(token: Token, renewAt: number, live: () => boolean) {
     this.player = token.player;
     this.#ticket = token.ticket;
     this.callsign = token.callsign;
@@ -192,7 +192,7 @@ export class ClassRoom {
     void this.#discover(origin, token.player);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const renewal = new Promise<'renew'>(resolve => {
-      timeout = setTimeout(() => resolve('renew'), lifetimeMs);
+      timeout = setTimeout(() => resolve('renew'), Math.max(0, renewAt - performance.now()));
     });
     let result;
     try {

@@ -183,7 +183,7 @@ export function step(game, _input, dt) {
     game.batteryWh = 0;
     game.ended = true;
     game.won = false;
-    game.message = 'The 20 Wh pack hit empty. The CubeSat went silent.';
+    game.message = resultMessage(game);
     return game;
   }
 
@@ -236,19 +236,29 @@ export function step(game, _input, dt) {
     if (ok) {
       const margin = game.minBattery - SAFE_FRACTION;
       game.stars = margin >= 0.15 ? 3 : margin >= 0.08 ? 2 : 1;
-      const pct = Math.round(game.minBattery * 100);
-      game.message = `Lowest charge was ${pct}% on the 20 Wh pack, still above the 20% floor.`;
-    } else if (!beaconOk) {
-      game.message = 'The beacon was off too often, so the ground could not hear you.';
-    } else if (game.contacts < game.level.contacts) {
-      game.message = `You needed ${game.level.contacts} radio contact${game.level.contacts === 1 ? '' : 's'} while a station was in view, and got ${game.contacts}.`;
-    } else if (game.photos < game.level.photos) {
-      game.message = `You needed ${game.level.photos} photo${game.level.photos === 1 ? '' : 's'} in sunlight, and got ${game.photos}.`;
-    } else {
-      game.message = 'The pack dropped through the 20% floor and went to safe mode. Shed the radio in eclipse.';
     }
+    game.message = resultMessage(game);
   }
   return game;
+}
+
+export function resultMessage(game) {
+  const { level } = game;
+  if (game.batteryWh <= 0) return 'The 20 Wh pack hit empty. The CubeSat went silent.';
+  if (game.won) {
+    const pct = Math.round(game.minBattery * 100);
+    return `Lowest charge was ${pct}% on the 20 Wh pack, still above the 20% floor.`;
+  }
+  if (level.beaconRequired && game.beaconOnS < level.orbits * GAME_ORBIT_S * 0.8) {
+    return 'The beacon was off too often, so the ground could not hear you.';
+  }
+  if (game.contacts < level.contacts) {
+    return `You needed ${level.contacts} radio contact${level.contacts === 1 ? '' : 's'} while a station was in view, and got ${game.contacts}.`;
+  }
+  if (game.photos < level.photos) {
+    return `You needed ${level.photos} photo${level.photos === 1 ? '' : 's'} in sunlight, and got ${game.photos}.`;
+  }
+  return 'The pack dropped through the 20% floor and went to safe mode. Shed the radio in eclipse.';
 }
 
 export function starsFor(game) {

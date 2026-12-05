@@ -135,14 +135,19 @@ export function step(game, _input, dt) {
       const margin = game.holdS - level.holdS;
       game.stars = margin >= 8 ? 3 : margin >= 3 ? 2 : 1;
       if (game.peakAbs <= LIMIT_DEG + 2) game.stars = Math.max(game.stars, 3);
-      game.message = `You held the point for ${game.holdS.toFixed(1)} s inside ${LIMIT_DEG}°.`;
-    } else {
-      game.message = game.saturated
-        ? `The wheel filled up, and you only held ${game.holdS.toFixed(1)} s of the ${level.holdS} s needed.`
-        : `You held ${game.holdS.toFixed(1)} s inside ${LIMIT_DEG}°, and needed ${level.holdS} s. Pulse the other way before the error grows.`;
     }
+    game.message = resultMessage(game);
   }
   return game;
+}
+
+export function resultMessage(game) {
+  const held = game.holdS.toFixed(1);
+  if (game.won) return `You held the point for ${held} s inside ${LIMIT_DEG}°.`;
+  const goal = game.level.holdS;
+  return game.saturated
+    ? `The wheel filled up, and you only held ${held} s of the ${goal} s needed.`
+    : `You held ${held} s inside ${LIMIT_DEG}°, and needed ${goal} s. Pulse the other way before the error grows.`;
 }
 
 export function starsFor(game) {

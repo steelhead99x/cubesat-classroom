@@ -15,10 +15,10 @@ export const KNOB_SWEEP = 270;
 export const TUNE_DEGREES_PER_STEP = 18;
 
 export const TASKS = [
-  '1 of 3 · Tap ENGAGE to unmute the receiver.',
-  '2 of 3 · Select 2 m. Tune to 145.800 MHz in 5 kHz steps.',
-  '3 of 3 · Raise GAIN until the peaks clip. Then lower GAIN until the input meter reads 60–95%. Set LEVEL between 20% and 40%.',
-  'Complete · Write down the frequency, gain and level that worked.',
+  '1 of 3 · Press ENGAGE to turn on the receiver output.',
+  '2 of 3 · Set BAND to 2 m. Use − or + to reach 145.800 MHz, then press Check setting.',
+  '3 of 3 · Raise GAIN until the display says “clipping”. That means the input is too strong.',
+  'Bench setup complete. Write down your frequency, GAIN and LEVEL. Then choose Start a pass.',
 ];
 
 /** @param {string} band '2' or '70' @param {number} offset steps from the band's preset */
@@ -63,10 +63,11 @@ export function inputPercent(peak) {
  */
 export function check({ stage, engaged, tuned, sawClip, peak, level }) {
   if (stage >= 3) return { stage, feedback: '' };
+  const percent = inputPercent(peak);
   const pass = [
     engaged,
     engaged && tuned,
-    engaged && tuned && sawClip && peak >= 0.6 && peak <= 0.95 && level >= 20 && level <= 40,
+    engaged && tuned && sawClip && percent >= 60 && percent <= 95 && level >= 20 && level <= 40,
   ];
   if (pass[stage]) return { stage: stage + 1, feedback: 'Setting confirmed.' };
   const feedback = !engaged

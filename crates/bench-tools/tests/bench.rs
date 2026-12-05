@@ -337,7 +337,7 @@ fn invalid_frequency_axes_do_not_create_bins() {
         ("1e100", "1"),
     ] {
         let row = format!("date,time,{low},40,{step},1,-10,-20");
-        assert!(sweep::parse(&row).0.is_empty());
+        assert_eq!(sweep::parse(&row).0, Vec::<(f64, f64)>::new());
     }
 }
 

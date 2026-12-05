@@ -66,6 +66,10 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: site/package-lock.json
+      - name: Verify game WebAssembly matches Rust source
+        if: env.HAS_CLOUDFLARE == 'true'
+        working-directory: .
+        run: bash scripts/classroom-games-wasm.sh --check
       - if: env.HAS_CLOUDFLARE == 'true'
         run: npm ci && npm run build
       - name: Keep the quest guide's KV binding
