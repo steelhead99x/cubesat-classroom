@@ -354,6 +354,28 @@ fn finite_power_bins_survive_conversion_limits() {
 }
 
 #[test]
+fn sweep_commands_reject_overflowed_level_differences() {
+    let dir = scratch("out-of-range");
+    let (base, test, csv) = (
+        path(&dir, "base.csv"),
+        path(&dir, "test.csv"),
+        path(&dir, "response.csv"),
+    );
+    std::fs::write(&base, "d,t,0,30,10,1,-1.7e308,-1.7e308,-1.7e308\n").unwrap();
+    std::fs::write(&test, "d,t,0,30,10,1,-1.7e308,-1.7e308,1.7e308\n").unwrap();
+    label(&base, 0.0, 30.0, 10.0, 20.0);
+    label(&test, 0.0, 30.0, 10.0, 20.0);
+    for error in [
+        refused(|out| sweep::summary(std::slice::from_ref(&test), out)),
+        refused(|out| sweep::compare(&base, &test, false, out)),
+        refused(|out| sweep::response(&base, &test, &[], Some(&csv), false, out)),
+    ] {
+        assert!(error.contains("level difference is out of range"));
+    }
+    assert!(!std::path::Path::new(&csv).exists());
+}
+
+#[test]
 fn zero_power_bins() {
     // rtl_power writes -inf for a zero-power bin: it counts as 0 W, and a bin with zero
     // power in every sweep is skipped.

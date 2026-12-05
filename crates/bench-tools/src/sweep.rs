@@ -414,13 +414,22 @@ fn py_float(v: f64) -> String {
     }
 }
 
+fn finite_difference(db: f64) -> Result<f64, Fail> {
+    if db.is_finite() {
+        Ok(db)
+    } else {
+        fail("sweep level difference is out of range")
+    }
+}
+
 /// Noise floor and strongest signal of each file.
 ///
 /// # Errors
-/// If a file cannot be read.
+/// If a file cannot be read or its level difference is out of range.
 pub fn summary(files: &[String], out: &mut impl Write) -> Result<(), Fail> {
     for p in files {
         let s = stats(&load(p)?);
+        let above_floor = finite_difference(s.peak_above_floor_db)?;
         let m = sidecar(p);
         writeln!(
             out,
@@ -436,7 +445,7 @@ pub fn summary(files: &[String], out: &mut impl Write) -> Result<(), Fail> {
         writeln!(
             out,
             "  strongest {:.1} dB at {:.4} MHz, {:.1} dB above the floor",
-            s.peak_db, s.peak_mhz, s.peak_above_floor_db
+            s.peak_db, s.peak_mhz, above_floor
         )?;
     }
     Ok(())
@@ -446,7 +455,7 @@ pub fn summary(files: &[String], out: &mut impl Write) -> Result<(), Fail> {
 ///
 /// # Errors
 /// If a file cannot be read, the sweeps' settings differ (unless `force`), or they share
-/// no bins.
+/// no bins, or a level difference is out of range.
 pub fn compare(
     base_path: &str,
     test_path: &str,
@@ -455,7 +464,10 @@ pub fn compare(
 ) -> Result<(), Fail> {
     check_compatible(base_path, test_path, force)?;
     let rows = pair(&load(base_path)?, &load(test_path)?)?;
-    let diffs: Vec<f64> = rows.iter().map(|r| r.2 - r.1).collect();
+    let diffs: Vec<f64> = rows
+        .iter()
+        .map(|r| finite_difference(r.2 - r.1))
+        .collect::<Result<_, _>>()?;
     let rise = median(&diffs);
     let worst = max_by(&rows, |r| r.2 - r.1);
     writeln!(
@@ -491,7 +503,8 @@ pub fn compare(
 /// Insertion gain of a device: (noise through device) - (noise straight through).
 ///
 /// # Errors
-/// If a file cannot be read or written, or the sweeps do not line up.
+/// If a file cannot be read or written, the sweeps do not line up, or a level difference
+/// is out of range.
 pub fn response(
     reference: &str,
     dut: &str,
@@ -502,7 +515,10 @@ pub fn response(
 ) -> Result<(), Fail> {
     check_compatible(reference, dut, force)?;
     let rows = pair(&load(reference)?, &load(dut)?)?;
-    let resp: Vec<Point> = rows.iter().map(|&(fr, r, d)| (fr, d - r)).collect();
+    let resp: Vec<Point> = rows
+        .iter()
+        .map(|&(fr, r, d)| Ok((fr, finite_difference(d - r)?)))
+        .collect::<Result<_, Fail>>()?;
     if let Some(path) = csv_out {
         let mut text = csv_line(&["freq_mhz".into(), "response_db".into()]);
         for (fr, g) in &resp {

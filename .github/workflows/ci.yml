@@ -268,4 +268,4 @@ jobs:
           for script in docs/start.sh scripts/*.sh mcp/scripts/*.sh; do
             bash -n "$script"
           done
-      - run: shellcheck docs/start.sh scripts/*.sh
+      - run: shellcheck docs/start.sh scripts/*.sh mcp/scripts/*.sh
