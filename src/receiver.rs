@@ -56,9 +56,20 @@ impl Source {
         }
     }
 
+    /// Receive half-bandwidth of the simulated receiver: the pedal's filter is narrow, so a
+    /// learner has to retune to follow Doppler.
     fn default_passband_hz(self) -> f64 {
         match self {
             Self::Pedal => 1500.0,
+            Self::RtlSdrV4 => 3000.0,
+        }
+    }
+
+    /// How far from the tuned frequency the bridge looks for the signal in real sweeps. The
+    /// pedal's window is 4 kHz so it keeps the ISS's ±3.4 kHz Doppler shift on 2 m without a flag.
+    fn default_bridge_passband_hz(self) -> f64 {
+        match self {
+            Self::Pedal => 4000.0,
             Self::RtlSdrV4 => 3000.0,
         }
     }
@@ -673,7 +684,7 @@ pub(crate) struct BridgeArgs {
     #[arg(long)]
     gain_db: f64,
     /// Bins within this many Hz of the frequency count as signal; the rest set the noise floor.
-    /// Defaults to 1500 Hz for the pedal and 3000 Hz for the V4.
+    /// Defaults to 4000 Hz for the pedal (wide enough for ISS Doppler on 2 m) and 3000 Hz for the V4.
     #[arg(long)]
     passband_hz: Option<f64>,
     /// `received-rf` for an antenna, `hardware-bench` for a test source or load.
@@ -687,7 +698,7 @@ pub(crate) struct BridgeArgs {
 impl BridgeArgs {
     fn passband(&self) -> f64 {
         self.passband_hz
-            .unwrap_or(self.source.default_passband_hz())
+            .unwrap_or(self.source.default_bridge_passband_hz())
     }
 }
 
@@ -1197,14 +1208,13 @@ mod tests {
 
     #[test]
     fn bridge_counts_bins_inside_the_selected_receivers_passband() {
-        let row =
-            "2026-11-27, 18:30:05, 145798500, 145804500, 1000, 1, -45, -45, -45, -20, -45, -45";
+        let row = "2026-11-27, 18:30:05, 145798500, 145806500, 1000, 1, -45, -45, -45, -20, -45, -45, -45, -45";
         for (options, expected) in [
             (vec![], Contact::Acquired),
-            (vec!["--source", "pedal"], Contact::Idle),
+            (vec!["--source", "pedal"], Contact::Acquired),
             (
-                vec!["--source", "pedal", "--passband-hz", "3000"],
-                Contact::Acquired,
+                vec!["--source", "pedal", "--passband-hz", "1500"],
+                Contact::Idle,
             ),
         ] {
             let stats = from_rtl_power(
@@ -1217,6 +1227,28 @@ mod tests {
             )
             .unwrap();
             assert_eq!(stats.contact, expected);
+        }
+    }
+
+    #[test]
+    fn pedal_bridge_default_follows_iss_doppler_on_two_metres() {
+        // The strongest bin is 3.5 kHz above the published frequency, about the ISS's
+        // Doppler shift on 2 m just after rise.
+        let row = "2026-11-27, 18:30:05, 145799000, 145806000, 1000, 1, -45, -45, -45, -45, -20, -45, -45";
+        for (options, expected) in [
+            (vec![], Contact::Idle),
+            (vec!["--source", "pedal"], Contact::Acquired),
+        ] {
+            let stats = from_rtl_power(
+                row,
+                &bridge_args(&options),
+                &publisher(),
+                0,
+                &TimeZone::UTC,
+                None,
+            )
+            .unwrap();
+            assert_eq!(stats.contact, expected, "{options:?}");
         }
     }
 
