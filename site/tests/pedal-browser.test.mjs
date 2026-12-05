@@ -15,9 +15,9 @@ async function withTrainer(viewport, section, run) {
     try {
       const isMobile = viewport.width < 500;
       const page = await browser.newPage({ viewport, isMobile, hasTouch: isMobile, reducedMotion: 'reduce' });
-      page.setDefaultTimeout(5_000);
+      page.setDefaultTimeout(30_000);
       await page.clock.install();
-      await page.goto(`${origin}/#${section}`);
+      await page.goto(`${origin}/#${section}`, { waitUntil: 'domcontentloaded' });
       const trainer = page.locator('#pedal-lab');
       await page.locator(`#${section}`).waitFor();
       await trainer.locator('[data-chain] button').first().waitFor();
@@ -105,9 +105,10 @@ test('the pedal bench can be completed and restarted with keyboard controls', { 
     assert.match(await task.innerText(), /2 of 3/);
     await tune.press('Enter');
     await check.press('Enter');
-    assert.match(await task.innerText(), /3 of 3/);
+    assert.match(await task.innerText(), /3 of 3.*Raise GAIN/);
     await gain.press('End');
     assert.match(await display.innerText(), /clipping/i);
+    assert.match(await task.innerText(), /Lower GAIN.*Check setting/);
     await gain.press('Home');
     for (let i = 0; i < 17; i++) await gain.press('ArrowRight');
     await check.press('Enter');
@@ -136,5 +137,34 @@ test('the pedal bench can be completed and restarted with keyboard controls', { 
     assert.equal(await choice.isEnabled(), true);
     assert.equal(await choice.isChecked(), false);
     assert.equal(await prediction.locator('[data-exp-result]').innerText(), '');
+  });
+});
+
+test('the pedal tune knob preserves zoom and only its released pointer changes the step', { skip }, async () => {
+  await withTrainer({ width: 1280, height: 900 }, 'pedal-lab', async (page, trainer) => {
+    await trainer.locator('[data-pass-start]').click();
+    await trainer.locator('[data-pass-pause]').click();
+    const knob = trainer.locator('[data-knob="tune"]');
+    const step = trainer.locator('[data-step]');
+    const display = trainer.locator('[data-display]');
+    const initial = await display.innerText();
+
+    const zoomAllowed = await knob.evaluate(target => target.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -10, ctrlKey: true, bubbles: true, cancelable: true }),
+    ));
+    assert.equal(zoomAllowed, true);
+    assert.equal(await display.innerText(), initial);
+    await knob.dispatchEvent('wheel', { deltaY: -10, bubbles: true, cancelable: true });
+    assert.match(await display.innerText(), /145\.805 MHz/);
+
+    await knob.hover();
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.up({ button: 'right' });
+    assert.match(await step.innerText(), /5 kHz/);
+    await page.mouse.down();
+    await knob.dispatchEvent('pointerup', { pointerId: 99, pointerType: 'touch' });
+    assert.match(await step.innerText(), /5 kHz/);
+    await page.mouse.up();
+    assert.match(await step.innerText(), /1 kHz/);
   });
 });

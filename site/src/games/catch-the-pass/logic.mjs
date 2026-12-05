@@ -235,16 +235,24 @@ export function syncLiveTime(game, elapsed) {
 export function setSf(game, sf) {
   if (!SF[sf] || sf === game.sf) return;
   game.sf = sf;
+  updateLock(game);
   game.packet = freshPacket();
   game.events.push({ type: 'sf', sf });
+}
+
+/** Recompute the lock without advancing the pass or its current packet. */
+export function updateLock(game) {
+  const receiver = readReceiver(game);
+  game.snr = receiver.snr;
+  game.locked = game.snr >= SF[game.sf].minSnr;
+  return receiver;
 }
 
 /** Tells the satellite to send packets (on) or hold its transmitter to save battery (off). */
 export function setTransmit(game, on) {
   if (game.transmit === !!on) return;
   game.transmit = !!on;
-  game.snr = readReceiver(game).snr;
-  game.locked = game.snr >= SF[game.sf].minSnr;
+  updateLock(game);
   game.packet = freshPacket();
   game.events.push({ type: on ? 'tx-on' : 'tx-off' });
 }
@@ -285,10 +293,8 @@ export function step(game, input = {}, dt = 1 / 60) {
   if (!game.safe && game.battery < SAFE_AT) { game.safe = true; game.packet = freshPacket(); game.events.push({ type: 'safe' }); }
   if (game.safe && game.battery >= RESUME_AT) { game.safe = false; game.events.push({ type: 'resume' }); }
 
-  const rx = readReceiver(game);
-  game.snr = rx.snr;
+  const rx = updateLock(game);
   const sf = SF[game.sf];
-  game.locked = game.snr >= sf.minSnr;
   if (game.safe) game.safeS += dt;
   else if (!game.transmit) game.restS += dt;
   // A point every half second for the debrief chart (at most about 140 for the longest pass).

@@ -430,6 +430,9 @@ fn beacon(sequence: u64) -> BTreeMap<String, Reading> {
 }
 
 fn round1(x: f64) -> f64 {
+    if x.abs() > f64::MAX / 10.0 {
+        return x;
+    }
     (x * 10.0).round() / 10.0
 }
 
@@ -670,14 +673,22 @@ pub(crate) struct BridgeArgs {
     #[arg(long)]
     gain_db: f64,
     /// Bins within this many Hz of the frequency count as signal; the rest set the noise floor.
-    #[arg(long, default_value_t = 3000.0)]
-    passband_hz: f64,
+    /// Defaults to 1500 Hz for the pedal and 3000 Hz for the V4.
+    #[arg(long)]
+    passband_hz: Option<f64>,
     /// `received-rf` for an antenna, `hardware-bench` for a test source or load.
     #[arg(long, value_enum, default_value_t = RealLabel::ReceivedRf)]
     label: RealLabel,
     /// IANA time zone of the rtl_power log. Defaults to this computer's time zone.
     #[arg(long, value_parser = parse_rtl_power_tz)]
     rtl_power_tz: Option<TimeZone>,
+}
+
+impl BridgeArgs {
+    fn passband(&self) -> f64 {
+        self.passband_hz
+            .unwrap_or(self.source.default_passband_hz())
+    }
 }
 
 fn parse_rtl_power_tz(name: &str) -> Result<TimeZone, jiff::Error> {
@@ -710,7 +721,8 @@ fn from_rtl_power(
     };
     let tuned_hz = args.frequency_hz.unwrap_or(args.band.default_hz());
     let (bins, _) = bench_tools::sweep::parse(row);
-    let near = |f: f64| (f - tuned_hz as f64).abs() <= args.passband_hz;
+    let passband = args.passband();
+    let near = |f: f64| (f - tuned_hz as f64).abs() <= passband;
     let signal: Vec<f64> = bins.iter().filter(|b| near(b.0)).map(|b| b.1).collect();
     let rest: Vec<f64> = bins.iter().filter(|b| !near(b.0)).map(|b| b.1).collect();
     let peak = signal.iter().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -718,7 +730,9 @@ fn from_rtl_power(
         return None;
     }
     let noise = (!rest.is_empty()).then(|| bench_tools::util::median(&rest));
-    let snr_db = noise.map(|floor| peak - floor);
+    let snr_db = noise
+        .map(|floor| peak - floor)
+        .filter(|snr| snr.is_finite());
     Some(Stats {
         v: STATS_VERSION,
         seq: sequence,
@@ -799,7 +813,7 @@ pub(crate) async fn bridge(args: BridgeArgs) -> Result<()> {
         args.band
     );
     ensure!(
-        args.passband_hz.is_finite() && args.passband_hz > 0.0,
+        args.passband().is_finite() && args.passband() > 0.0,
         "--passband-hz must be finite and above 0"
     );
     ensure!(
@@ -1179,6 +1193,49 @@ mod tests {
         assert!((snr - 17.6).abs() < 0.3, "{snr}");
         assert!(st.elevation_deg.is_none() && st.doppler_hz.is_none());
         assert!(describe(&st).starts_with("[received RF]"));
+    }
+
+    #[test]
+    fn bridge_counts_bins_inside_the_selected_receivers_passband() {
+        let row =
+            "2026-11-27, 18:30:05, 145798500, 145804500, 1000, 1, -45, -45, -45, -20, -45, -45";
+        for (options, expected) in [
+            (vec![], Contact::Acquired),
+            (vec!["--source", "pedal"], Contact::Idle),
+            (
+                vec!["--source", "pedal", "--passband-hz", "3000"],
+                Contact::Acquired,
+            ),
+        ] {
+            let stats = from_rtl_power(
+                row,
+                &bridge_args(&options),
+                &publisher(),
+                0,
+                &TimeZone::UTC,
+                None,
+            )
+            .unwrap();
+            assert_eq!(stats.contact, expected);
+        }
+    }
+
+    #[test]
+    fn bridge_keeps_extreme_levels_finite_without_reporting_overflowed_snr() {
+        let row = "2026-11-27,18:30:05,145796000,145800000,1000,1,-1.7e308,1.7e308";
+        let stats = from_rtl_power(
+            row,
+            &bridge_args(&["--passband-hz", "2600"]),
+            &publisher(),
+            0,
+            &TimeZone::UTC,
+            None,
+        )
+        .unwrap();
+        assert_eq!(stats.level_db_rel, Some(1.7e308));
+        assert_eq!(stats.noise_db_rel, Some(-1.7e308));
+        assert_eq!(stats.snr_db, None);
+        assert_eq!(stats.contact, Contact::Idle);
     }
 
     #[test]

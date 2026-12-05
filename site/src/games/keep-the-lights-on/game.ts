@@ -1,9 +1,11 @@
+import { useGameShortcut } from '../keyboard';
 // Keep the Lights On: drawing, input and the level loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
 import { patch } from '../patches.mjs';
 import { icon } from '../icons.mjs';
 import { createFeel } from './feel';
+import { loadPowerEngine } from './engine';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-ktlo]');
@@ -17,6 +19,12 @@ function init(root: HTMLElement) {
   const bestKey = 'keep-the-lights-on:best';
   const howtoKey = 'keep-the-lights-on:how-to-seen';
   const feel = createFeel();
+  let engine: Awaited<ReturnType<typeof loadPowerEngine>> = null;
+  let rustRound = false;
+  void loadPowerEngine().then(loaded => {
+    engine = loaded;
+    root.dataset.engineReady = loaded ? 'bevy' : 'browser';
+  });
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
     try {
@@ -101,6 +109,9 @@ function init(root: HTMLElement) {
   function start() {
     markHowto(); helpOpen = false; paused = false;
     game = G.createGame(G.LEVELS[levelIndex]);
+    rustRound = engine !== null;
+    if (rustRound) engine?.start(game.level);
+    root.dataset.engine = rustRound ? 'bevy' : 'browser';
     running = true; last = performance.now();
     wasSunlit = game.sunlit; wasWindow = false; wasSafe = false; wasLow = false; lastContacts = 0; lastPhotos = 0; flash = null;
     setPlaying(true);
@@ -159,13 +170,15 @@ function init(root: HTMLElement) {
   function toggleLoad(id: keyof typeof G.LOADS) {
     if (!game || game.ended || game.safeMode || paused) return;
     const on = !game.loads[id];
-    G.setLoad(game, id, on);
+    if (rustRound && engine) engine.setLoad(game, id, on);
+    else G.setLoad(game, id, on);
     feel.load(on);
     paintHud();
   }
   function recover() {
     if (!game?.safeMode || paused) return;
-    G.recover(game);
+    if (rustRound && engine) engine.recover(game);
+    else G.recover(game);
     if (!game.safeMode) {
       wasSafe = false;
       feel.recover();
@@ -291,7 +304,7 @@ function init(root: HTMLElement) {
         <rect x="-9" y="10" width="18" height="3.5" fill="#183a31"/>
         <rect x="-9" y="10" width="${(18 * charge).toFixed(1)}" height="3.5" fill="${batColor}"/>
       </g>
-      ${g?.inContactWindow ? `<text x="${cx}" y="36" text-anchor="middle" fill="#ffd23f" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Station in view</text>` : ''}
+      ${g?.inContactWindow && !g.safeMode ? `<text x="${cx}" y="36" text-anchor="middle" fill="#ffd23f" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Station in view</text>` : ''}
       ${g?.safeMode ? `<text x="${cx}" y="36" text-anchor="middle" fill="#ff7979" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Safe mode</text>` : ''}
     `;
   }
@@ -322,7 +335,8 @@ function init(root: HTMLElement) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (running && !paused && game && !game.ended) {
-      G.step(game, {}, dt);
+      if (rustRound && engine) engine.step(game, dt);
+      else G.step(game, {}, dt);
       if (game.ended) {
         running = false;
         setPlaying(false);
@@ -370,10 +384,9 @@ function init(root: HTMLElement) {
     }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    if (!useGameShortcut(ev, root)) return;
     const key = ev.key;
     if (key === 'Enter') {
-      if (ev.target instanceof HTMLElement && ev.target.closest('button, a, summary')) return;
       ev.preventDefault();
       if (helpOpen) closeHelp();
       else if (!game || game.ended || !running) start();

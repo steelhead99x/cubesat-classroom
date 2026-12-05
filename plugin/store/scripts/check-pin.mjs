@@ -27,9 +27,12 @@ export const REWRITTEN = { '404a2073d0a4dd8914a04a5be29b53cee7e51dad': '5d4af302
  */
 export function pinProblems(sha, facts, listing) {
   const problems = [];
-  if (typeof sha !== 'string' || !SHA.test(sha)) return [`"${sha}" is not a full 40-character lowercase commit SHA`];
   const { pr } = facts;
-  if (!pr?.merged || !pr.merge_commit_sha) return [`#${PLUGIN_PR} is not merged yet, so there is nothing to pin. Merge it first (needs Kyle's OK).`];
+  const notMerged = `#${PLUGIN_PR} is not merged yet, so there is nothing to pin. Merge it first (needs Kyle's OK).`;
+  // No SHA was supplied and #145 has no merge commit to suggest: say why, not that `null` is malformed.
+  if (sha == null && (!pr?.merged || !pr.merge_commit_sha)) return [notMerged];
+  if (typeof sha !== 'string' || !SHA.test(sha)) return [`"${sha}" is not a full 40-character lowercase commit SHA`];
+  if (!pr?.merged || !pr.merge_commit_sha) return [notMerged];
   if (pr.base !== 'main') problems.push(`#${PLUGIN_PR} was merged into ${pr.base}, not main`);
   if (sha !== pr.merge_commit_sha) problems.push(`${sha} is not the merge commit of #${PLUGIN_PR} (${pr.merge_commit_sha}). Pin exactly that commit.`);
   if (!facts.onMain) problems.push(`${sha} is not on main on GitHub`);
@@ -57,13 +60,14 @@ async function facts(repo, sha, listing) {
   if (!prRes.ok) throw new Error(`GitHub answered ${prRes.status} for #${PLUGIN_PR}`);
   const p = await prRes.json();
   const pr = { merged: p.merged === true, merge_commit_sha: p.merged ? (REWRITTEN[p.merge_commit_sha] ?? p.merge_commit_sha) : null, base: p.base?.ref };
-  if (!sha) return { pr };
-  // `sha` is on main when comparing it to main shows main as identical or ahead.
-  const cmp = await gh(`${repo}/compare/${sha}...main`);
+  const ref = sha ?? pr.merge_commit_sha;
+  if (!ref || !SHA.test(ref)) return { pr };
+  // The candidate is on main when comparing it to main shows main as identical or ahead.
+  const cmp = await gh(`${repo}/compare/${ref}...main`);
   const onMain = cmp.ok && ['identical', 'ahead'].includes((await cmp.json()).status);
   const files = {};
   for (const name of ['plugin.json', '.mcp.json']) {
-    const r = await gh(`${repo}/contents/${listing.pluginPathInRepo}/${name}?ref=${sha}`);
+    const r = await gh(`${repo}/contents/${listing.pluginPathInRepo}/${name}?ref=${ref}`);
     if (r.ok) files[name] = Buffer.from((await r.json()).content ?? '', 'base64').toString('utf8');
   }
   return { pr, onMain, files };
@@ -73,16 +77,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const listing = JSON.parse(fs.readFileSync(path.join(root, 'listing.json'), 'utf8'));
   const repo = new URL(listing.repo).pathname.replace(/^\/|\.git$/g, '');
-  const sha = process.argv[2];
-  const f = await facts(repo, sha, listing);
-  if (!sha) {
-    if (!f.pr.merged) { console.log(`#${PLUGIN_PR} is not merged yet. There is no SHA to pin.`); process.exit(1); }
-    console.log(`Pin this SHA (the merge commit of #${PLUGIN_PR}): ${f.pr.merge_commit_sha}`);
-    console.log(`Then check it: node plugin/store/scripts/check-pin.mjs ${f.pr.merge_commit_sha}`);
-    process.exit(0);
-  }
+  const supplied = process.argv[2];
+  const f = await facts(repo, supplied, listing);
+  const sha = supplied ?? f.pr.merge_commit_sha;
   const problems = pinProblems(sha, f, listing);
   for (const p of problems) console.log(`FAIL  ${p}`);
-  console.log(problems.length ? `\nDo not submit with ${sha}.` : `ok    ${sha} is the #${PLUGIN_PR} merge commit on main, and its plugin folder matches the listing.`);
+  if (problems.length) console.log('\nNo verified store pin.');
+  else if (supplied === undefined) console.log(`Pin this SHA (the verified merge commit of #${PLUGIN_PR}): ${sha}`);
+  else console.log(`ok    ${sha} is the #${PLUGIN_PR} merge commit on main, and its plugin folder matches the listing.`);
   process.exit(problems.length ? 1 : 0);
 }

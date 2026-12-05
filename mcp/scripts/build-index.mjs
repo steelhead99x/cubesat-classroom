@@ -44,7 +44,7 @@ for (const file of walk(dist)) {
 const DROP = new Set(['script', 'style', 'svg', 'noscript', 'template', 'nav', 'header', 'footer', 'canvas', 'iframe', 'button', 'input', 'select', 'textarea', 'form', 'dialog', 'video', 'audio', 'picture', 'img']);
 const BLOCK = new Set(['p', 'div', 'section', 'article', 'aside', 'main', 'figure', 'figcaption', 'blockquote', 'dl', 'ul', 'ol', 'table', 'tr', 'details', 'summary', 'pre', 'hr', 'br']);
 
-function toMarkdown(node, links) {
+function toMarkdown(node, links, pageUrl) {
   let s = '';
   for (const child of node.childNodes) {
     if (child.nodeType === 3) { s += child.text.replace(/\s+/g, ' '); continue; }
@@ -54,7 +54,7 @@ function toMarkdown(node, links) {
     if (child.getAttribute('aria-hidden') === 'true' || child.hasAttribute('hidden')) continue;
     const cls = child.getAttribute('class') ?? '';
     if (/\bsr-only\b/.test(cls) && tag === 'span') continue;
-    const inner = toMarkdown(child, links);
+    const inner = toMarkdown(child, links, pageUrl);
     if (/^h[1-6]$/.test(tag)) s += `\n\n${'#'.repeat(Number(tag[1]))} ${inner.trim()}\n\n`;
     else if (tag === 'li') s += `\n- ${inner.trim()}`;
     else if (tag === 'dt') s += `\n\n**${inner.trim()}**`;
@@ -64,7 +64,7 @@ function toMarkdown(node, links) {
     else if (tag === 'strong' || tag === 'b') s += inner.trim() ? `**${inner.trim()}** ` : '';
     else if (tag === 'code') s += '`' + inner.trim() + '`';
     else if (tag === 'a') {
-      const href = absolute(child.getAttribute('href'));
+      const href = absolute(child.getAttribute('href'), pageUrl);
       if (href && inner.trim()) links.push({ text: inner.trim().slice(0, 120), href });
       s += ` ${inner} `;
     } else if (BLOCK.has(tag)) s += `\n${inner}\n`;
@@ -73,9 +73,9 @@ function toMarkdown(node, links) {
   return s;
 }
 
-function absolute(href) {
+function absolute(href, base) {
   if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:')) return null;
-  try { return new URL(href, ORIGIN + '/').href; } catch { return null; }
+  try { return new URL(href, base).href; } catch { return null; }
 }
 
 function tidy(md) {
@@ -96,7 +96,7 @@ for (const path of paths) {
   const root = parseHtml(readFileSync(file, 'utf8'), { comment: false, blockTextElements: { script: false, style: false, pre: true } });
   const main = /** @type {any} */ (root.querySelector('main') ?? root.querySelector('body'));
   const links = [];
-  const text = cleanText(tidy(toMarkdown(main, links))).slice(0, MAX_PAGE_CHARS);
+  const text = cleanText(tidy(toMarkdown(main, links, ORIGIN + path))).slice(0, MAX_PAGE_CHARS);
   const title = cleanText(root.querySelector('title')?.text ?? path).replace(/\s*\|\s*CubeSat Classroom$/, '');
   const description = cleanText(root.querySelector('meta[name="description"]')?.getAttribute('content') ?? '');
   const headings = main.querySelectorAll('h1, h2, h3').map(h => cleanText(h.text).trim()).filter(Boolean).slice(0, 40);
@@ -133,7 +133,7 @@ for (const name of readdirSync(questDir).filter(f => f.endsWith('.md')).sort()) 
       why: stripMd(answers.byQuest?.[id]?.why?.[level] ?? ''),
     };
   }
-  const tool = data.tool ? { name: data.tool.name, url: absolute(data.tool.href), note: stripMd(data.tool.note) } : null;
+  const tool = data.tool ? { name: data.tool.name, url: absolute(data.tool.href, ORIGIN + path), note: stripMd(data.tool.note) } : null;
   quests.push({ id, path, url: ORIGIN + path, title: data.title, patch: data.patch, order: data.order, summary: stripMd(data.summary), minutes: data.minutes, skill: data.skill, tool, levels });
 }
 quests.sort((a, b) => a.order - b.order);
@@ -189,7 +189,7 @@ const parts = [];
     if (!h2) continue;
     const items = section.querySelectorAll('dl > div').map(row => {
       const a = row.querySelector('dt a');
-      return { name: cleanText(row.querySelector('dt')?.text ?? '').trim(), url: absolute(a?.getAttribute('href')), note: cleanText(row.querySelector('dd')?.text ?? '').trim() };
+      return { name: cleanText(row.querySelector('dt')?.text ?? '').trim(), url: absolute(a?.getAttribute('href'), ORIGIN + '/hardware/'), note: cleanText(row.querySelector('dd')?.text ?? '').trim() };
     }).filter(i => i.name);
     const extra = section.querySelectorAll('p').map(p => cleanText(p.text).trim()).filter(t => /you('|’)ll also need|you will also need|you need/i.test(t))
       .flatMap(t => t.split(/(?<=\.)\s+/).filter(x => /need/i.test(x)));

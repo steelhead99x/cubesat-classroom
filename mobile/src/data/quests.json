@@ -424,7 +424,7 @@
     },
     "professional": {
       "steps": [
-        "In `keep-the-lights-on/logic.mjs`, find solar power and the load watts.",
+        "In `crates/classroom-games/src/power.rs`, find `SOLAR_WATTS` and `LOAD_WATTS`.",
         "Calculate net watts with just the beacon, then with the beacon and radio. Do both for sunlight and eclipse."
       ],
       "check": "Four values in watts.",
@@ -500,7 +500,7 @@
     },
     "professional": {
       "steps": [
-        "Find `H_MAX` and `T_WHEEL` in `hold-the-point/logic.mjs`. Divide momentum capacity by torque.",
+        "Find `MOMENTUM_LIMIT` and `WHEEL_TORQUE` in `crates/classroom-games/src/lib.rs`. Divide momentum capacity by torque.",
         "On **Don’t fill the wheel**, watch how long a full command takes to fill the wheel."
       ],
       "check": "A calculated time and an observation in seconds.",
