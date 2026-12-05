@@ -10,6 +10,7 @@ import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // Without a token (offline, not configured, relay unreachable) the game keeps working alone.
 import * as Moq from '@moq/net';
 import { connectRelay, renewalDeadline } from '../relay-connect';
+import { stationHeartbeat } from '../station-heartbeat';
 
 export const GAME = 'pick-the-orbit';
 
@@ -74,7 +75,11 @@ export class ClassRoom {
   #station?: Moq.Track.Producer;
   #eventsTrack?: Moq.Track.Producer;
   #peers = new Map<string, () => void>();
-  #lastSent = 0;
+  #stationUpdates = stationHeartbeat<Omit<StationState, 'cs'>>(state => {
+    if (this.#station && this.status === 'live') {
+      this.#crypto.writeLatest(this.#station, { ...state, cs: this.callsign }, this.#publisher, 'station');
+    }
+  });
   #retry = 0;
   /** Each start() is one attempt; stop() or a newer start() makes older attempts give up. */
   #gen = 0;
@@ -172,7 +177,7 @@ export class ClassRoom {
     this.callsign = token.callsign;
     const origin = new Moq.Origin.Producer();
     const connection = await connectRelay({
-      url: new URL(token.url), publish: origin.consume(), consume: origin, signal: AbortSignal.timeout(6_000),
+      url: new URL(token.url), publish: origin.consume(), consume: origin, signal: this.#abort?.signal,
     }).catch(error => { try { origin.close(); } catch { /* already closed */ } throw error; });
     if (!live()) {
       try { connection.close(); } catch { /* already closed */ }
@@ -257,10 +262,7 @@ export class ClassRoom {
   /** Publishes this station's state, at most five times a second. */
   sendStation(state: Omit<StationState, 'cs'>, force = false) {
     if (!this.#station || this.status !== 'live') return;
-    const now = performance.now();
-    if (!force && now - this.#lastSent < 200) return;
-    this.#lastSent = now;
-    this.#crypto.write(this.#station, { ...state, cs: this.callsign }, this.#publisher, 'station');
+    this.#stationUpdates.update(state, force);
   }
 
   sendEvent(note: ClassEvent) {
@@ -268,6 +270,7 @@ export class ClassRoom {
   }
 
   #cleanup() {
+    this.#stationUpdates.stop();
     this.#crypto.stopProof();
     for (const [id, close] of this.#peers) { close(); this.#events.leave(id); }
     this.#peers.clear();

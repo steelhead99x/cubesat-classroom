@@ -144,9 +144,9 @@ function init(root: HTMLElement) {
   }
   function closeHelp() {
     helpOpen = false; markHowto();
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(idleCard()); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
+    if (!game) { setOverlay(idleCard()); paintHud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); paintHud(); return; }
     resume();
   }
   function recordStars(g: Game) {
@@ -230,7 +230,7 @@ function init(root: HTMLElement) {
     rec.hidden = !g?.safeMode || g.ended;
     rec.disabled = !g || !g.safeMode || g.ended || paused || g.batteryWh / G.BATTERY_WH < G.SAFE_FRACTION + G.RECOVER_MARGIN;
     const pauseBtn = $('[data-pause]') as HTMLButtonElement;
-    pauseBtn.textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
+    pauseBtn.textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     pauseBtn.disabled = false;
     publish();
   }
@@ -361,7 +361,8 @@ function init(root: HTMLElement) {
     levelIndex = i; showIdle(); paintLevels();
   }));
   $('[data-pause]').addEventListener('click', () => {
-    if (!game || game.ended || !running) start();
+    if (helpOpen) closeHelp();
+    else if (!game || game.ended || !running) start();
     else if (paused) resume();
     else pause();
   });
@@ -450,7 +451,7 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
+    const board = page.querySelector('[data-class-board]');
     const total = page.querySelector('[data-class-total]');
     const feedEl = page.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
@@ -459,7 +460,7 @@ function init(root: HTMLElement) {
     const local = snapshot();
     const crew = [local, ...peers.values()].filter(s => s.level === local.level);
     const { shooting: first, relaying: second, paired } = G.crewGoal(crew);
-    const result = root.querySelector('[data-crew-result]');
+    const result = page.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
       ? (paired ? 'One station is shooting, another is relaying over a ground station.' : `Same mission: ${crew.length} station${crew.length === 1 ? '' : 's'}. Camera in sunlight: ${first.length}. Radio on in a contact window: ${second.length}.`)
       : 'Join the live class to try the team goal.';

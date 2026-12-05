@@ -11,9 +11,9 @@ export const RELEASE_EVENTS = ['pointerup', 'pointercancel', 'lostpointercapture
 /**
  * @param {EventTarget & { setPointerCapture?: (id: number) => void, releasePointerCapture?: (id: number) => void, hasPointerCapture?: (id: number) => boolean }} stage
  * @param {EventTarget} win  window (blur) — and, if it has one, its document (visibilitychange)
- * @param {{ onHold: (ev: any) => void, onRelease: () => void, doc?: EventTarget & { visibilityState?: string } }} handlers
+ * @param {{ onHold: (ev: any) => void, onRelease: () => void, canHold?: () => boolean, doc?: EventTarget & { visibilityState?: string } }} handlers
  */
-export function bindStageHold(stage, win, { onHold, onRelease, doc }) {
+export function bindStageHold(stage, win, { onHold, onRelease, canHold, doc }) {
   let holding = false;
   let pointerId = null;
   const release = () => {
@@ -26,7 +26,7 @@ export function bindStageHold(stage, win, { onHold, onRelease, doc }) {
     onRelease();
   };
   stage.addEventListener('pointerdown', (ev) => {
-    if (holding || ev.isPrimary === false || (ev.button != null && ev.button !== 0)) return;
+    if (holding || canHold?.() === false || ev.isPrimary === false || (ev.button != null && ev.button !== 0)) return;
     ev.preventDefault?.();
     holding = true;
     pointerId = ev.pointerId;

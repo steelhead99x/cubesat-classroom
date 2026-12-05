@@ -101,9 +101,9 @@ function init(root: HTMLElement) {
   function openHelp() { feel.stop(); afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) { releaseInput(); paused = true; } setOverlay(helpCard()); paintHud(); }
   function closeHelp() {
     helpOpen = false; markHowto();
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(idleCard()); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
+    if (!game) { setOverlay(idleCard()); paintHud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); paintHud(); return; }
     resume();
   }
   function recordStars(g: Game) {
@@ -126,6 +126,7 @@ function init(root: HTMLElement) {
   function cmd(v: number) { if (game && !game.ended && !paused) { G.setCommand(game, v); paintHud(); } }
   let assistivePulse: number | undefined;
   function releaseInput() {
+    if (stageHold.holding) stageHold.release();
     pointerHold = false;
     keys.clear();
     window.clearTimeout(assistivePulse);
@@ -165,7 +166,7 @@ function init(root: HTMLElement) {
       btn.setAttribute('aria-pressed', String(Math.abs(v - (g?.command ?? 0)) < 0.15 && (v !== 0 || Math.abs(g?.command ?? 0) < 0.15)));
       btn.disabled = !g || g.ended || paused;
     });
-    ($('[data-pause]') as HTMLButtonElement).textContent = running && !paused && g && !g.ended ? 'Pause' : 'Start';
+    ($('[data-pause]') as HTMLButtonElement).textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     publish();
   }
 
@@ -270,7 +271,7 @@ function init(root: HTMLElement) {
   }
 
   levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; showIdle(); paintLevels(); }));
-  $('[data-pause]').addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
+  $('[data-pause]').addEventListener('click', () => { if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   $('[data-mute]').addEventListener('click', toggleSound);
@@ -299,8 +300,9 @@ function init(root: HTMLElement) {
     });
   }
   svg.style.touchAction = 'none';
-  bindStageHold(svg, window, {
+  const stageHold = bindStageHold(svg, window, {
     doc: document,
+    canHold: () => running && !paused && !helpOpen,
     onHold: (ev: PointerEvent) => { pointerHold = true; stickFromEvent(ev); },
     onRelease: () => { releaseInput(); paintHud(); },
   });
@@ -361,7 +363,7 @@ function init(root: HTMLElement) {
   function renderClassBoard() {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
-    const board = root.querySelector('[data-class-board]');
+    const board = page.querySelector('[data-class-board]');
     const total = page.querySelector('[data-class-total]');
     const feedEl = page.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
@@ -372,7 +374,7 @@ function init(root: HTMLElement) {
     const first = crew.filter(s => s.command !== 0 && s.command * s.errorDeg > 0);
     const second = crew.filter(s => s.inContact && Math.abs(s.errorDeg) <= 3 && !s.saturated);
     const paired = first.length > 0 && second.length > 0 && (first.length + second.length > 2 || first[0] !== second[0]);
-    const result = root.querySelector('[data-crew-result]');
+    const result = page.querySelector('[data-crew-result]');
     if (result) result.textContent = classroom?.status === 'live'
       ? (paired ? 'One station is inside 8°, another still has wheel room' : `Same mission: ${crew.length} station(s). First role: ${first.length} · second role: ${second.length}`)
       : 'Join the live class to try the team goal.';

@@ -1,6 +1,9 @@
 // The invite key lives in the URL fragment so the site and token endpoint never receive it.
 const keys = new Map<string, Promise<CryptoKey>>();
+type RoomWriter = { writeJson(data: unknown): unknown };
+type SnapshotQueue = { next?: () => Promise<void>; drained: Promise<void> };
 const queues = new WeakMap<object, Promise<unknown>>();
+const latestQueues = new WeakMap<RoomWriter, SnapshotQueue>();
 const encoder = new TextEncoder();
 const FRESHNESS_MS = 45_000;
 const CONTROL_PAYLOAD_MAX = 1_024;
@@ -197,8 +200,12 @@ export function roomCrypto() {
       }
       return readRoomJson(track, hex, context(sender, name), received, now, save, subscription, proof);
     },
-    write: (track: { writeJson(data: unknown): unknown }, data: unknown, sender: string, name: string) =>
+    write: (track: RoomWriter, data: unknown, sender: string, name: string) =>
       writeRoomJson(track, data, hex, context(sender, name), now, ++sequence),
+    // A dedicated full-snapshot track may skip intermediate states. Keep commands, results,
+    // and proofs on ordered tracks using write(), so they are never replaced.
+    writeLatest: (track: RoomWriter, data: unknown, sender: string, name: string) =>
+      writeLatestRoomJson(track, data, hex, context(sender, name), now, ++sequence),
   };
 }
 async function readRoomJson(track: { readJson(): Promise<unknown> }, hex: string | null, context: string, received: Map<string, [number, number]>, now: () => number, save: () => void, subscription: { since: number; highest: number }, proof?: { ready: Promise<void>; floor(): number | undefined }) {
@@ -236,17 +243,47 @@ async function decryptFrame(msg: unknown, hex: string, context: string, maxPaylo
   } catch { return null; }
 }
 
-function writeRoomJson(track: { writeJson(data: unknown): unknown }, data: unknown, hex: string | null, context: string, now: () => number, sequence: number) {
-  if (hex === null) return track.writeJson(data);
-  const json = JSON.stringify(data);
-  const encode = (bytes: Uint8Array) => btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
-  const pending = (queues.get(track) ?? Promise.resolve()).then(async () => {
+async function writeEncryptedRoomJson(track: RoomWriter, json: string, hex: string, context: string, now: () => number, sequence: number) {
+  try {
     const sentAt = Math.floor(now());
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const additionalData = encoder.encode(JSON.stringify([context, sequence, sentAt]));
     const cipher = await crypto.subtle.encrypt({ additionalData, name: 'AES-GCM', iv }, await key(hex), encoder.encode(json));
+    const encode = (bytes: Uint8Array) => btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
     track.writeJson({ iv: encode(iv), payload: encode(new Uint8Array(cipher)), sequence, sentAt });
-  }).catch(() => { /* Discard an unsent frame. A private room never falls back to plaintext. */ });
+  } catch { /* Discard an unsent frame. A private room never falls back to plaintext. */ }
+}
+
+function writeRoomJson(track: RoomWriter, data: unknown, hex: string | null, context: string, now: () => number, sequence: number) {
+  if (hex === null) return track.writeJson(data);
+  const json = JSON.stringify(data);
+  const pending = (queues.get(track) ?? Promise.resolve()).then(() =>
+    writeEncryptedRoomJson(track, json, hex, context, now, sequence));
   queues.set(track, pending);
   return pending;
+}
+
+function writeLatestRoomJson(track: RoomWriter, data: unknown, hex: string | null, context: string, now: () => number, sequence: number) {
+  if (hex === null) return track.writeJson(data);
+  // Capture the sample while its caller still owns it. Only one serialized snapshot can
+  // wait while the active one encrypts, even if the browser pauses crypto for a while.
+  const json = JSON.stringify(data);
+  const send = () => writeEncryptedRoomJson(track, json, hex, context, now, sequence);
+  const active = latestQueues.get(track);
+  if (active) {
+    active.next = send;
+    return active.drained;
+  }
+  const queue: SnapshotQueue = { next: send, drained: Promise.resolve() };
+  latestQueues.set(track, queue);
+  queue.drained = (async () => {
+    let snapshot = queue.next;
+    while (snapshot) {
+      queue.next = undefined;
+      await snapshot();
+      snapshot = queue.next;
+    }
+    latestQueues.delete(track);
+  })();
+  return queue.drained;
 }
