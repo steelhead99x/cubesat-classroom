@@ -152,9 +152,11 @@ pub fn blocks(installer: &str, prompt: &str) -> Vec<Block> {
         ),
     ]));
     out.push(h2("1. Start the station"));
-    out.push(para(Rich::new().b("With a real-time intelligence assistant.").t(
-        " Copy this prompt into Claude, Codex, Grok, or another assistant.",
-    )));
+    out.push(para(
+        Rich::new()
+            .b("With a real-time intelligence assistant.")
+            .t(" Copy this prompt into Claude, Codex, Grok, or another assistant."),
+    ));
     out.push(Block::Para {
         style: Style {
             size: 8.5,

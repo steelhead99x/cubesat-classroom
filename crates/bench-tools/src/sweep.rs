@@ -51,7 +51,9 @@ pub type Point = (f64, f64);
 /// zero power and counts as 0 W.
 #[must_use]
 pub fn parse(text: &str) -> (Vec<Point>, usize) {
-    let mut acc: BTreeMap<i64, (f64, u32)> = BTreeMap::new();
+    // Keep each sum scaled to its strongest sample so finite dB values stay
+    // representable without converting their absolute power to watts.
+    let mut acc: BTreeMap<i64, (f64, f64, u32)> = BTreeMap::new();
     for row in csv_rows(text) {
         if row.len() < 7 || row[0].starts_with('#') {
             continue;
@@ -60,6 +62,9 @@ pub fn parse(text: &str) -> (Vec<Point>, usize) {
         else {
             continue;
         };
+        if !lo.is_finite() || lo < 0.0 || !step.is_finite() || step <= 0.0 {
+            continue;
+        }
         let values: Result<Vec<f64>, _> = row[6..]
             .iter()
             .map(|v| {
@@ -78,21 +83,26 @@ pub fn parse(text: &str) -> (Vec<Point>, usize) {
             if db.is_nan() || db == f64::INFINITY {
                 continue;
             }
-            let fr = (lo + (i as f64 + 0.5) * step).round_ties_even() as i64;
-            let entry = acc.entry(fr).or_insert((0.0, 0));
-            entry.0 += if db == f64::NEG_INFINITY {
-                0.0
-            } else {
-                10f64.powf(db / 10.0)
-            };
-            entry.1 += 1;
+            let centre = (lo + (i as f64 + 0.5) * step).round_ties_even();
+            if centre >= i64::MAX as f64 {
+                continue;
+            }
+            let fr = centre as i64;
+            let (peak, sum, count) = acc.entry(fr).or_insert((f64::NEG_INFINITY, 0.0, 0));
+            if db > *peak {
+                *sum = *sum * 10f64.powf((*peak - db) / 10.0) + 1.0;
+                *peak = db;
+            } else if db.is_finite() {
+                *sum += 10f64.powf((db - *peak) / 10.0);
+            }
+            *count += 1;
         }
     }
     let total = acc.len();
     let pts: Vec<Point> = acc
         .into_iter()
-        .filter(|(_, (s, _))| *s > 0.0)
-        .map(|(fr, (s, n))| (fr as f64, 10.0 * (s / f64::from(n)).log10()))
+        .filter(|(_, (peak, _, _))| peak.is_finite())
+        .map(|(fr, (peak, sum, count))| (fr as f64, peak + 10.0 * (sum / f64::from(count)).log10()))
         .collect();
     let dropped = total - pts.len();
     (pts, dropped)

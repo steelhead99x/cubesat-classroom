@@ -354,9 +354,9 @@
   .game-page .stage .overlay .card:has(> .patch) > h3 { justify-self: start; margin: 0; }
   .game-page .stage .overlay .card:has(> .patch) > :is(p, .row) { grid-column: 1 / -1; }
 }
-/* Let the opening brief size its own stage on narrow phones. Gameplay resumes the
+/* Let the opening brief size its own stage on small screens. Gameplay resumes the
    normal aspect ratio when the learner dismisses the brief. */
-@media (max-width: 640px) and (orientation: portrait) {
+@media (max-width: 640px) and (orientation: portrait), (max-height: 540px) and (orientation: landscape) {
   .game-page .play-layout .stage:has(.overlay:not([hidden]) .card > .patch) {
     aspect-ratio: auto;
     height: auto;

@@ -327,6 +327,33 @@ fn sparse_bins_and_incomplete_labels() {
 }
 
 #[test]
+fn invalid_frequency_axes_do_not_create_bins() {
+    for (low, step) in [
+        ("NaN", "10"),
+        ("-1", "10"),
+        ("0", "inf"),
+        ("0", "0"),
+        ("0", "-1"),
+        ("1e100", "1"),
+    ] {
+        let row = format!("date,time,{low},40,{step},1,-10,-20");
+        assert!(sweep::parse(&row).0.is_empty());
+    }
+}
+
+#[test]
+fn finite_power_bins_survive_conversion_limits() {
+    let (points, dropped) = sweep::parse(
+        "d,t,0,30,10,1,4000,-4000,-inf\n\
+         d,t,0,30,10,1,-inf,-4000,-inf\n",
+    );
+    assert_eq!(dropped, 1);
+    assert_eq!(points.len(), 2);
+    assert!((points[0].1 - (4000.0 - 10.0 * 2f64.log10())).abs() < 0.01);
+    assert!((points[1].1 + 4000.0).abs() < 0.01);
+}
+
+#[test]
 fn zero_power_bins() {
     // rtl_power writes -inf for a zero-power bin: it counts as 0 W, and a bin with zero
     // power in every sweep is skipped.

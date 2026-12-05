@@ -35,3 +35,9 @@ test('no secrets, keys or private data in the index', () => {
 test('no hidden or control characters survive into the index', () => {
   assert.doesNotMatch(raw, /[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/);
 });
+
+test('relative glossary links resolve from the published article', () => {
+  const page = index.pages.find(p => p.path === '/wiki/915-mhz/');
+  assert.ok(page.links.some(link => link.href === 'https://cubesatclass.org/wiki/lora/'));
+  assert.ok(!page.links.some(link => link.href === 'https://cubesatclass.org/lora/'));
+});

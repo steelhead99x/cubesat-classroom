@@ -161,6 +161,11 @@ test('Balloon Watch plots only revealed desk readings and clears the last point 
     const points = () => page.locator('[data-trend]').evaluate(line => Array.from(line.points, p => [p.x, p.y]));
     await practice.click();
     const preview = await points();
+    const first = parseFloat(await page.locator('[data-sample-first]').textContent());
+    const second = parseFloat(await page.locator('[data-sample-second]').textContent());
+    const span = Math.max(14, Math.abs(second - first));
+    assert.equal(await page.locator('[data-trend-scale]').textContent(),
+      `Grid lines (hPa), top to bottom: ${first + span}, ${first}, ${first - span}.`);
     assert.equal(preview.length, 2);
     assert.ok(preview[1][1] > preview[0][1], 'falling pressure moves down the graph');
     await page.locator('[data-predict] input').fill('995');
@@ -178,21 +183,29 @@ test('Balloon Watch plots only revealed desk readings and clears the last point 
   }
 });
 
-test('the Read the Beacon opening brief fits its stage on a phone', { skip: !ready }, async () => {
+test('game opening briefs fit their stages on portrait and landscape phones', { skip: !ready }, async () => {
   const { chromium } = await import('playwright-core');
   const { origin, close } = await serveDist();
   const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    await page.goto(origin + '/games/read-the-beacon/');
-    const stage = page.locator('.stage');
-    const start = stage.locator('[data-act="start"]');
-    await start.waitFor();
-    const box = await stage.boundingBox();
-    const button = await start.boundingBox();
-    assert.ok(button.y + button.height <= box.y + box.height + 1, 'the whole Start button fits');
-    await start.click();
-    await start.waitFor({ state: 'hidden' });
+    const page = await browser.newPage();
+    for (const [width, height] of [[390, 844], [568, 320], [667, 375]]) {
+      await page.setViewportSize({ width, height });
+      for (const game of ['read-the-beacon', 'make-the-link', 'hold-the-point']) {
+        await page.goto(origin + '/games/' + game + '/');
+        const stage = page.locator('.stage');
+        const start = stage.locator('[data-act="start"]');
+        await start.waitFor();
+        const box = await stage.boundingBox();
+        const button = await start.boundingBox();
+        assert.ok(button.y >= box.y && button.y + button.height <= box.y + box.height + 1,
+          `${game} at ${width}×${height}: the whole Start button fits`);
+        assert.ok(await stage.locator('.overlay').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+          `${game} at ${width}×${height}: the briefing fits without inner scrolling`);
+        await start.click();
+        await start.waitFor({ state: 'hidden' });
+      }
+    }
   } finally {
     await browser.close();
     await close();

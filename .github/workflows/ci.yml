@@ -264,5 +264,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: bash -n docs/start.sh scripts/*.sh
+      - run: |
+          for script in docs/start.sh scripts/*.sh mcp/scripts/*.sh; do
+            bash -n "$script"
+          done
       - run: shellcheck docs/start.sh scripts/*.sh

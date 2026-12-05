@@ -63,6 +63,7 @@ function plotPressure(values: number[]) {
     const y = 29 - 24 * (value - first) / span;
     return `${50 + index * 100},${y}`;
   });
+  get('[data-trend-scale]').textContent = `Grid lines (hPa), top to bottom: ${first + span}, ${first}, ${first - span}.`;
   line.setAttribute('points', points.join(' '));
 }
 
