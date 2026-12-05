@@ -1,0 +1,1 @@
+var e=1e3;function t(t,n=()=>performance.now()){let r,i=-1/0,a,o;function s(){clearTimeout(o),o=void 0}function c(e){s(),i=n(),t(e)}return{update(t,s=!1){r=t,a??=setInterval(()=>{r!==void 0&&n()-i>=e&&c(r)},e);let l=200-(n()-i);s||l<=0?c(t):o??=setTimeout(()=>{r!==void 0&&c(r)},l)},stop(){s(),clearInterval(a),a=void 0,i=-1/0,r=void 0}}}export{t};

@@ -15,9 +15,10 @@ cargo_home=${CARGO_HOME:-"$HOME/.cargo"}
 # Rust embeds source locations in panic messages. Normalize checkout and registry paths.
 flags="--remap-path-prefix=$root=/workspace"$'\x1f'"--remap-path-prefix=$cargo_home=/cargo"
 cd "$root/crates/classroom-games"
-env -u RUSTUP_TOOLCHAIN CARGO_ENCODED_RUSTFLAGS="$flags" \
-  cargo build --locked --release --target wasm32-unknown-unknown --target-dir "$target"
-built="$target/wasm32-unknown-unknown/release/classroom_games.wasm"
+args=(--locked --profile wasm-release --target wasm32-unknown-unknown --target-dir "$target")
+env -u RUSTUP_TOOLCHAIN CARGO_ENCODED_RUSTFLAGS="$flags" cargo clippy "${args[@]}" -- -D warnings
+env -u RUSTUP_TOOLCHAIN CARGO_ENCODED_RUSTFLAGS="$flags" cargo build "${args[@]}"
+built="$target/wasm32-unknown-unknown/wasm-release/classroom_games.wasm"
 
 if [[ $mode == --write ]]; then
   install -m 644 "$built" "$asset"

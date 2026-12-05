@@ -93,3 +93,12 @@ test('token renewal uses server time despite a skewed device clock', (t) => {
     t.mock.restoreAll();
   }
 });
+
+test('short or expired tokens wait before renewing', () => {
+  const now = 1700000000000;
+  for (const lifetime of [-1, 0, 20, 45, 60]) {
+    const start = performance.now();
+    const deadline = renewalDeadline({ expires: now / 1000 + lifetime, now });
+    assert.ok(deadline >= start + 30000 && deadline <= performance.now() + 30000);
+  }
+});
