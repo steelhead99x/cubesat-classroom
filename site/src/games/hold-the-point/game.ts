@@ -12,6 +12,8 @@ const root = document.querySelector<HTMLElement>('[data-htp]');
 if (root) init(root);
 
 function init(root: HTMLElement) {
+  // The class board sits below the play area, outside the game's own section.
+  const page = root.closest('.game-page') ?? root;
   const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const overlay = $('[data-overlay]');
   const statusLine = $('[data-status]');
@@ -349,8 +351,8 @@ function init(root: HTMLElement) {
     boardTimer = 0;
     nextBoardPaint = performance.now() + 200;
     const board = root.querySelector('[data-class-board]');
-    const total = root.querySelector('[data-class-total]');
-    const feedEl = root.querySelector('[data-class-feed]');
+    const total = page.querySelector('[data-class-total]');
+    const feedEl = page.querySelector('[data-class-feed]');
     if (total) total.textContent = classroom?.status === 'live'
       ? (peers.size ? `${peers.size} other station${peers.size === 1 ? '' : 's'} in the class room.` : 'You are in the class room. Other stations will appear here.')
       : 'Press “Play with others” to join the class room.';
@@ -424,7 +426,7 @@ function init(root: HTMLElement) {
     root.dataset.levels = '0';
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = root.querySelector<HTMLElement>('[data-live]');
-    const panel = root.querySelector<HTMLElement>('[data-class-panel]');
+    const panel = page.querySelector<HTMLElement>('[data-class-panel]');
     if (live) live.hidden = mode !== 'live';
     if (panel) panel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
