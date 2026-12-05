@@ -480,6 +480,13 @@ function unmark(snap, ref) {
  * Records what the current turn or shop was, once. Online, the view names this screen's
  * player and whether it has a live claim. Hot-seat play controls every player on one screen
  * and needs no handoff. Returns true when it adds an entry to the committer's snapshot.
+ * @param {any} match
+ * @param {any} host
+ * @param {any} snapshots
+ * @param {string[] | { gone?: string[], me?: string, rejoined?: boolean, committing?: boolean }} [view]
+ *   the ids that left (hot seat), or this screen's online view
+ * @param {string} [id]
+ * @param {boolean} [expired]
  */
 export function commit(match, host, snapshots, view = [], id = host.order[0], expired = false) {
   const { gone, me } = viewOf(view);

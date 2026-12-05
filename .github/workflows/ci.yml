@@ -61,6 +61,7 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - run: npm ci
+      - run: npm run typecheck
       - run: npm run build
       - name: Worker behaviour tests (redirects, Origin check, preview gate, guide off)
         run: npm test
