@@ -8,6 +8,7 @@ members = [
     "crates/cubesat-cad",
     "crates/cubesat-mission",
     "crates/bench-tools",
+    "crates/classroom-games",
     "crates/printouts",
 ]
 # The CAD crate builds the Manifold C++ kernel, so it has its own CI job instead of being a default member.
@@ -20,6 +21,7 @@ default-members = [
     "crates/amsat-kit",
     "crates/cubesat-mission",
     "crates/bench-tools",
+    "crates/classroom-games",
     "crates/printouts",
 ]
 resolver = "3"

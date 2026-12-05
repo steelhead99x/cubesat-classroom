@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 import { flashGuard } from '../flash-guard.mjs';
 // Pick the Orbit: place a circular LEO on a globe, then launch. Rules in logic.mjs.
 import * as G from './logic.mjs';
@@ -221,7 +222,16 @@ function init(root: HTMLElement) {
       const q = project(t.lat, t.lon, cx, cy, r);
       if (!q.front) continue;
       const hit = ev.hits.find(h => h.id === t.id);
-      ctx.beginPath(); ctx.arc(q.x, q.y, 6 * r / 140, 0, Math.PI * 2);
+      const radius = Math.max(4 * k, 6 * r / 140);
+      ctx.beginPath();
+      if (hit?.ok) ctx.arc(q.x, q.y, radius, 0, Math.PI * 2);
+      else {
+        ctx.moveTo(q.x, q.y - radius);
+        ctx.lineTo(q.x + radius, q.y);
+        ctx.lineTo(q.x, q.y + radius);
+        ctx.lineTo(q.x - radius, q.y);
+        ctx.closePath();
+      }
       ctx.fillStyle = hit?.ok ? '#8dffb0' : '#ff6b5a';
       ctx.fill();
       ctx.fillStyle = '#fff';
@@ -459,10 +469,9 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    if (!useGameShortcut(ev, root)) return;
     const k = ev.key;
     if (k === 'Enter') {
-      if (ev.target instanceof HTMLElement && ev.target.closest('button, a, summary')) return;
       ev.preventDefault(); if (helpOpen) closeHelp(); else if (!running || game?.ended) start(); else doLaunch(); }
     else if (k === '?' || k === 'h' || k === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
     else if (k === 'm' || k === 'M') { ev.preventDefault(); if (!ev.repeat) toggleSound(); }

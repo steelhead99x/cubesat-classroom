@@ -1,3 +1,4 @@
+import { useGameShortcut } from './keyboard';
 // Shared frame for the field games (Recovery Clock, Balloon Watch, Swarm Count).
 //
 // Each game brings its own rules (logic.mjs, pure and tested) and drawing. This file runs the
@@ -252,9 +253,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     else if (act === 'next') { if (levelIndex + 1 < cfg.levels.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    if (ev.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target instanceof Element && ev.target.closest('button, summary, a[href]')) return;
+    if (!useGameShortcut(ev, root)) return;
     if (cfg.key?.(ev, running && !paused ? game : null)) { ev.preventDefault(); return; }
     const k = ev.key;
     if (k === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }

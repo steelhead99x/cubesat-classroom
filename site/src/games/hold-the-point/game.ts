@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Hold the Point: drawing, input and the level loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -5,6 +6,7 @@ import { patch } from '../patches.mjs';
 import { icon } from '../icons.mjs';
 import { createFeel } from './feel';
 import { bindStageHold } from './input.mjs';
+import { loadPointingEngine } from './engine';
 
 type Game = ReturnType<typeof G.createGame>;
 const root = document.querySelector<HTMLElement>('[data-htp]');
@@ -18,6 +20,12 @@ function init(root: HTMLElement) {
   const bestKey = 'hold-the-point:best';
   const howtoKey = 'hold-the-point:how-to-seen';
   const feel = createFeel();
+  let engine: Awaited<ReturnType<typeof loadPointingEngine>> = null;
+  let rustRound = false;
+  void loadPointingEngine().then(loaded => {
+    engine = loaded;
+    root.dataset.engineReady = loaded ? 'bevy' : 'browser';
+  });
   const best: Record<string, number> = (() => {
     const out: Record<string, number> = {};
     try {
@@ -75,6 +83,9 @@ function init(root: HTMLElement) {
     markHowto(); helpOpen = false; paused = false;
     releaseInput();
     game = G.createGame(G.LEVELS[levelIndex]);
+    rustRound = engine !== null;
+    if (rustRound) engine?.start(game.level);
+    root.dataset.engine = rustRound ? 'bevy' : 'browser';
     running = true; last = performance.now(); wasSat = false; wasInside = false; wasContact = false; lastAimCue = -Infinity; flash = null;
     root.dataset.playing = '1'; root.dataset.levels = '0';
     setOverlay(null);
@@ -209,8 +220,10 @@ function init(root: HTMLElement) {
 
   function stickFromEvent(ev: PointerEvent) {
     if (!game || game.ended || paused) return;
-    const r = svg.getBoundingClientRect();
-    const x = (ev.clientX - r.left) / Math.max(1, r.width);
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return;
+    const position = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(matrix.inverse());
+    const x = position.x / svg.viewBox.baseVal.width;
     // Left side of the stage matches the Left button (+1 on the wheel).
     const v = Math.max(-1, Math.min(1, (0.5 - x) * 2));
     G.setCommand(game, v);
@@ -240,7 +253,8 @@ function init(root: HTMLElement) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (running && !paused && game && !game.ended) {
-      G.step(game, {}, dt);
+      if (rustRound && engine) engine.step(game, dt);
+      else G.step(game, {}, dt);
       if (game.ended) {
         running = false; root.dataset.playing = '0';
         recordStars(game);
@@ -298,10 +312,8 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    const control = ev.target instanceof HTMLElement && ev.target.closest('button, a, input, textarea, select, summary');
-    if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select')) return;
+    if (!useGameShortcut(ev, root)) return;
     const k = ev.key;
-    if (control && (k === 'Enter' || k === ' ')) return;
     if (['arrowleft', 'arrowright', 'arrowdown', 'a', 'd', 's', ' '].includes(k.toLowerCase())) {
       if (!running || paused) return;
       keys.add(k.toLowerCase()); ev.preventDefault(); keyboardCommand();

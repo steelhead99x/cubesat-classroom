@@ -237,7 +237,11 @@ function init(root: HTMLElement) {
       if (land !== null) {
         const lx = px(land);
         ctx.strokeStyle = 'rgba(11,18,64,.55)'; ctx.setLineDash([4, 5]); ctx.beginPath(); ctx.moveTo(lx, GROUND); ctx.lineTo(lx, GROUND - 40); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = '#0b1240'; ctx.font = '700 12px "IBM Plex Mono", monospace'; ctx.fillText('✕', lx - 4, GROUND - 2);
+        ctx.strokeStyle = '#0b1240';
+        ctx.beginPath();
+        ctx.moveTo(lx - 4, GROUND - 10); ctx.lineTo(lx + 4, GROUND - 2);
+        ctx.moveTo(lx + 4, GROUND - 10); ctx.lineTo(lx - 4, GROUND - 2);
+        ctx.stroke();
       }
     }
 

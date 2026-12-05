@@ -6,6 +6,34 @@ import { findChrome, serveDist } from './mobile/serve.mjs';
 const chrome = findChrome();
 const ready = chrome && existsSync(new URL('../dist/games/catch-the-pass/index.html', import.meta.url));
 
+test('game shortcuts preserve browser shortcuts and focus outside the game', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage();
+    await page.goto(origin + '/games/pick-the-orbit/');
+    const game = page.locator('[data-pto]');
+    const shortcuts = await game.evaluate(root => {
+      const button = root.querySelector('[data-help]');
+      const outside = document.querySelector('h1');
+      const send = (target, key, extra = {}) =>
+        !target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra }));
+      return [
+        send(outside, 'h'),
+        send(button, 'h', { ctrlKey: true }),
+        send(button, 'Enter'),
+        send(button, 'h'),
+      ];
+    });
+    assert.deepEqual(shortcuts, [false, false, false, true]);
+    await game.getByRole('heading', { name: 'How to play', exact: true }).waitFor();
+  } finally {
+    await browser.close();
+    await close();
+  }
+});
+
 test('Catch the Pass waits for Start and fills a high-density sky canvas', { skip: !ready }, async () => {
   const { chromium } = await import('playwright-core');
   const { origin, close } = await serveDist();
@@ -34,6 +62,26 @@ test('Catch the Pass waits for Start and fills a high-density sky canvas', { ski
     assert.equal(await page.locator('[data-log]').textContent(), 'No packets yet.');
     assert.equal(await progress.getAttribute('value'), '0');
     assert.equal(await status.textContent(), 'Get ready');
+
+    const sky = page.locator('[data-ctp] .stage canvas');
+    const transmitter = page.locator('[data-tx]');
+    await sky.focus();
+    await page.keyboard.down('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), 'false');
+    await page.keyboard.down('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), 'false', 'holding Space does not toggle again');
+    await page.keyboard.up('Space');
+    await page.keyboard.press('Space');
+    assert.equal(await transmitter.getAttribute('aria-pressed'), 'true');
+
+    const aim = page.locator('[data-aim="ArrowUp"]');
+    await aim.hover();
+    await page.mouse.down();
+    assert.equal(await aim.getAttribute('data-held'), 'true');
+    await aim.dispatchEvent('pointerup', { pointerId: 99, pointerType: 'touch' });
+    assert.equal(await aim.getAttribute('data-held'), 'true', 'another pointer cannot release the aim button');
+    await page.mouse.up();
+    assert.equal(await aim.getAttribute('data-held'), 'false');
   } finally {
     await browser.close();
     await close();
@@ -66,7 +114,7 @@ test('Rockoon Battle keeps the 501 score and two launch phases visible on a phon
         });
       }), 'both crew totals fit in a 320-pixel viewport');
       const timer = page.locator('[data-turn-clock]');
-      assert.match(await timer.textContent(), /^\d+ s$/);
+      await timer.filter({ hasText: /^\d+ s$/ }).waitFor();
       if (!suffix) {
         await page.getByRole('button', { name: 'How to play', exact: true }).click();
         const held = await timer.textContent();
@@ -95,6 +143,141 @@ test('Rockoon Battle keeps the 501 score and two launch phases visible on a phon
       assert.match(await result.textContent(), /No score|\b\d+ scored/);
       assert.equal(await page.locator('[data-rw]').getAttribute('data-turns'), '1');
       assert.match(await current.textContent(), /Player 2.*501 left/);
+    }
+  } finally {
+    await browser.close();
+    await close();
+  }
+});
+
+test('Balloon Watch plots only revealed desk readings and clears the last point for a new round', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage();
+    await page.goto(origin + '/games/balloon-watch/');
+    const practice = page.locator('[data-practice]');
+    const points = () => page.locator('[data-trend]').evaluate(line => Array.from(line.points, p => [p.x, p.y]));
+    await practice.click();
+    const preview = await points();
+    const first = parseFloat(await page.locator('[data-sample-first]').textContent());
+    const second = parseFloat(await page.locator('[data-sample-second]').textContent());
+    const span = Math.max(14, Math.abs(second - first));
+    assert.equal(await page.locator('[data-trend-scale]').textContent(),
+      `Grid lines (hPa), top to bottom: ${first + span}, ${first}, ${first - span}.`);
+    assert.equal(preview.length, 2);
+    assert.ok(preview[1][1] > preview[0][1], 'falling pressure moves down the graph');
+    await page.locator('[data-predict] input').fill('995');
+    await page.locator('[data-predict] button').click();
+    assert.deepEqual(await points(), preview);
+    await page.locator('[data-reveal]').click();
+    const complete = await points();
+    assert.equal(complete.length, 3);
+    assert.deepEqual(complete.slice(0, 2), preview);
+    await practice.click();
+    assert.equal((await points()).length, 2);
+  } finally {
+    await browser.close();
+    await close();
+  }
+});
+
+test('game opening briefs fit their stages on portrait and landscape phones', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage();
+    for (const [width, height] of [[390, 844], [568, 320], [667, 375]]) {
+      await page.setViewportSize({ width, height });
+      for (const game of ['read-the-beacon', 'make-the-link', 'hold-the-point']) {
+        await page.goto(origin + '/games/' + game + '/');
+        const stage = page.locator('.stage');
+        const start = stage.locator('[data-act="start"]');
+        await start.waitFor();
+        const box = await stage.boundingBox();
+        const button = await start.boundingBox();
+        assert.ok(button.y >= box.y && button.y + button.height <= box.y + box.height + 1,
+          `${game} at ${width}×${height}: the whole Start button fits`);
+        assert.ok(await stage.locator('.overlay').evaluate(el => el.scrollHeight <= el.clientHeight + 1),
+          `${game} at ${width}×${height}: the briefing fits without inner scrolling`);
+        await start.click();
+        await start.waitFor({ state: 'hidden' });
+      }
+    }
+  } finally {
+    await browser.close();
+    await close();
+  }
+});
+
+test('Rust games start and accept input on desktop and touch layouts, with a Wasm fallback', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    for (const device of [
+      { viewport: { width: 1280, height: 800 } },
+      { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 },
+      { viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+      { viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+    ]) {
+      const page = await browser.newPage(device);
+      page.setDefaultTimeout(8_000);
+      const activate = control => device.hasTouch ? control.tap() : control.click();
+      for (const [slug, selector] of [['hold-the-point', '[data-htp]'], ['keep-the-lights-on', '[data-ktlo]']]) {
+        await page.goto(origin + '/games/' + slug + '/');
+        const game = page.locator(selector);
+        await game.and(page.locator('[data-engine-ready="bevy"]')).waitFor();
+        await activate(game.locator('[data-act="start"]'));
+        assert.equal(await game.getAttribute('data-engine'), 'bevy');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+
+        if (slug === 'hold-the-point') {
+          const left = game.locator('[data-cmd="1"]');
+          if (device.hasTouch) {
+            await left.scrollIntoViewIfNeeded();
+            const box = await left.boundingBox();
+            const touch = await page.context().newCDPSession(page);
+            await touch.send('Input.dispatchTouchEvent', {
+              type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+            });
+            await page.waitForFunction(() => parseInt(document.querySelector('[data-wheel-load]').textContent, 10) > 0);
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await touch.detach();
+          } else {
+            await left.hover();
+            await page.mouse.down();
+            await page.waitForFunction(() => parseInt(document.querySelector('[data-wheel-load]').textContent, 10) > 0);
+            await page.mouse.up();
+          }
+          assert.equal(await left.getAttribute('aria-pressed'), 'false');
+        } else {
+          const camera = game.locator('[data-load="camera"]');
+          await activate(camera);
+          assert.equal(await camera.getAttribute('aria-pressed'), 'true');
+          await activate(camera);
+          assert.equal(await camera.getAttribute('aria-pressed'), 'false');
+        }
+      }
+      await page.close();
+    }
+    for (const unavailable of ['network', 'missing exports']) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      page.setDefaultTimeout(8_000);
+      await page.route('**/*.wasm', route => unavailable === 'network' ? route.abort() : route.fulfill({
+        contentType: 'application/wasm',
+        body: Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]), // A valid module with no exports.
+      }));
+      for (const [slug, selector] of [['hold-the-point', '[data-htp]'], ['keep-the-lights-on', '[data-ktlo]']]) {
+        await page.goto(origin + '/games/' + slug + '/');
+        const game = page.locator(selector);
+        await game.and(page.locator('[data-engine-ready="browser"]')).waitFor();
+        await game.locator('[data-act="start"]').click();
+        assert.equal(await game.getAttribute('data-engine'), 'browser');
+      }
+      await page.close();
     }
   } finally {
     await browser.close();

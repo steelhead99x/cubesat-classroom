@@ -51,7 +51,9 @@ pub type Point = (f64, f64);
 /// zero power and counts as 0 W.
 #[must_use]
 pub fn parse(text: &str) -> (Vec<Point>, usize) {
-    let mut acc: BTreeMap<i64, (f64, u32)> = BTreeMap::new();
+    // Keep each sum scaled to its strongest sample so finite dB values stay
+    // representable without converting their absolute power to watts.
+    let mut acc: BTreeMap<i64, (f64, f64, u32)> = BTreeMap::new();
     for row in csv_rows(text) {
         if row.len() < 7 || row[0].starts_with('#') {
             continue;
@@ -60,6 +62,9 @@ pub fn parse(text: &str) -> (Vec<Point>, usize) {
         else {
             continue;
         };
+        if !lo.is_finite() || lo < 0.0 || !step.is_finite() || step <= 0.0 {
+            continue;
+        }
         let values: Result<Vec<f64>, _> = row[6..]
             .iter()
             .map(|v| {
@@ -78,21 +83,26 @@ pub fn parse(text: &str) -> (Vec<Point>, usize) {
             if db.is_nan() || db == f64::INFINITY {
                 continue;
             }
-            let fr = (lo + (i as f64 + 0.5) * step).round_ties_even() as i64;
-            let entry = acc.entry(fr).or_insert((0.0, 0));
-            entry.0 += if db == f64::NEG_INFINITY {
-                0.0
-            } else {
-                10f64.powf(db / 10.0)
-            };
-            entry.1 += 1;
+            let centre = (lo + (i as f64 + 0.5) * step).round_ties_even();
+            if centre >= i64::MAX as f64 {
+                continue;
+            }
+            let fr = centre as i64;
+            let (peak, sum, count) = acc.entry(fr).or_insert((f64::NEG_INFINITY, 0.0, 0));
+            if db > *peak {
+                *sum = *sum * 10f64.powf((*peak - db) / 10.0) + 1.0;
+                *peak = db;
+            } else if db.is_finite() {
+                *sum += 10f64.powf((db - *peak) / 10.0);
+            }
+            *count += 1;
         }
     }
     let total = acc.len();
     let pts: Vec<Point> = acc
         .into_iter()
-        .filter(|(_, (s, _))| *s > 0.0)
-        .map(|(fr, (s, n))| (fr as f64, 10.0 * (s / f64::from(n)).log10()))
+        .filter(|(_, (peak, _, _))| peak.is_finite())
+        .map(|(fr, (peak, sum, count))| (fr as f64, peak + 10.0 * (sum / f64::from(count)).log10()))
         .collect();
     let dropped = total - pts.len();
     (pts, dropped)
@@ -201,8 +211,8 @@ pub struct Stats {
     pub peak_db: f64,
     /// Strongest bin frequency.
     pub peak_mhz: f64,
-    /// How far the strongest bin stands above the floor.
-    pub peak_above_floor_db: f64,
+    /// How far the strongest bin stands above the floor, or `None` if out of range.
+    pub peak_above_floor_db: Option<f64>,
 }
 
 /// Summarise a sweep.
@@ -215,13 +225,14 @@ pub fn stats(pts: &[Point]) -> Stats {
     dbs.sort_by(f64::total_cmp);
     let peak = max_by(pts, |p| p.1);
     let floor = median(&dbs);
+    let above_floor = peak.1 - floor;
     Stats {
         bins: dbs.len(),
         floor_median_db: floor,
         floor_p10_db: dbs[dbs.len() / 10],
         peak_db: peak.1,
         peak_mhz: peak.0 / 1e6,
-        peak_above_floor_db: peak.1 - floor,
+        peak_above_floor_db: above_floor.is_finite().then_some(above_floor),
     }
 }
 
@@ -404,13 +415,26 @@ fn py_float(v: f64) -> String {
     }
 }
 
+const DIFFERENCE_OUT_OF_RANGE: &str = "sweep level difference is out of range";
+
+fn finite_difference(db: f64) -> Result<f64, Fail> {
+    if db.is_finite() {
+        Ok(db)
+    } else {
+        fail(DIFFERENCE_OUT_OF_RANGE)
+    }
+}
+
 /// Noise floor and strongest signal of each file.
 ///
 /// # Errors
-/// If a file cannot be read.
+/// If a file cannot be read or its level difference is out of range.
 pub fn summary(files: &[String], out: &mut impl Write) -> Result<(), Fail> {
     for p in files {
         let s = stats(&load(p)?);
+        let above_floor = s
+            .peak_above_floor_db
+            .ok_or_else(|| Fail(DIFFERENCE_OUT_OF_RANGE.into()))?;
         let m = sidecar(p);
         writeln!(
             out,
@@ -426,7 +450,7 @@ pub fn summary(files: &[String], out: &mut impl Write) -> Result<(), Fail> {
         writeln!(
             out,
             "  strongest {:.1} dB at {:.4} MHz, {:.1} dB above the floor",
-            s.peak_db, s.peak_mhz, s.peak_above_floor_db
+            s.peak_db, s.peak_mhz, above_floor
         )?;
     }
     Ok(())
@@ -436,7 +460,7 @@ pub fn summary(files: &[String], out: &mut impl Write) -> Result<(), Fail> {
 ///
 /// # Errors
 /// If a file cannot be read, the sweeps' settings differ (unless `force`), or they share
-/// no bins.
+/// no bins, or a level difference is out of range.
 pub fn compare(
     base_path: &str,
     test_path: &str,
@@ -445,7 +469,10 @@ pub fn compare(
 ) -> Result<(), Fail> {
     check_compatible(base_path, test_path, force)?;
     let rows = pair(&load(base_path)?, &load(test_path)?)?;
-    let diffs: Vec<f64> = rows.iter().map(|r| r.2 - r.1).collect();
+    let diffs: Vec<f64> = rows
+        .iter()
+        .map(|r| finite_difference(r.2 - r.1))
+        .collect::<Result<_, _>>()?;
     let rise = median(&diffs);
     let worst = max_by(&rows, |r| r.2 - r.1);
     writeln!(
@@ -481,7 +508,8 @@ pub fn compare(
 /// Insertion gain of a device: (noise through device) - (noise straight through).
 ///
 /// # Errors
-/// If a file cannot be read or written, or the sweeps do not line up.
+/// If a file cannot be read or written, the sweeps do not line up, or a level difference
+/// is out of range.
 pub fn response(
     reference: &str,
     dut: &str,
@@ -492,7 +520,10 @@ pub fn response(
 ) -> Result<(), Fail> {
     check_compatible(reference, dut, force)?;
     let rows = pair(&load(reference)?, &load(dut)?)?;
-    let resp: Vec<Point> = rows.iter().map(|&(fr, r, d)| (fr, d - r)).collect();
+    let resp: Vec<Point> = rows
+        .iter()
+        .map(|&(fr, r, d)| Ok((fr, finite_difference(d - r)?)))
+        .collect::<Result<_, Fail>>()?;
     if let Some(path) = csv_out {
         let mut text = csv_line(&["freq_mhz".into(), "response_db".into()]);
         for (fr, g) in &resp {

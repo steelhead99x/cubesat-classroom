@@ -60,6 +60,9 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: site/package-lock.json
+      - name: Verify game WebAssembly matches Rust source
+        working-directory: .
+        run: bash scripts/classroom-games-wasm.sh --check
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
@@ -265,5 +268,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: bash -n docs/start.sh scripts/*.sh
-      - run: shellcheck docs/start.sh scripts/*.sh
+      - run: |
+          for script in docs/start.sh scripts/*.sh mcp/scripts/*.sh; do
+            bash -n "$script"
+          done
+      - run: shellcheck docs/start.sh scripts/*.sh mcp/scripts/*.sh

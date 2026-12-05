@@ -155,3 +155,9 @@ test('debrief durations count the seconds each sample stands for', () => {
   log.slice(0, 103).forEach(s => { s.engaged = true; });
   assert.equal(score(log).heard, 33);
 });
+
+test('bench completion follows the whole percentage shown on the meter', () => {
+  for (const [peak, stage] of [[0.594, 2], [0.597, 3], [0.954, 3], [0.956, 2]]) {
+    assert.equal(check({ stage: 2, engaged: true, tuned: true, sawClip: true, peak, level: 25 }).stage, stage);
+  }
+});

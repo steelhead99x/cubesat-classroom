@@ -54,6 +54,19 @@ function setStep(step: string) {
   }
 }
 
+function plotPressure(values: number[]) {
+  const line = root.querySelector<SVGPolylineElement>('[data-trend]');
+  if (!line) return;
+  const first = values[0];
+  const span = Math.max(14, ...values.map(value => Math.abs(value - first)));
+  const points = values.map((value, index) => {
+    const y = 29 - 24 * (value - first) / span;
+    return `${50 + index * 100},${y}`;
+  });
+  get('[data-trend-scale]').textContent = `Grid lines (hPa), top to bottom: ${first + span}, ${first}, ${first - span}.`;
+  line.setAttribute('points', points.join(' '));
+}
+
 function showCounters(count: number) {
   if (!counterBoard) return;
   counterBoard.hidden = false;
@@ -141,7 +154,8 @@ function begin(id: string, owner: string, practice: Sample | null = null) {
     const change = practice.preview[1] - practice.preview[0];
     get('[data-sample-change]').textContent = change === 0 ? 'The first two values match.'
       : `The second value is ${withUnit(Math.abs(change))} ${change > 0 ? 'higher' : 'lower'}.`;
-    showCounters(practice.preview[1]);
+    if (pressure) plotPressure(practice.preview);
+    else showCounters(practice.preview[1]);
   }
   setStep('predict');
   result.textContent = 'Round open. Lock in your estimate.';
@@ -161,7 +175,8 @@ function finish(value: number) {
   const difference = estimate === null ? null : Math.abs(estimate - value);
   if (sample) {
     get('[data-sample-next]').textContent = pressure ? withUnit(value) : String(value);
-    showCounters(value);
+    if (pressure) plotPressure([...sample.preview, value]);
+    else showCounters(value);
   }
   get('[data-predicted]').textContent = estimate === null ? '—' : withUnit(estimate);
   get('[data-observed]').textContent = withUnit(value);

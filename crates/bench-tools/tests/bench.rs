@@ -327,6 +327,67 @@ fn sparse_bins_and_incomplete_labels() {
 }
 
 #[test]
+fn invalid_frequency_axes_do_not_create_bins() {
+    for (low, step) in [
+        ("NaN", "10"),
+        ("-1", "10"),
+        ("0", "inf"),
+        ("0", "0"),
+        ("0", "-1"),
+        ("1e100", "1"),
+    ] {
+        let row = format!("date,time,{low},40,{step},1,-10,-20");
+        assert_eq!(sweep::parse(&row).0, Vec::<(f64, f64)>::new());
+    }
+}
+
+#[test]
+fn finite_power_bins_survive_conversion_limits() {
+    let (points, dropped) = sweep::parse(
+        "d,t,0,30,10,1,4000,-4000,-inf\n\
+         d,t,0,30,10,1,-inf,-4000,-inf\n",
+    );
+    assert_eq!(dropped, 1);
+    assert_eq!(points.len(), 2);
+    assert!((points[0].1 - (4000.0 - 10.0 * 2f64.log10())).abs() < 0.01);
+    assert!((points[1].1 + 4000.0).abs() < 0.01);
+}
+
+#[test]
+fn sweep_stats_reports_only_finite_peak_to_floor_differences() {
+    for (levels, expected) in [
+        ("-45,-45,-20", Some(25.0)),
+        ("-45,-45,-45", Some(0.0)),
+        ("-1.7e308,-1.7e308,1.7e308", None),
+    ] {
+        let (points, _) = sweep::parse(&format!("d,t,0,30,10,1,{levels}"));
+        assert_eq!(sweep::stats(&points).peak_above_floor_db, expected);
+    }
+}
+
+#[test]
+fn sweep_commands_reject_overflowed_level_differences() {
+    let dir = scratch("out-of-range");
+    let (base, test, csv) = (
+        path(&dir, "base.csv"),
+        path(&dir, "test.csv"),
+        path(&dir, "response.csv"),
+    );
+    std::fs::write(&base, "d,t,0,30,10,1,-1.7e308,-1.7e308,-1.7e308\n").unwrap();
+    std::fs::write(&test, "d,t,0,30,10,1,-1.7e308,-1.7e308,1.7e308\n").unwrap();
+    label(&base, 0.0, 30.0, 10.0, 20.0);
+    label(&test, 0.0, 30.0, 10.0, 20.0);
+    for error in [
+        refused(|out| sweep::summary(std::slice::from_ref(&test), out)),
+        refused(|out| sweep::compare(&base, &test, false, out)),
+        refused(|out| sweep::response(&base, &test, &[], Some(&csv), false, out)),
+    ] {
+        assert!(error.contains("level difference is out of range"));
+    }
+    assert!(!std::path::Path::new(&csv).exists());
+}
+
+#[test]
 fn zero_power_bins() {
     // rtl_power writes -inf for a zero-power bin: it counts as 0 W, and a bin with zero
     // power in every sweep is skipped.

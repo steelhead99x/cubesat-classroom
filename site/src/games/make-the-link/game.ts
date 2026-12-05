@@ -1,3 +1,4 @@
+import { useGameShortcut } from '../keyboard';
 // Make the Link: drawing, input and the pass loop. The rules are in logic.mjs.
 import * as G from './logic.mjs';
 import { STEPS } from './steps.mjs';
@@ -195,6 +196,7 @@ function init(root: HTMLElement) {
         <rect x="-10" y="-8" width="20" height="16" rx="2" fill="${linked ? '#fff' : '#9aa6d4'}"/>
         <rect x="-22" y="-6" width="10" height="12" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
         <rect x="12" y="-6" width="10" height="12" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
+        <path d="M-17 -6v12 M17 -6v12 M-22 0h10 M12 0h10" fill="none" stroke="#315478"/>
       </g>
       ${g?.linked ? `<text x="320" y="36" text-anchor="middle" fill="#76e7a2" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Receiving</text>` : ''}
     `;
@@ -279,10 +281,8 @@ function init(root: HTMLElement) {
     else if (act === 'next') { if (levelIndex + 1 < G.LEVELS.length && unlocked(levelIndex + 1)) levelIndex += 1; paintLevels(); showIdle(); start(); }
   });
   window.addEventListener('keydown', ev => {
-    const target = ev.target;
-    if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable]') || (target !== document.body && !root.contains(target)))) return;
+    if (!useGameShortcut(ev, root)) return;
     const key = ev.key;
-    if (key === 'Enter' && target instanceof Element && target.closest('button, a, summary')) return;
     if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(key)) { keys.add(key); ev.preventDefault(); }
     if (key === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (key === 'p' || key === 'P' || key === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }

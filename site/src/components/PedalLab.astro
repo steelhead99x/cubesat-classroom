@@ -3,7 +3,7 @@ import { Image } from 'astro:assets';
 import panelMark from '../assets/classroom-mark-reversed.svg?url';
 import board from '../../../hardware/sdr-receiver/kicad/csc-r1-top.png';
 import { repo } from '../hubs.mjs';
-import { EXPERIMENTS } from '../lib/pedal.mjs';
+import { EXPERIMENTS, TASKS } from '../lib/pedal.mjs';
 import { icon } from '../games/icons.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -28,12 +28,13 @@ const parts = [
 ---
 <section id="pedal-lab" class="mt-10" aria-labelledby="pedal-title">
   <h2 id="pedal-title">Satellite pedal trainer</h2>
-  <p class="mt-2 max-w-2xl text-muted">Practice on the CSC-R1P satellite receiver before you use the pedal. Start with the bench setup, then follow a satellite pass. Both are desk simulations.</p>
+  <p class="mt-2 max-w-2xl text-muted">Find a satellite signal with the CSC-R1P receiver. Start with a steady signal on the bench. Then try following a moving satellite. Both activities are simulations. You can do them with the sound off.</p>
   <div class="console mt-4">
     <header><img src={panelMark} width="44" height="44" alt="" /><strong>CSC-R1P / RECEIVER LAB</strong></header>
     <div class="rig">
       <section class="operating" id="pedal-pass" aria-labelledby="pedal-controls-title">
-        <h3 id="pedal-controls-title">Receiver controls</h3>
+        <h3 id="pedal-controls-title">Bench setup</h3>
+        <p id="pedal-task" aria-live="polite">{TASKS[0]}</p>
         <div class="tuning" role="group" aria-label="Tune receiver">
           <button type="button" data-down aria-label="Tune down">−</button>
           <div class="dial">
@@ -51,13 +52,18 @@ const parts = [
 
         <div class="controls">
           <div class="setting"><label for="pedal-band">BAND</label><select id="pedal-band" data-band><option value="2">2 m</option><option value="70">70 cm</option></select></div>
-          <div class="setting"><label for="pedal-gain">GAIN</label><input id="pedal-gain" data-gain type="range" min="0" max="42" step="1" value="0" aria-valuetext="0 dB" /><output for="pedal-gain" data-gain-label aria-live="off">0 dB (×1)</output></div>
-          <div class="setting"><label for="pedal-level">LEVEL</label><input id="pedal-level" data-volume type="range" min="0" max="100" value="25" aria-valuetext="25%" /><output for="pedal-level" data-level-label aria-live="off">25%</output></div>
+          <div class="setting"><label for="pedal-gain">GAIN <small>Input strength</small></label><input id="pedal-gain" data-gain type="range" min="0" max="42" step="1" value="0" aria-valuetext="0 dB" /><output for="pedal-gain" data-gain-label aria-live="off">0 dB (×1)</output></div>
+          <div class="setting"><label for="pedal-level">LEVEL <small>Output volume</small></label><input id="pedal-level" data-volume type="range" min="0" max="100" value="25" aria-valuetext="25%" /><output for="pedal-level" data-level-label aria-live="off">25%</output></div>
+        </div>
+
+        <div class="bench">
+          <div class="actions"><button type="button" data-check aria-describedby="pedal-task">Check setting</button><button type="button" data-reset>Restart</button></div>
+          <p data-feedback role="status"></p>
         </div>
 
         <div class="pass" data-pass-panel>
-          <h4>Pass mode</h4>
-          <p class="note">Follow the 145.800 MHz beacon as it drifts. The pass runs 20 times faster than real time.</p>
+          <h4>Follow a satellite pass</h4>
+          <p class="note">Use − and + to follow the changing frequency. Time runs 20× faster here.</p>
           <div class="actions"><button type="button" data-pass-start>Start a pass</button><button type="button" data-step aria-pressed="false">TUNE step: 5 kHz</button><button type="button" data-pass-pause hidden>Pause pass</button></div>
           <output data-pass-readout aria-live="off">For your first pass, turn on ENGAGE and choose 1 kHz steps.</output>
           <p data-pass-guide role="status"></p>
@@ -73,12 +79,6 @@ const parts = [
           <p data-pass-tip class="pass-tip"></p>
         </div>
 
-        <div class="bench">
-          <h4>Bench setup</h4>
-          <p id="pedal-task" aria-live="polite">1 of 3 · Tap ENGAGE to unmute the receiver.</p>
-          <div class="actions"><button type="button" data-check aria-describedby="pedal-task">Check setting</button><button type="button" data-reset>Restart</button></div>
-          <p data-feedback role="status"></p>
-        </div>
       </section>
       <figure class="pedal">
         <svg data-pedal viewBox="-34 -50 134 182" role="img" aria-labelledby="pedal-svg-title">
@@ -308,8 +308,9 @@ const parts = [
   input { min-height:44px; accent-color:#93f5aa; }
   button[aria-pressed=true] { background:#bdf5ce; color:#081410; }
   button:disabled { color:#aabacb; cursor:default; }
-  .bench { margin-top:.7rem; }
-  #pedal-task { margin:.2rem 0 .45rem; color:#f1f6fb; font:.86rem/1.45 var(--font-sans, inherit); }
+  .bench { margin:.6rem 0 .9rem; }
+  .setting small { display:block; font:normal .75rem/1.25 var(--font-sans, sans-serif); color:#c2d5eb; }
+  #pedal-task { margin:.4rem 0 .65rem; padding:.45rem .65rem; border-left:3px solid #ffd36b; background:#102a45; color:#f1f6fb; font:.86rem/1.45 var(--font-sans, inherit); }
   [data-feedback]:not(:empty) { margin-top:.45rem; font-size:.83rem; }
   .inside summary { cursor:pointer; font-weight:700; min-height:44px; display:flex; align-items:center; }
   .board-img { position:relative; max-width:47.5rem; border-radius:.4rem; overflow:hidden; }
@@ -472,7 +473,7 @@ const parts = [
     renderSpectrum(offsetKhz, peak, state?.inPassband ?? tuned, state?.heard ?? tuned);
     renderChain(chain({ band: band.value, offsetKhz, peak, gainDb: Number(gain.value), level: Number(volume.value), engaged, passbandKhz: PASSBAND_HZ / 1000, noCarrier: !!state && !state.inView, pass: state ?? undefined }));
     if (!state) watchExperiments({ band: band.value, offset, gainDb: Number(gain.value), level: Number(volume.value), engaged, peak, tuned });
-    write(get('#pedal-task'), state ? 'The bench setup is paused during the pass.' : TASKS[stage]);
+    write(get('#pedal-task'), state ? 'The bench setup is paused during the pass.' : stage === 2 && sawClip ? '3 of 3 · Lower GAIN until the display reads 60–95% input. Set LEVEL to 20–40%, then press Check setting.' : TASKS[stage]);
     get('[data-feedback]').toggleAttribute('hidden', state !== null);
     write(get('[data-tune-label]'), state && stepIndex === 1 ? 'TUNE 1k' : 'TUNE');
     renderPedal(tuned, fill, note, frequency, clipping);
@@ -812,12 +813,25 @@ const parts = [
   };
   for (const knob of panel.querySelectorAll<SVGGElement>('[data-knob]')) {
     const name = knob.dataset.knob!;
+    let pointerId: number | null = null;
     let lastX = 0, lastY = 0, rest = 0, moved = false;
-    knob.addEventListener('pointerdown', (e) => { lastX = e.clientX; lastY = e.clientY; rest = 0; moved = false; knob.setPointerCapture(e.pointerId); });
+    knob.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || pointerId !== null) return;
+      knob.setPointerCapture(e.pointerId);
+      pointerId = e.pointerId;
+      lastX = e.clientX; lastY = e.clientY; rest = 0; moved = false;
+    });
     // Pressing the TUNE encoder switches its step, like the real encoder's push switch.
-    knob.addEventListener('pointerup', () => { if (name === 'tune' && !moved && passS !== null) setStep(1 - stepIndex); });
+    knob.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== pointerId) return;
+      pointerId = null;
+      if (name === 'tune' && !moved && passS !== null) setStep(1 - stepIndex);
+    });
+    const cancel = (e: PointerEvent) => { if (e.pointerId === pointerId) pointerId = null; };
+    knob.addEventListener('pointercancel', cancel);
+    knob.addEventListener('lostpointercapture', cancel);
     knob.addEventListener('pointermove', (e) => {
-      if (!knob.hasPointerCapture(e.pointerId)) return;
+      if (e.pointerId !== pointerId) return;
       // Drag right or up to turn clockwise. One step per 6 px (12 px for TUNE, like detents).
       // On a phone a vertical swipe scrolls the page, so sideways drags turn the knob.
       rest += (e.clientX - lastX) + (lastY - e.clientY); lastX = e.clientX; lastY = e.clientY;
@@ -825,7 +839,11 @@ const parts = [
       const steps = Math.trunc(rest / size);
       if (steps) { moved = true; rest -= steps * size; nudge(name, steps); }
     });
-    knob.addEventListener('wheel', (e) => { e.preventDefault(); nudge(name, e.deltaY < 0 ? 1 : -1); }, { passive: false });
+    knob.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey || e.deltaY === 0) return;
+      e.preventDefault();
+      nudge(name, e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
   }
   render();
 </script>
