@@ -430,6 +430,9 @@ fn beacon(sequence: u64) -> BTreeMap<String, Reading> {
 }
 
 fn round1(x: f64) -> f64 {
+    if x.abs() > f64::MAX / 10.0 {
+        return x;
+    }
     (x * 10.0).round() / 10.0
 }
 
@@ -718,7 +721,8 @@ fn from_rtl_power(
     };
     let tuned_hz = args.frequency_hz.unwrap_or(args.band.default_hz());
     let (bins, _) = bench_tools::sweep::parse(row);
-    let near = |f: f64| (f - tuned_hz as f64).abs() <= args.passband();
+    let passband = args.passband();
+    let near = |f: f64| (f - tuned_hz as f64).abs() <= passband;
     let signal: Vec<f64> = bins.iter().filter(|b| near(b.0)).map(|b| b.1).collect();
     let rest: Vec<f64> = bins.iter().filter(|b| !near(b.0)).map(|b| b.1).collect();
     let peak = signal.iter().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -726,7 +730,9 @@ fn from_rtl_power(
         return None;
     }
     let noise = (!rest.is_empty()).then(|| bench_tools::util::median(&rest));
-    let snr_db = noise.map(|floor| peak - floor);
+    let snr_db = noise
+        .map(|floor| peak - floor)
+        .filter(|snr| snr.is_finite());
     Some(Stats {
         v: STATS_VERSION,
         seq: sequence,
@@ -1212,6 +1218,24 @@ mod tests {
             .unwrap();
             assert_eq!(stats.contact, expected);
         }
+    }
+
+    #[test]
+    fn bridge_keeps_extreme_levels_finite_without_reporting_overflowed_snr() {
+        let row = "2026-11-27,18:30:05,145796000,145800000,1000,1,-1.7e308,1.7e308";
+        let stats = from_rtl_power(
+            row,
+            &bridge_args(&["--passband-hz", "2600"]),
+            &publisher(),
+            0,
+            &TimeZone::UTC,
+            None,
+        )
+        .unwrap();
+        assert_eq!(stats.level_db_rel, Some(1.7e308));
+        assert_eq!(stats.noise_db_rel, Some(-1.7e308));
+        assert_eq!(stats.snr_db, None);
+        assert_eq!(stats.contact, Contact::Idle);
     }
 
     #[test]
