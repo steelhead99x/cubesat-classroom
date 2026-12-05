@@ -60,6 +60,9 @@ pub fn parse(text: &str) -> (Vec<Point>, usize) {
         else {
             continue;
         };
+        if !lo.is_finite() || lo < 0.0 || !step.is_finite() || step <= 0.0 {
+            continue;
+        }
         let values: Result<Vec<f64>, _> = row[6..]
             .iter()
             .map(|v| {
@@ -78,7 +81,11 @@ pub fn parse(text: &str) -> (Vec<Point>, usize) {
             if db.is_nan() || db == f64::INFINITY {
                 continue;
             }
-            let fr = (lo + (i as f64 + 0.5) * step).round_ties_even() as i64;
+            let centre = (lo + (i as f64 + 0.5) * step).round_ties_even();
+            if centre >= i64::MAX as f64 {
+                continue;
+            }
+            let fr = centre as i64;
             let entry = acc.entry(fr).or_insert((0.0, 0));
             entry.0 += if db == f64::NEG_INFINITY {
                 0.0
