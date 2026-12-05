@@ -63,10 +63,11 @@ export function inputPercent(peak) {
  */
 export function check({ stage, engaged, tuned, sawClip, peak, level }) {
   if (stage >= 3) return { stage, feedback: '' };
+  const percent = inputPercent(peak);
   const pass = [
     engaged,
     engaged && tuned,
-    engaged && tuned && sawClip && peak >= 0.6 && peak <= 0.95 && level >= 20 && level <= 40,
+    engaged && tuned && sawClip && percent >= 60 && percent <= 95 && level >= 20 && level <= 40,
   ];
   if (pass[stage]) return { stage: stage + 1, feedback: 'Setting confirmed.' };
   const feedback = !engaged

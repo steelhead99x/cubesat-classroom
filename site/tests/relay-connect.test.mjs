@@ -2,7 +2,7 @@
 // WebSocket wins, so a network without UDP does not log a WebTransport failure every time.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectRelay } from '../src/games/relay-connect.ts';
+import { connectRelay, renewalDeadline } from '../src/games/relay-connect.ts';
 
 const store = new Map();
 globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
@@ -81,4 +81,15 @@ test('the handshake still has a timeout if the player stays', async t => {
   const opening = connectRelay({ url: new URL('https://cdn.moq.pro/x') }, stalledConnect);
   t.mock.timers.tick(6000);
   await assert.rejects(opening, { name: 'TimeoutError' });
+});
+
+test('token renewal uses server time despite a skewed device clock', (t) => {
+  const now = 1700000000000;
+  for (const skew of [-3600000, 3600000]) {
+    t.mock.method(Date, 'now', () => now + skew);
+    const start = performance.now();
+    const deadline = renewalDeadline({ expires: now / 1000 + 600, now });
+    assert.ok(deadline >= start + 570000 && deadline <= performance.now() + 570000);
+    t.mock.restoreAll();
+  }
 });

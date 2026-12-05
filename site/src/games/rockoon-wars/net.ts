@@ -8,7 +8,7 @@ import { PRIVATE_INVITE_ERROR, roomCrypto } from '../room-crypto';
 // rewritten every few seconds so players who join late or reconnect catch up. Everyone replays
 // the same snapshots, so nothing but angles, powers, weapons and shop lists crosses the relay.
 import * as Moq from '@moq/net';
-import { connectRelay } from '../relay-connect';
+import { connectRelay, renewalDeadline } from '../relay-connect';
 import { cleanSnapshot, ROOM_NAMESPACE } from './room.mjs';
 
 export type LinkStatus = 'off' | 'connecting' | 'live' | 'offline';
@@ -103,8 +103,8 @@ export class RoomLink {
       }
       if (!live()) return;
       try {
-        const expiresIn = token.expires * 1000 - Date.now();
-        await this.#session(token, Math.max(30_000, expiresIn - 30_000), live);
+        const renewAt = renewalDeadline(token);
+        await this.#session(token, renewAt, live);
         if (!live()) return;
         this.#retry = 0;
       } catch {
@@ -158,7 +158,7 @@ export class RoomLink {
     return body as Token;
   }
 
-  async #session(token: Token, lifetimeMs: number, live: () => boolean) {
+  async #session(token: Token, renewAt: number, live: () => boolean) {
     this.player = token.player;
     this.callsign = token.callsign;
     this.#ticket = token.ticket ?? '';
@@ -198,7 +198,7 @@ export class RoomLink {
     void this.#discover(origin, token.player);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const renewal = new Promise<'renew'>(resolve => {
-      timeout = setTimeout(() => resolve('renew'), lifetimeMs);
+      timeout = setTimeout(() => resolve('renew'), Math.max(0, renewAt - performance.now()));
     });
     let result;
     try {
