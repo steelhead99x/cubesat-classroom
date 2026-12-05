@@ -61,3 +61,11 @@ bench-tools = { path = "crates/bench-tools" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "net", "sync"] }
 url = "2"
 sgp4 = "2"
+
+# The browser downloads this engine before a Rust-backed round can start.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

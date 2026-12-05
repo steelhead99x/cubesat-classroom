@@ -1,1 +1,0 @@
-var e=1e3;function t(t,n=()=>performance.now()){let r,i=-1/0,a;function o(e){i=n(),t(e)}return{update(t,s=!1){r=t,a??=setInterval(()=>{r!==void 0&&n()-i>=e&&o(r)},e),(s||n()-i>=200)&&o(t)},stop(){clearInterval(a),a=void 0,i=-1/0,r=void 0}}}export{t};

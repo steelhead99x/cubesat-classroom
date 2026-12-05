@@ -65,5 +65,5 @@ export async function connectRelay(
 export function renewalDeadline(token: { expires: number; now?: number }): number {
   const issuedAt = token.now ?? Date.now();
   const lifetime = token.expires * 1000 - issuedAt;
-  return performance.now() + Math.max(0, lifetime - 30_000);
+  return performance.now() + Math.max(30_000, lifetime - 30_000);
 }
