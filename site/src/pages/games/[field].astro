@@ -52,6 +52,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
             <div><dt>{pressure ? 'One minute ago' : 'Second count'}</dt><dd data-sample-second></dd></div>
             <div><dt>{pressure ? 'Next reading' : 'Final count'}</dt><dd data-sample-next>—</dd></div>
           </dl>
+          {pressure && <svg class="pressure-trend" viewBox="0 0 300 58" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M50 5V53 M150 5V53 M250 5V53" stroke="#acbdd0" stroke-dasharray="2 3"/>
+            <polyline data-trend vector-effect="non-scaling-stroke" fill="none" stroke="#315e85" stroke-width="3" stroke-linejoin="round"/>
+          </svg>}
           {!pressure && <div class="counter-board" data-counter-board hidden aria-hidden="true"></div>}
           <p class="sample-change" data-sample-change></p>
           <button type="button" data-reveal disabled>{pressure ? 'Reveal sample' : 'Reveal final count'}</button>
@@ -152,7 +156,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .samples > div { min-width: 0; padding: .38rem .45rem; border: 1px solid #c6d2e5; border-radius: .3rem; background: #fff; }
   .samples dt { color: #44566d; font-size: .75rem; line-height: 1.25; }
   .samples dd { margin: .2rem 0 0; min-height: 1.2rem; font: 650 .92rem var(--font-mono); overflow-wrap: anywhere; }
-  .counter-board:not([hidden]) { display: flex; flex-wrap: wrap; gap: .45rem; margin: .55rem 0; }
+  .pressure-trend { display: block; width: 100%; height: 3.6rem; background: #eef4fa; border-radius: .3rem; }
+  .counter-board:not([hidden]) { display: grid; grid-template-columns: repeat(5, 1rem); gap: .45rem; margin: .55rem 0; }
   .counter-board :global(i) { display: block; width: 1rem; height: 1rem; border: 2px solid #254c80; border-radius: 50%; background: #bed7fe; }
   @media (min-width: 760px) { .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; } }
 </style>

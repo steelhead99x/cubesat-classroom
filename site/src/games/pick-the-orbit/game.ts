@@ -222,7 +222,16 @@ function init(root: HTMLElement) {
       const q = project(t.lat, t.lon, cx, cy, r);
       if (!q.front) continue;
       const hit = ev.hits.find(h => h.id === t.id);
-      ctx.beginPath(); ctx.arc(q.x, q.y, 6 * r / 140, 0, Math.PI * 2);
+      const radius = Math.max(4 * k, 6 * r / 140);
+      ctx.beginPath();
+      if (hit?.ok) ctx.arc(q.x, q.y, radius, 0, Math.PI * 2);
+      else {
+        ctx.moveTo(q.x, q.y - radius);
+        ctx.lineTo(q.x + radius, q.y);
+        ctx.lineTo(q.x, q.y + radius);
+        ctx.lineTo(q.x - radius, q.y);
+        ctx.closePath();
+      }
       ctx.fillStyle = hit?.ok ? '#8dffb0' : '#ff6b5a';
       ctx.fill();
       ctx.fillStyle = '#fff';

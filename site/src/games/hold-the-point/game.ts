@@ -210,8 +210,10 @@ function init(root: HTMLElement) {
 
   function stickFromEvent(ev: PointerEvent) {
     if (!game || game.ended || paused) return;
-    const r = svg.getBoundingClientRect();
-    const x = (ev.clientX - r.left) / Math.max(1, r.width);
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return;
+    const position = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(matrix.inverse());
+    const x = position.x / svg.viewBox.baseVal.width;
     // Left side of the stage matches the Left button (+1 on the wheel).
     const v = Math.max(-1, Math.min(1, (0.5 - x) * 2));
     G.setCommand(game, v);

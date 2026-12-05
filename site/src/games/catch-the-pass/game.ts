@@ -73,7 +73,8 @@ function init(root: HTMLElement) {
 
   // ---- Screen geometry: azimuth -90..90 across, elevation 0..90 up. ----
   const pad = { l: 34, r: 14, t: 16, b: 40 };
-  const W = () => canvas.width / devicePixelRatio, H = () => canvas.height / devicePixelRatio;
+  let pixelRatio = 1;
+  const W = () => canvas.width / pixelRatio, H = () => canvas.height / pixelRatio;
   const toX = (az: number) => pad.l + (az + 90) / 180 * (W() - pad.l - pad.r);
   const toY = (el: number) => H() - pad.b - el / 90 * (H() - pad.t - pad.b);
   const fromXY = (x: number, y: number) => ({
@@ -93,7 +94,10 @@ function init(root: HTMLElement) {
     const h = fitsStage ? canvas.clientHeight : Math.round(Math.min(w * (w < 560 ? 0.85 : 0.56), Math.max(220, innerHeight - chrome)));
     if (!fitsStage) canvas.style.height = h + 'px';
     if (!w || !h) return;
-    canvas.width = Math.round(w * devicePixelRatio); canvas.height = Math.round(h * devicePixelRatio);
+    pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+    const width = Math.round(w * pixelRatio), height = Math.round(h * pixelRatio);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     draw();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -810,7 +814,7 @@ function init(root: HTMLElement) {
     const w = W(), h = H();
     if (!w || !h) return;
     const t = performance.now() / 1000;
-    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     if (shake > 0 && !reduced.matches) {
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     }

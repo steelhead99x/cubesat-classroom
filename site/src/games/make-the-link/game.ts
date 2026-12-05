@@ -196,6 +196,7 @@ function init(root: HTMLElement) {
         <rect x="-10" y="-8" width="20" height="16" rx="2" fill="${linked ? '#fff' : '#9aa6d4'}"/>
         <rect x="-22" y="-6" width="10" height="12" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
         <rect x="12" y="-6" width="10" height="12" fill="#a4c9ff" stroke="#fff" stroke-width="1"/>
+        <path d="M-17 -6v12 M17 -6v12 M-22 0h10 M12 0h10" fill="none" stroke="#315478"/>
       </g>
       ${g?.linked ? `<text x="320" y="36" text-anchor="middle" fill="#76e7a2" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Receiving</text>` : ''}
     `;

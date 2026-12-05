@@ -292,7 +292,7 @@ function init(root: HTMLElement) {
         <rect x="-9" y="10" width="18" height="3.5" fill="#183a31"/>
         <rect x="-9" y="10" width="${(18 * charge).toFixed(1)}" height="3.5" fill="${batColor}"/>
       </g>
-      ${g?.inContactWindow ? `<text x="${cx}" y="36" text-anchor="middle" fill="#ffd23f" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Station in view</text>` : ''}
+      ${g?.inContactWindow && !g.safeMode ? `<text x="${cx}" y="36" text-anchor="middle" fill="#ffd23f" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Station in view</text>` : ''}
       ${g?.safeMode ? `<text x="${cx}" y="36" text-anchor="middle" fill="#ff7979" font-size="16" font-family="IBM Plex Sans, ui-sans-serif, sans-serif" font-weight="700">Safe mode</text>` : ''}
     `;
   }

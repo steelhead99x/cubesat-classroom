@@ -149,3 +149,52 @@ test('Rockoon Battle keeps the 501 score and two launch phases visible on a phon
     await close();
   }
 });
+
+test('Balloon Watch plots only revealed desk readings and clears the last point for a new round', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage();
+    await page.goto(origin + '/games/balloon-watch/');
+    const practice = page.locator('[data-practice]');
+    const points = () => page.locator('[data-trend]').evaluate(line => Array.from(line.points, p => [p.x, p.y]));
+    await practice.click();
+    const preview = await points();
+    assert.equal(preview.length, 2);
+    assert.ok(preview[1][1] > preview[0][1], 'falling pressure moves down the graph');
+    await page.locator('[data-predict] input').fill('995');
+    await page.locator('[data-predict] button').click();
+    assert.deepEqual(await points(), preview);
+    await page.locator('[data-reveal]').click();
+    const complete = await points();
+    assert.equal(complete.length, 3);
+    assert.deepEqual(complete.slice(0, 2), preview);
+    await practice.click();
+    assert.equal((await points()).length, 2);
+  } finally {
+    await browser.close();
+    await close();
+  }
+});
+
+test('the Read the Beacon opening brief fits its stage on a phone', { skip: !ready }, async () => {
+  const { chromium } = await import('playwright-core');
+  const { origin, close } = await serveDist();
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(origin + '/games/read-the-beacon/');
+    const stage = page.locator('.stage');
+    const start = stage.locator('[data-act="start"]');
+    await start.waitFor();
+    const box = await stage.boundingBox();
+    const button = await start.boundingBox();
+    assert.ok(button.y + button.height <= box.y + box.height + 1, 'the whole Start button fits');
+    await start.click();
+    await start.waitFor({ state: 'hidden' });
+  } finally {
+    await browser.close();
+    await close();
+  }
+});

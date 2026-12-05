@@ -300,8 +300,10 @@ export class Renderer {
 
   #drawTag(u: Unit, name: string, color: string, active: boolean) {
     const { ctx } = this;
-    const x = this.screenX(u.x), y = this.screenY(u.y + 70);
+    const y = Math.max(22, this.screenY(u.y + 70));
     ctx.font = `700 ${active ? 13 : 12}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    const half = Math.min(this.cw / 2, ctx.measureText(name).width / 2 + 3);
+    const x = Math.max(half, Math.min(this.cw - half, this.screenX(u.x)));
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,12,36,.85)'; ctx.strokeText(name, x, y - 6);
     ctx.fillStyle = active ? '#ffe27a' : tint(color, 0.35); ctx.fillText(name, x, y - 6);
     ctx.textBaseline = 'alphabetic';

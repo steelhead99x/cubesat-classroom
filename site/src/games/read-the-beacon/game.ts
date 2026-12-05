@@ -138,16 +138,18 @@ function init(root: HTMLElement) {
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    return rect;
   }
 
   function draw() {
-    sizeCanvas();
-    const w = canvas.width, h = canvas.height;
+    const { width: w, height: h } = sizeCanvas();
+    if (!w || !h) return;
     const g = game;
     const t = g?.t ?? (reduced.matches ? 0 : performance.now());
     const pass = g ? G.passProgress(g) : ((t / 18000) % 1);
     const motion = reduced.matches ? 0 : 1;
     ctx.save();
+    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
     if (shake > 0) {
       ctx.translate((Math.random() - 0.5) * shake * 4, (Math.random() - 0.5) * shake * 3);
       shake *= 0.82;
@@ -176,9 +178,10 @@ function init(root: HTMLElement) {
 
     // pass path
     const satX = w * (-0.05 + 1.1 * pass);
-    const satY = h * (0.22 + 0.08 * Math.sin(pass * Math.PI));
+    const orbitY = (phase: number) => h * (0.28 - 0.48 * phase * (1 - phase));
+    const satY = orbitY(pass);
     ctx.strokeStyle = 'rgba(255,210,63,.35)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(w * -0.05, h * 0.22); ctx.quadraticCurveTo(w * 0.5, h * 0.1, w * 1.05, h * 0.3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w * -0.05, orbitY(0)); ctx.quadraticCurveTo(w * 0.5, h * 0.04, w * 1.05, orbitY(1)); ctx.stroke();
     ctx.setLineDash([]);
 
     // dish
@@ -222,20 +225,22 @@ function init(root: HTMLElement) {
     ctx.strokeStyle = signal;
     ctx.lineWidth = Math.max(2, w / 425);
     ctx.beginPath();
-    const amplitude = h * .034;
+    const labelSize = Math.max(13, Math.round(w * .024));
+    const waveHeight = Math.max(0, h * .19 - labelSize - 8);
+    const amplitude = waveHeight * .38;
     for (let i = 0; i <= 98; i++) {
       const phase = i / 98;
       const envelope = frame ? Math.max(.22, Math.sin(phase * Math.PI)) : .12;
       const wave = Math.sin(phase * Math.PI * 29 + t * motion / 32) * amplitude * envelope;
       const x = laneX + 10 + phase * (laneW - 20);
-      const y = stripY + h * .097 + wave;
+      const y = stripY + 3 + waveHeight / 2 + wave;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
     ctx.fillStyle = '#d7e6fa';
     ctx.textAlign = 'center';
-    ctx.font = `600 ${Math.max(13, Math.round(w * .024))}px ui-monospace, monospace`;
-    ctx.fillText(frame ? 'FRAME IN VIEW' : 'LISTENING FOR BEACON', w / 2, stripY + h * .155);
+    ctx.font = `600 ${labelSize}px ui-monospace, monospace`;
+    ctx.fillText(frame ? 'FRAME IN VIEW' : 'LISTENING FOR BEACON', w / 2, stripY + h * .19 - 3);
 
     // pass bar
     ctx.fillStyle = 'rgba(255,255,255,.12)';
