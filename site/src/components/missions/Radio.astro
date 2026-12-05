@@ -32,19 +32,19 @@ import { BASE_MHZ, PACKET_COUNT, REQUIRED_PACKETS, TUNE_LIMIT_KHZ } from './radi
         <div><dt>Tuning</dt><dd data-tuning></dd></div>
       </dl>
       <div class="radio-control">
-        <button type="button" class="square" data-down aria-label="Tune down by half a kilohertz">−</button>
+        <button type="button" class="square" data-down disabled aria-label="Tune down by half a kilohertz">−</button>
         <div class="dial">
           <label for="radio-dial">Receiver offset</label>
-          <input id="radio-dial" data-dial type="range" min={-TUNE_LIMIT_KHZ} max={TUNE_LIMIT_KHZ} step="0.5" value="0" />
+          <input id="radio-dial" data-dial disabled type="range" min={-TUNE_LIMIT_KHZ} max={TUNE_LIMIT_KHZ} step="0.5" value="0" />
         </div>
-        <button type="button" class="square" data-up aria-label="Tune up by half a kilohertz">+</button>
+        <button type="button" class="square" data-up disabled aria-label="Tune up by half a kilohertz">+</button>
       </div>
       <p class="hint" data-hint></p>
       <p class="window" data-phase>Window 1 / {PACKET_COUNT}</p>
       <div class="actions">
-        <button type="button" class="commit" data-read>Check packet</button>
-        <button type="button" class="action" data-live>Start 36-second pass</button>
-        <button type="button" class="action" data-reset>Reset</button>
+        <button type="button" class="commit" data-read disabled>Check packet</button>
+        <button type="button" class="action" data-live disabled>Start 36-second pass</button>
+        <button type="button" class="action" data-reset disabled>Reset</button>
       </div>
       <p class="result" data-report role="status" aria-atomic="true">Line up your tuning with the peak, then check the packet. Try the timed pass when you’re ready.</p>
     </div>
@@ -498,5 +498,6 @@ import { BASE_MHZ, PACKET_COUNT, REQUIRED_PACKETS, TUNE_LIMIT_KHZ } from './radi
       }
     });
     render();
+    reset.disabled = false;
   }
 </script>

@@ -129,7 +129,7 @@ function init(root: HTMLElement) {
     keepBtn.disabled = !active;
     dropBtn.disabled = !active;
     retBtn.disabled = !active || repeats <= 0 || !!read?.ok;
-    pauseBtn.textContent = !running || g?.ended ? 'Start' : paused ? 'Resume' : 'Pause';
+    pauseBtn.textContent = helpOpen ? 'Close help' : !running || g?.ended ? 'Start' : paused ? 'Resume' : 'Pause';
   }
 
   function sizeCanvas() {
@@ -323,11 +323,11 @@ function init(root: HTMLElement) {
   }
   function pause() {
     if (!running || !game || game.ended) return;
-    sound.stop(); paused = true; setOverlay(pauseCard()); publish(true);
+    sound.stop(); paused = true; setOverlay(pauseCard()); paintHud(); publish(true);
   }
   function resume() {
     if (!game || game.ended) return;
-    paused = false; helpOpen = false; lastTs = 0; setOverlay(null);
+    paused = false; helpOpen = false; lastTs = 0; setOverlay(null); paintHud();
   }
   function openHelp() { sound.stop(); helpOpen = true; setOverlay(helpCard()); paintHud(); }
   function closeHelp() { helpOpen = false; if (!running) setOverlay(idleCard()); else if (paused) setOverlay(pauseCard()); else if (game?.ended) setOverlay(endCard(game)); else setOverlay(null); paintHud(); }
@@ -366,7 +366,8 @@ function init(root: HTMLElement) {
   }
 
   $('[data-pause]').addEventListener('click', () => {
-    if (!running || (game && game.ended)) start();
+    if (helpOpen) closeHelp();
+    else if (!running || (game && game.ended)) start();
     else if (paused) resume();
     else pause();
   });
@@ -389,7 +390,7 @@ function init(root: HTMLElement) {
   retBtn.addEventListener('click', () => decide('repeat'));
   levelButtons.forEach((b, i) => b.addEventListener('click', () => {
     if (!unlocked(i)) return;
-    levelIndex = i; paintLevels(); if (!running || (game && game.ended)) showIdle();
+    levelIndex = i; paintLevels(); showIdle();
   }));
   overlay.addEventListener('click', ev => {
     const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!btn) return;

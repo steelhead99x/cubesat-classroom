@@ -176,7 +176,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       <div class="row"><button type="button" class="go" data-act="${next ? 'next' : 'restart'}">${next ? 'Next level' : 'Try again'}</button>${next ? '<button type="button" data-act="restart">Replay</button>' : ''}</div></div>`;
   };
 
-  function hud() { cfg.hud(game, cfg.levels[levelIndex], paused); const p = $<HTMLButtonElement>('[data-pause]'); if (p) p.textContent = running && !paused ? 'Pause' : 'Start'; }
+  function hud() { cfg.hud(game, cfg.levels[levelIndex], paused); const p = $<HTMLButtonElement>('[data-pause]'); if (p) p.textContent = helpOpen ? 'Close help' : !running ? 'Start' : paused ? 'Resume' : 'Pause'; }
   function showIdle() {
     sound.stop();
     running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0';
@@ -196,9 +196,9 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   function openHelp() { sound.stop(); afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); hud(); }
   function closeHelp() {
     helpOpen = false;
-    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; return; }
-    if (!game) { setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (afterHelp) { setOverlay(afterHelp); afterHelp = null; hud(); return; }
+    if (!game) { setOverlay(cfg.idleHtml(cfg.levels[levelIndex])); hud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); hud(); return; }
     resume();
   }
   function finish(g: G) {
@@ -240,7 +240,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   };
 
   levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; paintLevels(); showIdle(); }));
-  $('[data-pause]')?.addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
+  $('[data-pause]')?.addEventListener('click', () => { if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]')?.addEventListener('click', () => start());
   $('[data-help]')?.addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   overlay.addEventListener('click', ev => {

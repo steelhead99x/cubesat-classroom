@@ -69,10 +69,10 @@ function init(root: HTMLElement) {
       <p>${g.won ? 'Packet goal met.' : g.message}</p>
       <div class="row"><button type="button" class="go" data-act="${next && g.won ? 'next' : 'restart'}">${next && g.won ? 'Next level' : 'Try again'}</button></div></div>`;
   };
-  function showIdle() { sound.stop(); running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
+  function showIdle() { keys.clear(); sound.stop(); running = false; paused = false; helpOpen = false; game = null; root.dataset.playing = '0'; setOverlay(idleCard()); paintHud(); draw(); }
   function start() {
     sound.stop();
-    afterHelp = null; helpOpen = false; paused = false;
+    keys.clear(); afterHelp = null; helpOpen = false; paused = false;
     game = G.createGame(G.LEVELS[levelIndex]);
     running = true; last = performance.now(); lastPackets = 0; wasLinked = false; flash = null;
     lastRadioCue = -Infinity;
@@ -82,14 +82,14 @@ function init(root: HTMLElement) {
     announce(`Started ${G.LEVELS[levelIndex].name}. Track the satellite as it rises.`);
     paintHud(); draw();
   }
-  function pause() { if (!running || !game || game.ended) return; sound.stop(); paused = true; setOverlay(pauseCard()); paintHud(); announce('Paused.'); }
+  function pause() { if (!running || !game || game.ended) return; keys.clear(); sound.stop(); paused = true; setOverlay(pauseCard()); paintHud(); announce('Paused.'); }
   function resume() { if (!game || game.ended) return; paused = false; last = performance.now(); setOverlay(null); paintHud(); announce('Resumed.'); }
-  function openHelp() { sound.stop(); afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); paintHud(); }
+  function openHelp() { keys.clear(); sound.stop(); afterHelp = overlay.hidden ? null : overlay.innerHTML; helpOpen = true; if (running && game && !game.ended) paused = true; setOverlay(helpCard()); paintHud(); }
   function closeHelp() {
     helpOpen = false;
     if (afterHelp) { setOverlay(afterHelp); afterHelp = null; paintHud(); return; }
-    if (!game) { setOverlay(idleCard()); return; }
-    if (game.ended) { setOverlay(endCard(game)); return; }
+    if (!game) { setOverlay(idleCard()); paintHud(); return; }
+    if (game.ended) { setOverlay(endCard(game)); paintHud(); return; }
     resume();
   }
   function recordStars(g: Game) {
@@ -143,7 +143,7 @@ function init(root: HTMLElement) {
         btn.disabled = !canAdjust() || (key === 'antenna' && level.antennaLocked && !pressed);
       });
     }
-    ($('[data-pause]') as HTMLButtonElement).textContent = !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
+    ($('[data-pause]') as HTMLButtonElement).textContent = helpOpen ? 'Close help' : !running || !g || g.ended ? 'Start' : paused ? 'Resume' : 'Pause';
     publish();
   }
 
@@ -239,7 +239,7 @@ function init(root: HTMLElement) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (running && !paused && game && !game.ended) {
-      const dir = (keys.has('ArrowRight') || keys.has('d') || keys.has('D') ? 1 : 0) + (keys.has('ArrowLeft') || keys.has('a') || keys.has('A') ? -1 : 0);
+      const dir = (keys.has('arrowright') || keys.has('d') ? 1 : 0) + (keys.has('arrowleft') || keys.has('a') ? -1 : 0);
       if (dir) G.slewAim(game, dir, dt);
       G.step(game, {}, dt);
       juice(game, now);
@@ -255,7 +255,7 @@ function init(root: HTMLElement) {
   }
 
   levelButtons.forEach((b, i) => b.addEventListener('click', () => { if (!unlocked(i)) return; levelIndex = i; showIdle(); paintLevels(); }));
-  $('[data-pause]').addEventListener('click', () => { if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
+  $('[data-pause]').addEventListener('click', () => { if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); else pause(); });
   $('[data-restart]').addEventListener('click', () => start());
   $('[data-help]').addEventListener('click', () => helpOpen ? closeHelp() : openHelp());
   root.querySelectorAll<HTMLButtonElement>('[data-power]').forEach(btn => btn.addEventListener('click', () => { if (!game || !canAdjust()) return; G.setPower(game, Number(btn.getAttribute('data-power'))); tap(); paintHud(); }));
@@ -283,7 +283,7 @@ function init(root: HTMLElement) {
   window.addEventListener('keydown', ev => {
     if (!useGameShortcut(ev, root)) return;
     const key = ev.key;
-    if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(key)) { keys.add(key); ev.preventDefault(); }
+    if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(key)) { if (canAdjust()) keys.add(key.toLowerCase()); ev.preventDefault(); }
     if (key === 'Enter') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (!game || game.ended || !running) start(); else if (paused) resume(); }
     else if (key === 'p' || key === 'P' || key === 'Escape') { ev.preventDefault(); if (helpOpen) closeHelp(); else if (paused) resume(); else pause(); }
     else if (key === '?' || key === 'h' || key === 'H') { ev.preventDefault(); helpOpen ? closeHelp() : openHelp(); }
@@ -303,7 +303,7 @@ function init(root: HTMLElement) {
       else if (key === '9') { G.setAntenna(game, 'dish'); paintHud(); }
     }
   });
-  window.addEventListener('keyup', ev => { keys.delete(ev.key); });
+  window.addEventListener('keyup', ev => { keys.delete(ev.key.toLowerCase()); });
 
   // ---- The class room over MoQ ----
 

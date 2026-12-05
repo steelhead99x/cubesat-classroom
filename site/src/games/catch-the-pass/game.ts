@@ -53,7 +53,9 @@ function init(root: HTMLElement) {
   let liveSlot = -1;
   let last = performance.now();
   const keys = new Set<string>();
-  const aimPointers = new Map<string, number>();
+  const aimPointers = new Map<string, { id: number; sampled: boolean }>();
+  const aimButtons = new Map<string, { sampled: boolean }>();
+  const aimTaps = new Set<string>();
   let pointer: { az: number; el: number } | null = null;
   let pointerId: number | null = null;
   const pops: { x: number; y: number; text: string; age: number; kind: 'ok' | 'miss' }[] = [];
@@ -374,14 +376,16 @@ function init(root: HTMLElement) {
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-aim]')) {
     const key = b.dataset.aim!;
     const down = (e: PointerEvent) => {
-      if (e.button !== 0 || helpOpen || aimPointers.has(key)) return;
+      if (e.button !== 0 || helpOpen || paused || aimPointers.has(key)) return;
       e.preventDefault();
       if (!running && mode === 'missions' && overlay.hidden) start();
-      aimPointers.set(key, e.pointerId); pointer = null; b.dataset.held = 'true';
+      aimPointers.set(key, { id: e.pointerId, sampled: false }); pointer = null; b.dataset.held = 'true';
       b.setPointerCapture(e.pointerId);
     };
     const up = (e: PointerEvent) => {
-      if (aimPointers.get(key) !== e.pointerId) return;
+      const hold = aimPointers.get(key);
+      if (hold?.id !== e.pointerId) return;
+      if (e.type === 'pointerup' && !hold.sampled) aimTaps.add(key);
       aimPointers.delete(key);
       b.dataset.held = 'false';
     };
@@ -389,13 +393,18 @@ function init(root: HTMLElement) {
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(ev, up);
     // Keyboard users: Enter or Space on a focused arrow button nudges the antenna.
     b.addEventListener('keydown', e => {
-      if (helpOpen || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'Enter' && e.key !== ' ')) return;
+      if (helpOpen || paused || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
       e.stopPropagation();
-      keys.add(key);
+      if (!e.repeat) { aimButtons.set(key, { sampled: false }); pointer = null; }
     });
-    b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') keys.delete(key); });
-    b.addEventListener('blur', () => keys.delete(key));
+    b.addEventListener('keyup', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const hold = aimButtons.get(key);
+      if (hold && !hold.sampled) aimTaps.add(key);
+      aimButtons.delete(key);
+    });
+    b.addEventListener('blur', () => aimButtons.delete(key));
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
 
@@ -421,6 +430,8 @@ function init(root: HTMLElement) {
   function clearAim() {
     keys.clear();
     aimPointers.clear();
+    aimButtons.clear();
+    aimTaps.clear();
     pointerId = null;
     pointer = null;
     for (const b of root.querySelectorAll<HTMLElement>('[data-held="true"]')) b.dataset.held = 'false';
@@ -428,7 +439,14 @@ function init(root: HTMLElement) {
 
   function input() {
     const r = { az: 0, el: 0 };
-    const held = (arrow: string, letter: string) => keys.has(arrow) || keys.has(letter) || aimPointers.has(arrow);
+    const held = (arrow: string, letter: string) => {
+      const button = aimButtons.get(arrow);
+      const pointerHold = aimPointers.get(arrow);
+      if (button) button.sampled = true;
+      if (pointerHold) pointerHold.sampled = true;
+      const tapped = aimTaps.delete(arrow);
+      return !!button || !!pointerHold || tapped || keys.has(arrow) || keys.has(letter);
+    };
     if (held('ArrowLeft', 'a')) r.az -= 1;
     if (held('ArrowRight', 'd')) r.az += 1;
     if (held('ArrowUp', 'w')) r.el += 1;
@@ -550,6 +568,7 @@ function init(root: HTMLElement) {
         }
       } else if (game) game.events.length = 0;
       moveDemoStations(dt);
+      paintLiveBoard(now);
       sky?.sendStation({ az: round(game!.ant.az), el: round(game!.ant.el), sf: game!.sf, snr: round(game!.snr), locked: game!.locked, rx: game!.rx, score: game!.score, slot: liveSlot, antenna: game!.antenna as Antenna });
     } else if (running && !paused && game) {
       if (countdown > 0) {
@@ -784,7 +803,10 @@ function init(root: HTMLElement) {
         textContent: `#${r.seq} SF${r.sf} ${r.snr} dB · ${r.tempC} °C · light ${r.light} · battery ${r.battery}%`,
       })));
     }
-    const now = performance.now();
+  }
+
+  function paintLiveBoard(now: number) {
+    if (!game) return;
     if (mode === 'live' && now - lastBoard > 500) {
       lastBoard = now;
       const rows = [...stations.values()].filter(v => v.state.slot === liveSlot).map(v => ({ cs: v.state.cs + (v.demo ? ' (demo)' : ''), rx: v.state.rx, score: v.state.score }));

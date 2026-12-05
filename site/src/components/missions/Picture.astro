@@ -37,7 +37,7 @@ import { CONTACT_SECONDS, PASS_SECONDS, STRIP_SECONDS, TARGETS } from './picture
             </label>
           ))}
         </fieldset>
-        <button class="picture-primary" data-plan type="button">Plan the exposure <span aria-hidden="true">→</span></button>
+        <button class="picture-primary" data-plan type="button" disabled>Plan the exposure <span aria-hidden="true">→</span></button>
       </div>
 
       <div data-phase="capture" hidden>
@@ -390,7 +390,8 @@ import { CONTACT_SECONDS, PASS_SECONDS, STRIP_SECONDS, TARGETS } from './picture
         draw();
       });
     }
-    $('[data-plan]').addEventListener('click', () => {
+    const planButton = $<HTMLButtonElement>('[data-plan]');
+    planButton.addEventListener('click', () => {
       go('capture', 'Move the pass slider. The readout tells you when the target is in view.');
     });
     $('[data-retarget]').addEventListener('click', () => {
@@ -455,6 +456,7 @@ import { CONTACT_SECONDS, PASS_SECONDS, STRIP_SECONDS, TARGETS } from './picture
       go('target', 'Start with a new exposure.');
     });
     go('target', 'Select a target to begin.', false);
+    planButton.disabled = false;
   }
 </script>
 
