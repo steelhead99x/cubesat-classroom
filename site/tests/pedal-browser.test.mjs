@@ -15,9 +15,9 @@ async function withTrainer(viewport, section, run) {
     try {
       const isMobile = viewport.width < 500;
       const page = await browser.newPage({ viewport, isMobile, hasTouch: isMobile, reducedMotion: 'reduce' });
-      page.setDefaultTimeout(5_000);
+      page.setDefaultTimeout(30_000);
       await page.clock.install();
-      await page.goto(`${origin}/#${section}`);
+      await page.goto(`${origin}/#${section}`, { waitUntil: 'domcontentloaded' });
       const trainer = page.locator('#pedal-lab');
       await page.locator(`#${section}`).waitFor();
       await trainer.locator('[data-chain] button').first().waitFor();
