@@ -27,9 +27,12 @@ export const REWRITTEN = { '404a2073d0a4dd8914a04a5be29b53cee7e51dad': '5d4af302
  */
 export function pinProblems(sha, facts, listing) {
   const problems = [];
-  if (typeof sha !== 'string' || !SHA.test(sha)) return [`"${sha}" is not a full 40-character lowercase commit SHA`];
   const { pr } = facts;
-  if (!pr?.merged || !pr.merge_commit_sha) return [`#${PLUGIN_PR} is not merged yet, so there is nothing to pin. Merge it first (needs Kyle's OK).`];
+  const notMerged = `#${PLUGIN_PR} is not merged yet, so there is nothing to pin. Merge it first (needs Kyle's OK).`;
+  // No SHA was supplied and #145 has no merge commit to suggest: say why, not that `null` is malformed.
+  if (sha == null && (!pr?.merged || !pr.merge_commit_sha)) return [notMerged];
+  if (typeof sha !== 'string' || !SHA.test(sha)) return [`"${sha}" is not a full 40-character lowercase commit SHA`];
+  if (!pr?.merged || !pr.merge_commit_sha) return [notMerged];
   if (pr.base !== 'main') problems.push(`#${PLUGIN_PR} was merged into ${pr.base}, not main`);
   if (sha !== pr.merge_commit_sha) problems.push(`${sha} is not the merge commit of #${PLUGIN_PR} (${pr.merge_commit_sha}). Pin exactly that commit.`);
   if (!facts.onMain) problems.push(`${sha} is not on main on GitHub`);

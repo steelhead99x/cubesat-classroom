@@ -25,6 +25,15 @@ test('nothing passes until #145 is merged', () => {
   assert.match(pinProblems(MERGE, open, listing).join('\n'), /not merged yet/);
 });
 
+test('with no SHA supplied, an unmerged #145 is reported as not merged', () => {
+  const open = { ...good, pr: { merged: false, merge_commit_sha: null, base: 'main' } };
+  for (const missing of [null, undefined]) {
+    const problems = pinProblems(missing, open, listing);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /not merged yet/);
+  }
+});
+
 test('short, uppercase or branch-name pins fail', () => {
   for (const bad of [MERGE.slice(0, 7), MERGE.toUpperCase(), 'main', '', undefined]) {
     assert.match(pinProblems(bad, good, listing).join('\n'), /not a full 40-character/);
