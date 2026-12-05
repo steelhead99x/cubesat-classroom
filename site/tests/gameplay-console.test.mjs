@@ -66,7 +66,7 @@ test('Rockoon Battle keeps the 501 score and two launch phases visible on a phon
         });
       }), 'both crew totals fit in a 320-pixel viewport');
       const timer = page.locator('[data-turn-clock]');
-      assert.match(await timer.textContent(), /^\d+ s$/);
+      await timer.filter({ hasText: /^\d+ s$/ }).waitFor();
       if (!suffix) {
         await page.getByRole('button', { name: 'How to play', exact: true }).click();
         const held = await timer.textContent();
