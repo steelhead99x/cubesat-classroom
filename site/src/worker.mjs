@@ -345,13 +345,13 @@ async function privately(response, env) {
 
 // Defence in depth for every response. The site's scripts are all files on its own origin
 // (no inline scripts), so scripts may load only from 'self'. The rockoon workbook and
-// Hold the Point also compile WebAssembly.
+// the Rust games also compile WebAssembly.
 // Pages may connect only to this site and to the games' MoQ relay, over WebTransport (https:)
 // or its WebSocket fallback (wss:).
 const CONNECT_SRC = "connect-src 'self' https://cdn.moq.pro wss://cdn.moq.pro";
 function secured(response, pathname = '') {
   const out = new Response(response.body, response);
-  const wasm = (pathname.startsWith('/rockoon/workbook/') || /^\/games\/hold-the-point\/?$/.test(pathname)) ? " 'wasm-unsafe-eval'" : '';
+  const wasm = (pathname.startsWith('/rockoon/workbook/') || /^\/games\/(?:hold-the-point|keep-the-lights-on)\/?$/.test(pathname)) ? " 'wasm-unsafe-eval'" : '';
   out.headers.set('content-security-policy', `script-src 'self'${wasm}; ${CONNECT_SRC}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`);
   out.headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
   out.headers.set('x-content-type-options', 'nosniff');

@@ -212,24 +212,71 @@ test('game opening briefs fit their stages on portrait and landscape phones', { 
   }
 });
 
-test('Hold the Point runs the Rust engine and still starts if WebAssembly is unavailable', { skip: !ready }, async () => {
+test('Rust games start and accept input on desktop and touch layouts, with a Wasm fallback', { skip: !ready }, async () => {
   const { chromium } = await import('playwright-core');
   const { origin, close } = await serveDist();
   const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
   try {
-    for (const engine of ['bevy', 'browser']) {
+    for (const device of [
+      { viewport: { width: 1280, height: 800 } },
+      { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 },
+      { viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+      { viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+    ]) {
+      const page = await browser.newPage(device);
+      page.setDefaultTimeout(8_000);
+      const activate = control => device.hasTouch ? control.tap() : control.click();
+      for (const [slug, selector] of [['hold-the-point', '[data-htp]'], ['keep-the-lights-on', '[data-ktlo]']]) {
+        await page.goto(origin + '/games/' + slug + '/');
+        const game = page.locator(selector);
+        await game.and(page.locator('[data-engine-ready="bevy"]')).waitFor();
+        await activate(game.locator('[data-act="start"]'));
+        assert.equal(await game.getAttribute('data-engine'), 'bevy');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+
+        if (slug === 'hold-the-point') {
+          const left = game.locator('[data-cmd="1"]');
+          if (device.hasTouch) {
+            await left.scrollIntoViewIfNeeded();
+            const box = await left.boundingBox();
+            const touch = await page.context().newCDPSession(page);
+            await touch.send('Input.dispatchTouchEvent', {
+              type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+            });
+            await page.waitForFunction(() => parseInt(document.querySelector('[data-wheel-load]').textContent, 10) > 0);
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await touch.detach();
+          } else {
+            await left.hover();
+            await page.mouse.down();
+            await page.waitForFunction(() => parseInt(document.querySelector('[data-wheel-load]').textContent, 10) > 0);
+            await page.mouse.up();
+          }
+          assert.equal(await left.getAttribute('aria-pressed'), 'false');
+        } else {
+          const camera = game.locator('[data-load="camera"]');
+          await activate(camera);
+          assert.equal(await camera.getAttribute('aria-pressed'), 'true');
+          await activate(camera);
+          assert.equal(await camera.getAttribute('aria-pressed'), 'false');
+        }
+      }
+      await page.close();
+    }
+    for (const unavailable of ['network', 'missing exports']) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-      if (engine === 'browser') await page.route('**/*.wasm', route => route.abort());
-      await page.goto(origin + '/games/hold-the-point/');
-      const game = page.locator('[data-htp]');
-      await game.and(page.locator(`[data-engine-ready="${engine}"]`)).waitFor();
-      await game.locator('[data-act="start"]').click();
-      assert.equal(await game.getAttribute('data-engine'), engine);
-      const left = game.locator('[data-cmd="1"]');
-      await left.hover();
-      await page.mouse.down();
-      await page.waitForFunction(() => parseInt(document.querySelector('[data-wheel-load]').textContent, 10) > 0);
-      await page.mouse.up();
+      page.setDefaultTimeout(8_000);
+      await page.route('**/*.wasm', route => unavailable === 'network' ? route.abort() : route.fulfill({
+        contentType: 'application/wasm',
+        body: Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]), // A valid module with no exports.
+      }));
+      for (const [slug, selector] of [['hold-the-point', '[data-htp]'], ['keep-the-lights-on', '[data-ktlo]']]) {
+        await page.goto(origin + '/games/' + slug + '/');
+        const game = page.locator(selector);
+        await game.and(page.locator('[data-engine-ready="browser"]')).waitFor();
+        await game.locator('[data-act="start"]').click();
+        assert.equal(await game.getAttribute('data-engine'), 'browser');
+      }
       await page.close();
     }
   } finally {

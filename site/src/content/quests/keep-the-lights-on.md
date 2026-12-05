@@ -23,7 +23,7 @@ intermediate:
   discuss: "When did the radio draw power without sending useful data?"
 professional:
   steps:
-    - "In `keep-the-lights-on/logic.mjs`, find solar power and the load watts."
+    - "In `crates/classroom-games/src/power.rs`, find `SOLAR_WATTS` and `LOAD_WATTS`."
     - "Calculate net watts with just the beacon, then with the beacon and radio. Do both for sunlight and eclipse."
   check: "Four values in watts."
   discuss: "Which case drains the pack fastest?"

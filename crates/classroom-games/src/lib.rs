@@ -3,6 +3,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use bevy_ecs::prelude::*;
+mod power;
 
 const ANGLE_LIMIT: f64 = 8.0;
 const MOMENTUM_LIMIT: f64 = 0.0032;

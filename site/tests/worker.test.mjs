@@ -186,8 +186,12 @@ test('the preview gate keeps hashed files private', async () => {
 test('only pages using the Rust game or workbook may compile WebAssembly', async () => {
   const workbook = await call('https://cubesatclass.org/rockoon/workbook/');
   assert.match(workbook.headers.get('content-security-policy'), /^script-src 'self' 'wasm-unsafe-eval'; /);
-  const game = await call('https://cubesatclass.org/games/hold-the-point/');
-  assert.match(game.headers.get('content-security-policy'), /^script-src 'self' 'wasm-unsafe-eval'; /);
+  for (const slug of ['hold-the-point', 'keep-the-lights-on']) {
+    const game = await call(`https://cubesatclass.org/games/${slug}/`);
+    assert.match(game.headers.get('content-security-policy'), /^script-src 'self' 'wasm-unsafe-eval'; /);
+  }
+  const otherGame = await call('https://cubesatclass.org/games/catch-the-pass/');
+  assert.match(otherGame.headers.get('content-security-policy'), /^script-src 'self'; /);
   const home = await call('https://cubesatclass.org/');
   assert.match(home.headers.get('content-security-policy'), /^script-src 'self'; /);
   assert.doesNotMatch(home.headers.get('content-security-policy'), /wasm-unsafe-eval|unsafe-inline/);
