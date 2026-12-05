@@ -268,8 +268,10 @@ export function mountKit<L extends { id: string; name: string; summary: string }
   let room: Room | null = null;
   const classStatus = $('[data-class-status]');
   const retryCrew = $<HTMLButtonElement>('[data-retry-crew]');
-  const feedEl = $('[data-class-feed]');
-  const peersEl = $('[data-class-total]');
+  // The class board sits below the play area, outside the game's own section.
+  const classPanel = (root.closest('.game-page') ?? root).querySelector<HTMLElement>('[data-class-panel]');
+  const feedEl = classPanel?.querySelector<HTMLElement>('[data-class-feed]') ?? null;
+  const peersEl = classPanel?.querySelector<HTMLElement>('[data-class-total]') ?? null;
   const feed: string[] = [];
   const peers = new Map<string, number>();
   const privateCrew = new URL(location.href).searchParams.has('crew');
@@ -425,13 +427,15 @@ export function mountKit<L extends { id: string; name: string; summary: string }
       station: () => {},
       event: (id: string, note: { kind: string; text: string }) => {
         const first = !peers.size;
+        const newPeer = !peers.has(id);
         peers.set(id, performance.now());
         if (first) {
           if (retryCrew) retryCrew.hidden = true;
           clearTimeout(peerPrompt);
           if (classStatus) classStatus.textContent = 'Receiving crew updates.';
-          paintFeed();
         }
+        // Repaint for every newly heard station, not just the first, so the count stays right.
+        if (newPeer) paintFeed();
         if (note.kind === 'score') { hear(note.text); return; }
         const [key, reading, timestamp] = note.text.split('/');
         if (!/^[a-f0-9-]{36}$/.test(key)) return;
@@ -487,7 +491,7 @@ export function mountKit<L extends { id: string; name: string; summary: string }
     mode = next;
     root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode)));
     const live = $('[data-live]'); if (live) live.hidden = mode !== 'live';
-    const panel = root.parentElement?.querySelector<HTMLElement>('[data-class-panel]'); if (panel) panel.hidden = mode !== 'live';
+    if (classPanel) classPanel.hidden = mode !== 'live';
     if (mode === 'live') void joinClass(); else leaveClass();
   }));
   window.addEventListener('pagehide', () => {
