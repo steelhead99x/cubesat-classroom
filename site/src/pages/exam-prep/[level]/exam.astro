@@ -1,0 +1,49 @@
+---
+import ExamPrepLayout from '../../../components/ExamPrepLayout.astro';
+import catalog from '../../../exam/pools/catalog.json';
+
+export function getStaticPaths() {
+  return catalog.levels.map(level => ({ params: { level: level.id }, props: { level } }));
+}
+
+const { level } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<ExamPrepLayout
+  title={`${level.name} practice exam | CubeSat Classroom`}
+  description={`A ${level.examQuestions}-question ${level.name} practice exam, one question from each group. ${level.passing} is the pass mark.`}
+  path={`/exam-prep/${level.id}/exam/`}
+  kicker={`${level.name} · pool ${level.pool}`}
+  heading={`${level.name} practice exam`}
+  lede={`${level.examQuestions} questions, one from each group, in the same counts as the written exam. ${level.passing} is the pass mark. This one is not timed.`}
+  current="exam"
+  level={level.id}
+  compact
+>
+  <div
+    class="tool"
+    data-exam
+    data-level={level.id}
+    data-sources={`${base}/exam-prep/sources/`}
+    data-study={`${base}/exam-prep/${level.id}/study/`}
+  >
+    <div data-setup>
+      <p>Unanswered questions count as wrong. The correct choices stay hidden until you submit. An unfinished exam is saved in this browser.</p>
+      <p data-resume hidden></p>
+      <div class="split">
+        <button type="button" class="button primary" data-start>Start practice exam</button>
+        <button type="button" class="button quiet" data-continue hidden>Continue</button>
+      </div>
+      <noscript><p>The practice exam needs the page script. You can still <a href={`${base}/exam-prep/${level.id}/read/`}>read the questions with the answers shown</a>.</p></noscript>
+    </div>
+    <div class="q-run" data-run hidden></div>
+    <div data-result hidden></div>
+    <p data-save-note class="hint" aria-live="polite"></p>
+  </div>
+</ExamPrepLayout>
+
+<script>
+  import { mountExam } from '../../../exam/mount-exam.mjs';
+  const root = document.querySelector('[data-exam]');
+  if (root instanceof HTMLElement) mountExam(root);
+</script>

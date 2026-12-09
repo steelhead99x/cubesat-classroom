@@ -1,0 +1,71 @@
+---
+import ExamPrepLayout from '../../../components/ExamPrepLayout.astro';
+import technician from '../../../exam/pools/technician.json';
+import general from '../../../exam/pools/general.json';
+import extra from '../../../exam/pools/extra.json';
+import { figureNote } from '../../../exam/exam.mjs';
+
+export function getStaticPaths() {
+  return [technician, general, extra].map(pool => ({ params: { level: pool.id }, props: { pool } }));
+}
+
+const { pool } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<ExamPrepLayout
+  title={`${pool.name} questions | CubeSat Classroom`}
+  description={`Read the ${pool.name} question pool (${pool.pool}) by group, with the correct choice marked.`}
+  path={`/exam-prep/${pool.id}/read/`}
+  kicker={`${pool.name} · pool ${pool.pool}`}
+  heading={`${pool.name} questions`}
+  lede="Every question in the current pool, with the correct choice marked. Withdrawn questions are not listed."
+  current="read"
+  level={pool.id}
+  compact
+>
+  <p><a href={`${base}/exam-prep/${pool.id}/study/`}>Switch to flashcards</a> when you want to answer before you see the choice.</p>
+  <nav aria-label="Groups">
+    <ul class="group-jump">
+      {pool.subelements.flatMap(sub => sub.groups.map(group => (
+        <li><a href={`#${group.id}`}>{group.id}</a></li>
+      )))}
+    </ul>
+  </nav>
+  {pool.subelements.map(sub => (
+    <section aria-labelledby={`sub-${sub.id}`}>
+      <h2 id={`sub-${sub.id}`}>{sub.id} · {sub.title}</h2>
+      {sub.groups.map((group, index) => (
+        <details class="group" id={group.id} open={sub.id.endsWith('1') && index === 0}>
+          <summary>{group.id} · {group.title} <span>({group.questions.length})</span></summary>
+          {group.questions.map(question => (
+            <article class="read-q" id={question.id}>
+              <p class="q-meta">{question.id}{question.rule ? ` · ${question.rule}` : ''}</p>
+              <p>{question.prompt}</p>
+              {question.figure && <p class="figure-note">{figureNote(question.figure)} <a href={`${base}/exam-prep/sources/#figures`}>See the sources page.</a></p>}
+              <ol class="read-choices" type="A">
+                {question.choices.map((choice, choiceIndex) => (
+                  <li class={choiceIndex === question.answer ? 'correct' : undefined}>
+                    {choiceIndex === question.answer && <strong>Correct. </strong>}
+                    {choice}
+                  </li>
+                ))}
+              </ol>
+            </article>
+          ))}
+        </details>
+      ))}
+    </section>
+  ))}
+</ExamPrepLayout>
+
+<script>
+  const openFromHash = () => {
+    const id = location.hash.replace('#', '');
+    if (!id) return;
+    const node = document.getElementById(id);
+    const details = node instanceof HTMLDetailsElement ? node : node?.closest('details');
+    if (details instanceof HTMLDetailsElement) details.open = true;
+  };
+  openFromHash();
+  window.addEventListener('hashchange', openFromHash);
+</script>

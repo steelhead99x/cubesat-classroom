@@ -1,0 +1,46 @@
+---
+import { LEVELS } from '../exam/paths.mjs';
+
+interface Props {
+  current?: string;
+  level?: string;
+}
+
+const { current = '', level = '' } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const names: Record<string, string> = { technician: 'Technician', general: 'General', extra: 'Extra' };
+const main = [
+  { id: 'home', href: `${base}/exam-prep/`, label: 'Overview' },
+  { id: 'plan', href: `${base}/exam-prep/plan/`, label: '7-day plan' },
+  { id: 'formulas', href: `${base}/exam-prep/formulas/`, label: 'Formulas' },
+  { id: 'exam-day', href: `${base}/exam-prep/exam-day/`, label: 'Exam day' },
+  { id: 'sources', href: `${base}/exam-prep/sources/`, label: 'Sources' },
+];
+const tools = level
+  ? [
+      { id: 'level', href: `${base}/exam-prep/${level}/`, label: 'Subelements' },
+      { id: 'study', href: `${base}/exam-prep/${level}/study/`, label: 'Flashcards' },
+      { id: 'read', href: `${base}/exam-prep/${level}/read/`, label: 'Read' },
+      { id: 'exam', href: `${base}/exam-prep/${level}/exam/`, label: 'Practice exam' },
+    ]
+  : [];
+---
+<nav aria-label="Exam prep">
+  <ul class="exam-nav">
+    {main.map(item => (
+      <li><a href={item.href} aria-current={item.id === current ? 'page' : undefined}>{item.label}</a></li>
+    ))}
+  </ul>
+  <ul class="level-switch" aria-label="License level">
+    {LEVELS.map(id => (
+      <li><a href={`${base}/exam-prep/${id}/`} aria-current={id === level ? 'true' : undefined}>{names[id]}</a></li>
+    ))}
+  </ul>
+  {tools.length > 0 && (
+    <ul class="exam-nav" aria-label={`${names[level]} tools`}>
+      {tools.map(item => (
+        <li><a href={item.href} aria-current={item.id === current ? 'page' : undefined}>{item.label}</a></li>
+      ))}
+    </ul>
+  )}
+</nav>

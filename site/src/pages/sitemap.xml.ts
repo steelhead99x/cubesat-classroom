@@ -3,6 +3,7 @@ import { siteOrigin } from '../origin';
 import { glossary } from '../lib/glossary';
 import { missions } from '../missions.mjs';
 import { FIELD_GAMES } from '../games/field-games.mjs';
+import { examPrepPaths } from '../exam/paths.mjs';
 
 // Canonical URLs only. The GitHub Pages mirror points here too, so one sitemap
 // covers the public site whether it is served by the Worker or by Pages.
@@ -15,6 +16,7 @@ export async function GET() {
     '/missions/',
     ...missions.map(mission => `/missions/${mission.id}/`),
     '/quests/',
+    ...examPrepPaths(),
     ...quests.map(quest => `/quests/${quest.id}/`),
     '/patches/',
     '/games/',

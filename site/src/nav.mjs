@@ -2,6 +2,7 @@
 // `path` is on this site (the base URL is added); `href` is a full address on another site.
 export const mainNav = [
   { key: 'lessons', label: 'Lessons', path: '/quests/' },
+  { key: 'exam-prep', label: 'Exam prep', path: '/exam-prep/' },
   { key: 'games', label: 'Games', path: '/games/' },
   { key: 'missions', label: 'Missions', path: '/missions/' },
   { key: 'simulator', label: 'Simulator', path: '/#demo' },

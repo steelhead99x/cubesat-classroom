@@ -3,7 +3,7 @@ import { cp, readdir, rm } from 'node:fs/promises';
 const build = new URL('../dist-github/', import.meta.url);
 const pages = new URL('../../docs/', import.meta.url);
 
-const directories = ['_astro', 'quests', 'plans', 'hardware', 'mission', 'missions', 'volunteer', 'open-source', 'hub', 'wiki', 'games', 'rockoon', 'patches', 'privacy', 'terms', 'support'];
+const directories = ['_astro', 'quests', 'exam-prep', 'plans', 'hardware', 'mission', 'missions', 'volunteer', 'open-source', 'hub', 'wiki', 'games', 'rockoon', 'patches', 'privacy', 'terms', 'support'];
 const files = ['index.html', '404.html', 'robots.txt', 'sitemap.xml', 'level.js', 'favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'site.webmanifest', 'mark.svg', 'club-mark.svg', ...directories];
 // Built from a file that already lives in docs/, so there is nothing to copy back.
 const sourcedFromDocs = ['start.sh'];
