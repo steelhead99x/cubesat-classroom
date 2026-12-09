@@ -1,0 +1,66 @@
+---
+import ExamPrepLayout from '../../../components/ExamPrepLayout.astro';
+import catalog from '../../../exam/pools/catalog.json';
+
+export function getStaticPaths() {
+  return catalog.levels.map(level => ({ params: { level: level.id }, props: { level } }));
+}
+
+const { level } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const root = `${base}/exam-prep/${level.id}`;
+const withdrawn = level.withdrawn.length
+  ? ` ${level.withdrawn.length} withdrawn ${level.withdrawn.length === 1 ? 'question is' : 'questions are'} left out${level.withdrawn.length <= 4 ? `: ${level.withdrawn.join(', ')}` : ''}.`
+  : '';
+---
+<ExamPrepLayout
+  title={`${level.name} | CubeSat Classroom`}
+  description={`${level.name} question pool ${level.pool}: ${level.questionCount} questions, ${level.examQuestions} on the exam, ${level.passing} to pass.`}
+  path={`/exam-prep/${level.id}/`}
+  kicker={`${level.name} · pool ${level.pool}`}
+  heading={level.name}
+  lede={`${level.questionCount} questions in the pool. The written exam has ${level.examQuestions}, one from each group. The pass mark is ${level.passing}.`}
+  current="level"
+  level={level.id}
+  compact
+>
+  <p>{level.release}.{withdrawn} Questions are the NCVEC pool. <a href={`${base}/exam-prep/sources/`}>Sources and the full withdrawn list</a>.</p>
+  <p data-readiness={level.id}></p>
+  <div class="actions">
+    <a class="button primary" href={`${root}/study/`}>Flashcards</a>
+    <a class="button quiet" href={`${root}/read/`}>Read with answers</a>
+    <a class="button quiet" href={`${root}/exam/`}>Practice exam</a>
+  </div>
+
+  <section aria-labelledby="subs-title">
+    <h2 id="subs-title">Subelements</h2>
+    <ul class="sub-list">
+      {level.subelements.map(sub => {
+        const count = sub.groups.reduce((sum, group) => sum + group.count, 0);
+        return (
+          <li>
+            <h3>{sub.id} · {sub.title}</h3>
+            <p class="meta">{sub.examQuestions} on the exam · {count} in the pool · {sub.groups.length} groups</p>
+            <p data-sub-stats={sub.id} data-level={level.id}>No answers yet.</p>
+            <div class="actions">
+              <a href={`${root}/study/?sub=${sub.id}`}>Study {sub.id}</a>
+              <a href={`${root}/read/#${sub.groups[0].id}`}>Read {sub.id}</a>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+
+  <section aria-labelledby="last-title">
+    <h2 id="last-title">Last practice exam</h2>
+    <div data-last-exam={level.id}>No practice exam saved for this level yet.</div>
+  </section>
+  <p data-save-note class="hint" aria-live="polite"></p>
+</ExamPrepLayout>
+
+<script>
+  import catalog from '../../../exam/pools/catalog.json';
+  import { mountProgress } from '../../../exam/mount-progress.mjs';
+  mountProgress(catalog);
+</script>

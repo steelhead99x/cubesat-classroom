@@ -1,0 +1,38 @@
+---
+import Base from '../layouts/Base.astro';
+import SiteHeader from './SiteHeader.astro';
+import SiteFooter from './SiteFooter.astro';
+import PageHero from './PageHero.astro';
+import ExamPrepNav from './ExamPrepNav.astro';
+import '../exam/exam-prep.css';
+import { siteOrigin } from '../origin';
+
+interface Props {
+  title: string;
+  description: string;
+  path: string;
+  heading: string;
+  lede: string;
+  current?: string;
+  level?: string;
+  kicker?: string;
+  /** Shorter title block, so a flashcard or exam question starts on screen. */
+  compact?: boolean;
+}
+
+const { title, description, path, heading, lede, current = '', level = '', kicker = 'Amateur radio exams', compact = false } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<Base title={title} description={description} canonical={siteOrigin + path}>
+  <SiteHeader slot="header" home={base + '/'} current="exam-prep" />
+  <PageHero class={compact ? 'exam-compact !py-5 sm:!py-6' : ''}>
+    <p class="kicker">{kicker}</p>
+    <h1>{heading}</h1>
+    <p class="lede">{lede}</p>
+  </PageHero>
+  <div class="shell exam-prep py-10">
+    <ExamPrepNav current={current} level={level} />
+    <slot />
+  </div>
+  <SiteFooter slot="footer" />
+</Base>

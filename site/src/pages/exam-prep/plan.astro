@@ -1,0 +1,61 @@
+---
+import ExamPrepLayout from '../../components/ExamPrepLayout.astro';
+import catalog from '../../exam/pools/catalog.json';
+import { PLAN } from '../../exam/plan.mjs';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const levelOf = (id: string) => catalog.levels.find(level => level.id === id);
+const subOf = (levelId: string, subId: string) => levelOf(levelId)?.subelements.find(sub => sub.id === subId);
+---
+<ExamPrepLayout
+  title="7-day plan | CubeSat Classroom"
+  description="A seven-day reading order for the Technician, General, and Extra written exams, plus a day for practice exams."
+  path="/exam-prep/plan/"
+  heading="7-day plan"
+  lede="A reading order for all three written exams in one week. Check off a day in this browser when you finish it."
+  current="plan"
+>
+  <p>Day 1 also includes getting an FCC Registration Number. The steps for that are on the <a href={`${base}/exam-prep/exam-day/`}>exam day</a> page. Formulas you will meet are on the <a href={`${base}/exam-prep/formulas/`}>formulas</a> page.</p>
+  <div class="day-grid">
+    {PLAN.map(day => {
+      const study = day.level && day.subelements.length
+        ? `${base}/exam-prep/${day.level}/study/?subs=${day.subelements.join(',')}`
+        : '';
+      return (
+        <article class="day" id={`day-${day.id}`}>
+          <p class="meta">Day {day.id}</p>
+          <h2>{day.title}</h2>
+          <p>{day.note}</p>
+          {day.subelements.length > 0 && (
+            <ul>
+              {day.subelements.map(id => {
+                const sub = subOf(day.level!, id);
+                return (
+                  <li><a href={`${base}/exam-prep/${day.level}/study/?sub=${id}`}>{id}{sub ? ` · ${sub.title}` : ''}</a></li>
+                );
+              })}
+            </ul>
+          )}
+          {day.id === '7' && (
+            <ul>
+              {catalog.levels.map(level => (
+                <li><a href={`${base}/exam-prep/${level.id}/exam/`}>{level.name} practice exam</a> · pass mark {level.passing} of {level.examQuestions}</li>
+              ))}
+            </ul>
+          )}
+          <div class="actions">
+            {study && <a class="button primary" href={study}>Study this day</a>}
+            <label class="day-check"><input type="checkbox" data-plan-day={day.id}> Mark day {day.id} done</label>
+          </div>
+        </article>
+      );
+    })}
+  </div>
+  <p data-save-note class="hint" aria-live="polite"></p>
+</ExamPrepLayout>
+
+<script>
+  import catalog from '../../exam/pools/catalog.json';
+  import { mountProgress } from '../../exam/mount-progress.mjs';
+  mountProgress(catalog);
+</script>

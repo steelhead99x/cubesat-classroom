@@ -1,0 +1,49 @@
+---
+import ExamPrepLayout from '../../../components/ExamPrepLayout.astro';
+import catalog from '../../../exam/pools/catalog.json';
+
+export function getStaticPaths() {
+  return catalog.levels.map(level => ({ params: { level: level.id }, props: { level } }));
+}
+
+const { level } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<ExamPrepLayout
+  title={`${level.name} flashcards | CubeSat Classroom`}
+  description={`Flashcards for the ${level.name} question pool (${level.pool}). Unseen questions come first, then ones you missed.`}
+  path={`/exam-prep/${level.id}/study/`}
+  kicker={`${level.name} · pool ${level.pool}`}
+  heading={`${level.name} flashcards`}
+  lede="Unseen cards come first, then ones you missed. The correct choice is shown after you answer."
+  current="study"
+  level={level.id}
+  compact
+>
+  <div
+    class="tool"
+    data-study
+    data-level={level.id}
+    data-sources={`${base}/exam-prep/sources/`}
+  >
+    <div class="tool-bar">
+      <label>Subelement
+        <select data-sub>
+          <option value="">All subelements</option>
+          {level.subelements.map(sub => <option value={sub.id}>{sub.id} · {sub.title}</option>)}
+        </select>
+      </label>
+      <p data-counts>Flashcards run in this page’s script. You can also <a href={`${base}/exam-prep/${level.id}/read/`}>read every question with the answer shown</a>.</p>
+    </div>
+    <p class="banner" data-banner hidden></p>
+    <div class="q-card" data-card></div>
+    <p class="hint">Keys 1 to 4 answer. N shows the next card. Leaving the page keeps your scores and drops your place in the deck.</p>
+    <noscript><p>Without the page script, use the <a href={`${base}/exam-prep/${level.id}/read/`}>reading list</a>.</p></noscript>
+  </div>
+</ExamPrepLayout>
+
+<script>
+  import { mountStudy } from '../../../exam/mount-study.mjs';
+  const root = document.querySelector('[data-study]');
+  if (root instanceof HTMLElement) mountStudy(root);
+</script>

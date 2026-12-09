@@ -1,0 +1,46 @@
+---
+import ExamPrepLayout from '../../components/ExamPrepLayout.astro';
+import ReferenceNav from '../../components/ReferenceNav.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const sections = [
+  { id: 'frn', label: 'FRN' },
+  { id: 'fees', label: 'Fees' },
+  { id: 'sessions', label: 'Sessions' },
+  { id: 'practice', label: 'This site' },
+];
+---
+<ExamPrepLayout
+  title="Exam day | CubeSat Classroom"
+  description="What to arrange before a US amateur radio exam session: an FCC Registration Number, the ARRL VEC fee, and where to find a session."
+  path="/exam-prep/exam-day/"
+  heading="Exam day"
+  lede="Get an FRN before you register for a session. Fees below are copied from the FCC and ARRL pages linked here."
+  current="exam-day"
+>
+  <ReferenceNav items={sections} />
+
+  <section aria-labelledby="frn">
+    <h2 id="frn">FCC Registration Number</h2>
+    <p>The exam team needs your FCC Registration Number, the FRN. Get it in the FCC CORES system before exam day: <a href="https://apps.fcc.gov/cores/userLogin.do">apps.fcc.gov/cores/userLogin.do</a>.</p>
+    <p>The license application fee, when there is one, is paid later in CORES. It is not collected by the exam team.</p>
+  </section>
+
+  <section aria-labelledby="fees">
+    <h2 id="fees">Fees</h2>
+    <p>ARRL VEC’s exam fee for 2026 and 2027 is $15. A candidate under 18 pays $5 at an ARRL VEC session. That fee covers one attempt at each exam element in the session. Failing an element and taking it again costs another fee. Other coordinators set their own fees. Read the fee on the session listing. Source: <a href="https://www.arrl.org/arrl-vec-exam-fees">ARRL VEC exam fees</a>.</p>
+    <p>The FCC lists a $35 application fee for a new amateur license, a renewal, or a new vanity call sign. Pay that to the FCC in CORES, not to the exam team. An upgrade of a license you already hold has no FCC application fee. Sources: <a href="https://www.fcc.gov/personal-service-and-amateur-application-fees">FCC fee table</a> (effective 23 May 2025) and <a href="https://www.arrl.org/fcc-application-fee">ARRL’s note on the FCC fee</a>.</p>
+  </section>
+
+  <section aria-labelledby="sessions">
+    <h2 id="sessions">Find a session</h2>
+    <p>Search in-person and remote sessions at <a href="https://www.arrl.org/exam_sessions/search">ARRL’s exam search</a>. That list includes sessions run by other coordinators. Check the VEC line on the listing so you know who is giving the exam and what they charge.</p>
+    <p>ARRL’s page for remote sessions is <a href="https://www.arrl.org/online-exam-session">Find an Online Exam Session</a>. It points at the current remote schedule. Register ahead if the team says to. Bring the identification they ask for, your FRN, and your current license if you are upgrading. Read the session notes before the day.</p>
+  </section>
+
+  <section aria-labelledby="practice">
+    <h2 id="practice">What a practice exam is</h2>
+    <p>A score on this site is not the license exam and does not grant a license. Until you hold the license, do not transmit on the amateur bands. Follow a licensed operator.</p>
+    <p>The question list and the 7-day reading order are on <a href={`${base}/exam-prep/`}>exam prep</a>.</p>
+  </section>
+</ExamPrepLayout>

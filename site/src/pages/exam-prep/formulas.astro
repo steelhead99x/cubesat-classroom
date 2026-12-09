@@ -1,0 +1,54 @@
+---
+import ExamPrepLayout from '../../components/ExamPrepLayout.astro';
+import ReferenceNav from '../../components/ReferenceNav.astro';
+
+const sections = [
+  { id: 'ohms', label: 'Ohm’s law' },
+  { id: 'prefixes', label: 'Prefixes and decibels' },
+  { id: 'waves', label: 'Wavelength and antennas' },
+  { id: 'reactance', label: 'Reactance and time' },
+];
+---
+<ExamPrepLayout
+  title="Formulas | CubeSat Classroom"
+  description="Short memory aids for the arithmetic on the US amateur radio written exams. Original notes, not a textbook chapter."
+  path="/exam-prep/formulas/"
+  heading="Formulas"
+  lede="A few relationships cover most of the arithmetic. These notes are ours. They are not NCVEC text and not a license manual."
+  current="formulas"
+>
+  <ReferenceNav items={sections} />
+
+  <section aria-labelledby="ohms">
+    <h2 id="ohms">Ohm’s law and power</h2>
+    <p>The pools use E for voltage, I for current, and R for resistance. Put voltage on top. Current or resistance goes underneath.</p>
+    <ul>
+      <li>E = I × R</li>
+      <li>I = E / R</li>
+      <li>R = E / I</li>
+      <li>Power in watts is P = E × I. The same power is I² × R or E² / R.</li>
+    </ul>
+    <p>Check: 90 volts and 3 amperes is 30 ohms, because 90 / 3 = 30. Series resistors add. Two equal resistors in parallel are half of one. Capacitors do the opposite: parallel capacitors add, series capacitors get smaller.</p>
+  </section>
+
+  <section aria-labelledby="prefixes">
+    <h2 id="prefixes">Prefixes and decibels</h2>
+    <p>Move by thousands. Kilo is × 1,000. Milli is ÷ 1,000. Mega is × 1,000,000. Micro is ÷ 1,000,000. Pico is ÷ 1,000,000,000,000. A microfarad is 1,000,000 picofarads.</p>
+    <p>3 dB is about twice the power. 10 dB is ten times the power. Minus means the power went down. From 5 watts to 10 watts is about 3 dB. From 20 watts to 200 watts is 10 dB. From 12 watts to 3 watts is two halvings, about −6 dB.</p>
+  </section>
+
+  <section aria-labelledby="waves">
+    <h2 id="waves">Wavelength and antennas</h2>
+    <p>Wavelength in meters is about 300 divided by the frequency in megahertz. A higher frequency is a shorter wave. 300 / 14 is about 21 meters, which is why 14 MHz is called 20 meters. In free space the wave travels about 300,000,000 meters per second.</p>
+    <p>A half-wave dipole in feet is about 468 divided by the frequency in megahertz. 468 / 14.25 is about 33 feet. 468 / 3.55 is about 132 feet. A quarter-wave vertical is about half of that: 234 divided by the frequency in megahertz. 234 / 28.5 is about 8 feet.</p>
+  </section>
+
+  <section aria-labelledby="reactance">
+    <h2 id="reactance">Reactance, resonance, and time</h2>
+    <p>Inductive reactance rises with frequency: X<sub>L</sub> = 2 π f L. Capacitive reactance falls: X<sub>C</sub> = 1 / (2 π f C). At resonance those two are equal, and the frequency is 1 / (2 π times the square root of L × C).</p>
+    <p>In an inductor, voltage leads current. In a capacitor, current leads voltage.</p>
+    <p>One time constant is R × C, or L / R. In that time a charging capacitor reaches about 63% of the supply voltage. Two equal resistors in parallel halve the resistance. Two equal capacitors in parallel double the capacitance. Half a megohm times 440 microfarads is 220 seconds.</p>
+    <p>An unprocessed single-sideband voice signal has a peak-to-average power ratio of about 2.5 to 1. An 8-bit converter can encode 256 levels.</p>
+    <p>Smith-chart questions use Figure E9-3. That drawing is not shown here.</p>
+  </section>
+</ExamPrepLayout>
