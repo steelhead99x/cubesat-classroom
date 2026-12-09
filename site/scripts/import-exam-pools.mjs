@@ -1,8 +1,9 @@
 // Download the current NCVEC question pools and write site/src/exam/pools/*.json.
 // A new pool is a new entry in POOLS below, then: node scripts/import-exam-pools.mjs
 //
-// The Question Pool Committee releases the pool text into the public domain.
-// Diagrams are left out of the JSON. Questions that name a figure keep that note.
+// The Question Pool Committee releases each pool into the public domain.
+// The same Word file includes the drawings. This script copies them into
+// public/exam-prep/figures/ and crops the blank margin.
 // Run from site/: node scripts/import-exam-pools.mjs
 
 import { createHash } from 'node:crypto';
@@ -11,6 +12,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { FIGURE_FILES, FIGURE_ORDER } from '../src/exam/figures.mjs';
 import { parsePool } from '../src/exam/parse-pool.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -103,6 +105,60 @@ export function paragraphsFromDocumentXml(xml) {
   return paras;
 }
 
+/** Drawing targets in document order. Targets are paths inside the docx. */
+export function mediaOrderFromParts(documentXml, relsXml) {
+  const idmap = {};
+  for (const match of relsXml.matchAll(/Id="(rId\d+)"[^>]*Target="([^"]+)"/g)) idmap[match[1]] = match[2];
+  const order = [];
+  for (const match of documentXml.matchAll(/<a:blip[^>]*r:embed="(rId\d+)"/g)) {
+    const target = idmap[match[1]];
+    if (target) order.push(target.replace(/^\/+/, ''));
+  }
+  return order;
+}
+
+function canonFigure(token) {
+  const text = String(token).toUpperCase();
+  const plain = text.match(/^([TGE])(\d+)$/);
+  return plain ? `${plain[1]}-${plain[2]}` : text;
+}
+
+/** Copy the pool drawings out of a .docx, in the order the file stores them. */
+export function extractFigures(docx, levelId) {
+  const ids = FIGURE_ORDER[levelId];
+  if (!ids) throw new Error(`No figure list for ${levelId}`);
+  const documentXml = execFileSync('unzip', ['-p', docx, 'word/document.xml'], { maxBuffer: 32 * 1024 * 1024 }).toString('utf8');
+  const relsXml = execFileSync('unzip', ['-p', docx, 'word/_rels/document.xml.rels'], { maxBuffer: 4 * 1024 * 1024 }).toString('utf8');
+  const media = mediaOrderFromParts(documentXml, relsXml);
+  if (media.length !== ids.length) {
+    throw new Error(`${levelId} has ${media.length} drawings; expected ${ids.join(', ')}`);
+  }
+  const labels = [...documentXml.matchAll(/<pic:cNvPr\b[^>]*\bdescr="([^"]+)"/g)].map(match => canonFigure(match[1]));
+  if (labels.length && (labels.length !== ids.length || labels.some((label, index) => label !== ids[index]))) {
+    throw new Error(`${levelId} drawing labels ${labels.join(', ')} do not match ${ids.join(', ')}`);
+  }
+  const dir = join(here, '../public/exam-prep/figures');
+  mkdirSync(dir, { recursive: true });
+  const temp = mkdtempSync(join(tmpdir(), 'ncvec-fig-'));
+  media.forEach((target, index) => {
+    const id = ids[index];
+    const filename = FIGURE_FILES[id];
+    if (!filename) throw new Error(`No filename for ${id}`);
+    const member = target.startsWith('word/') ? target : `word/${target}`;
+    const raw = join(temp, `raw-${index}`);
+    writeFileSync(raw, execFileSync('unzip', ['-p', docx, member], { maxBuffer: 32 * 1024 * 1024 }));
+    const dest = join(dir, filename);
+    const args = [
+      raw, '-fuzz', '4%', '-trim', '+repage',
+      '-bordercolor', 'white', '-border', '18',
+      '-background', 'white', '-alpha', 'remove', '-alpha', 'off', '-strip',
+    ];
+    if (filename.endsWith('.jpg')) args.push('-quality', '90', '-sampling-factor', '4:4:4');
+    args.push(dest);
+    execFileSync('convert', args);
+  });
+}
+
 /** Paragraphs of a downloaded pool .docx. */
 export function paragraphsFromDocx(path) {
   const xml = execFileSync('unzip', ['-p', path, 'word/document.xml'], { maxBuffer: 32 * 1024 * 1024 }).toString('utf8');
@@ -146,6 +202,11 @@ for (const spec of POOLS) {
     }
   }
   figures.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  const expected = FIGURE_ORDER[spec.id];
+  if (figures.length !== expected.length || expected.some(id => !figures.includes(id))) {
+    throw new Error(`${spec.id} figures ${figures.join(', ') || '(none)'} do not match ${expected.join(', ')}`);
+  }
+  extractFigures(file, spec.id);
   const pool = {
     id: spec.id,
     name: spec.name,

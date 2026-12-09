@@ -21,8 +21,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           <h3>{level.name}</h3>
           <p class="meta">Element {level.element} · pool {level.pool}</p>
           <p>{level.questionCount} questions in the pool. The written exam has {level.examQuestions}. The pass mark is {level.passing}.</p>
-          <p data-level-stats={level.id}>Counts load from this browser.</p>
-          <p data-readiness={level.id}></p>
+          <p data-level-stats={level.id}>No answers yet.</p>
+          <p data-readiness={level.id}>No practice exam yet. Pass mark: {level.passing} of {level.examQuestions}. Aim for 88% before the exam.</p>
           <div class="actions">
             <a class="button primary" href={`${base}/exam-prep/${level.id}/`}>Open {level.name}</a>
             <a class="button quiet" href={`${base}/exam-prep/${level.id}/study/`}>Flashcards</a>
@@ -45,11 +45,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
   <section class="panel" aria-labelledby="progress-title" data-exam-progress>
     <h2 id="progress-title">Progress on this browser</h2>
-    <p>Saved under <code>cubesat.exam-prep</code>. It holds question ids, right and wrong counts, practice-exam scores, and which plan days you checked. Nothing in that record is sent to a server.</p>
+    <p>Saved in this browser only, under <code>cubesat.exam-prep</code>.</p>
     <p data-save-note class="hint" aria-live="polite"></p>
     <div class="split">
       <button type="button" class="button quiet" data-export>Export</button>
-      <label class="button quiet">Import<input class="sr-only" data-import type="file" accept="application/json,.json"></label>
+      <label class="button quiet file-button">Import<input data-import type="file" accept="application/json,.json"></label>
       <button type="button" class="button quiet" data-reset>Erase progress</button>
     </div>
     <div data-reset-confirm hidden>

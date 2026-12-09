@@ -20,7 +20,7 @@ function idsFor(level, subId) {
 
 function statsLine(stats) {
   if (!stats.total) return '';
-  if (!stats.known && !stats.missed) return 'None answered in this browser yet.';
+  if (!stats.known && !stats.missed) return 'No answers yet.';
   return `${stats.known} last answered right, ${stats.missed} missed, ${stats.unseen} not seen.`;
 }
 
@@ -98,6 +98,7 @@ export function mountProgress(catalog) {
   reset?.addEventListener('click', () => {
     confirm?.removeAttribute('hidden');
     reset.setAttribute('hidden', '');
+    document.querySelector('[data-reset-yes]')?.focus();
   });
   document.querySelector('[data-reset-cancel]')?.addEventListener('click', () => {
     confirm?.setAttribute('hidden', '');
@@ -132,7 +133,7 @@ function paintLast(node, level, progress) {
   caption.textContent = 'Last practice exam by subelement';
   table.append(caption);
   const head = document.createElement('tr');
-  for (const label of ['Subelement', 'Correct', 'Questions']) {
+  for (const label of ['Subelement', 'Right', 'Total']) {
     const cell = document.createElement('th');
     cell.textContent = label;
     cell.scope = 'col';

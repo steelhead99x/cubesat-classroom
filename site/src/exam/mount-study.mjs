@@ -1,7 +1,10 @@
 import { h, clear } from './dom.mjs';
-import { figureNote, filterQuestions, indexPool, studyBuckets, studyDeck } from './exam.mjs';
+import { filterQuestions, indexPool, studyBuckets, studyDeck } from './exam.mjs';
+import { poolFigure } from './figure-dom.mjs';
 import { loadPool } from './load-pool.mjs';
 import { loadProgress, recordAnswer, saveProgress } from './progress.mjs';
+
+const MULTI = '__subs';
 
 function params() {
   return new URLSearchParams(location.search);
@@ -17,11 +20,11 @@ function selectedSubs() {
 
 export async function mountStudy(root) {
   const level = root.dataset.level;
+  const base = root.dataset.base || '';
   const card = root.querySelector('[data-card]');
   const counts = root.querySelector('[data-counts]');
   const banner = root.querySelector('[data-banner]');
   const select = root.querySelector('[data-sub]');
-  const sources = root.dataset.sources;
   let progress = loadProgress(localStorage);
   let saveError = '';
   let pool;
@@ -32,6 +35,7 @@ export async function mountStudy(root) {
     return;
   }
   const { list } = indexPool(pool);
+  const knownSubs = new Set(pool.subelements.map(sub => sub.id));
   let deck = [];
   let cursor = 0;
   let revealed = false;
@@ -42,9 +46,11 @@ export async function mountStudy(root) {
     return mode === 'last' || mode === 'all' ? mode : '';
   };
 
+  const activeSubs = () => selectedSubs().filter(id => knownSubs.has(id));
+
   function currentList() {
     let questions = list;
-    const subs = selectedSubs();
+    const subs = activeSubs();
     if (subs.length) questions = filterQuestions(questions, { subelements: subs });
     const mode = missesMode();
     if (mode === 'last') {
@@ -57,6 +63,17 @@ export async function mountStudy(root) {
     return questions;
   }
 
+  function syncSelect() {
+    if (!select) return;
+    for (const option of [...select.options]) if (option.value === MULTI) option.remove();
+    const subs = activeSubs();
+    if (subs.length > 1) {
+      select.add(new Option(subs.join(', '), MULTI), 0);
+      select.value = MULTI;
+    } else if (subs.length === 1) select.value = subs[0];
+    else select.value = '';
+  }
+
   function paintCounts(questions) {
     const buckets = studyBuckets(questions, progress);
     if (counts) {
@@ -66,10 +83,10 @@ export async function mountStudy(root) {
       counts.textContent = saveError ? `${line} ${saveError}` : line;
     }
     if (!banner) return;
-    const subs = selectedSubs();
+    const subs = activeSubs();
     const mode = missesMode();
-    if (mode === 'last') banner.textContent = 'These are the questions missed on your last practice exam for this level.';
-    else if (mode === 'all') banner.textContent = 'These are questions you last answered wrong.';
+    if (mode === 'last') banner.textContent = 'Missed on your last practice exam.';
+    else if (mode === 'all') banner.textContent = 'Cards you last answered wrong.';
     else if (subs.length > 1) banner.textContent = `Showing ${subs.join(', ')}.`;
     else banner.textContent = '';
     banner.hidden = !banner.textContent;
@@ -84,13 +101,24 @@ export async function mountStudy(root) {
     }
   }
 
+  function emptyText() {
+    const mode = missesMode();
+    if (mode === 'last') {
+      const exam = [...progress.exams].reverse().find(item => item.level === pool.id);
+      if (!exam) return 'No practice exam yet for this level.';
+      if (!exam.missed?.length) return 'Nothing missed on your last practice exam.';
+    }
+    if (mode === 'all') return 'No missed cards in this filter.';
+    return 'Nothing in this filter.';
+  }
+
   function showDone() {
     clear(card);
     const questions = currentList();
     paintCounts(questions);
     card.append(
       h('h2', { text: 'End of this deck' }),
-      h('p', { text: 'Unseen cards come first on the next pass, then the ones you still have wrong.' }),
+      h('p', { text: 'Next time, unseen cards come first, then the ones you still have wrong.' }),
       h('button', { type: 'button', class: 'button primary', text: 'Start this deck again' }),
     );
     card.querySelector('button').addEventListener('click', () => rebuild());
@@ -111,12 +139,8 @@ export async function mountStudy(root) {
       choices.append(button);
     });
     card.append(meta, heading);
-    if (question.figure) {
-      const note = h('p', { class: 'figure-note' });
-      note.append(figureNote(question.figure), ' ');
-      note.append(h('a', { href: sources, text: 'The NCVEC release is on the sources page.' }));
-      card.append(note);
-    }
+    const fig = poolFigure(question, base);
+    if (fig) card.append(fig);
     card.append(choices);
     const live = h('p', { class: 'verdict', 'aria-live': 'polite' });
     card.append(live);
@@ -146,8 +170,8 @@ export async function mountStudy(root) {
     const letter = 'ABCD'[question.answer];
     const verdict = right
       ? `Right. ${letter}. ${question.choices[question.answer]}`
-      : `Wrong. The correct answer is ${letter}. ${question.choices[question.answer]}`;
-    live.textContent = question.rule ? `${verdict} Pool citation: ${question.rule}.` : verdict;
+      : `Wrong. The answer is ${letter}. ${question.choices[question.answer]}`;
+    live.textContent = question.rule ? `${verdict} Rule: ${question.rule}.` : verdict;
     if (!right && !requeued.has(question.id)) {
       requeued.add(question.id);
       deck.push(question);
@@ -168,16 +192,20 @@ export async function mountStudy(root) {
     deck = studyDeck(currentList(), progress);
     cursor = 0;
     revealed = false;
+    syncSelect();
     if (!deck.length) {
       clear(card);
       paintCounts([]);
-      card.append(h('p', { text: 'Nothing to show for this filter. Read the questions, or take a practice exam, then come back to the ones you missed.' }));
+      const text = emptyText();
+      if (counts) counts.textContent = saveError ? `${text} ${saveError}` : text;
+      card.append(h('p', { text }));
       return;
     }
     showCard();
   }
 
   select?.addEventListener('change', () => {
+    if (select.value === MULTI) return;
     const url = new URL(location.href);
     url.searchParams.delete('subs');
     url.searchParams.delete('misses');
@@ -187,8 +215,8 @@ export async function mountStudy(root) {
     rebuild();
   });
 
-  root.addEventListener('keydown', event => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+  document.addEventListener('keydown', event => {
+    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.target instanceof HTMLElement && event.target.closest('select, input, textarea')) return;
     if (!revealed && event.key >= '1' && event.key <= '4') {
       event.preventDefault();
@@ -199,7 +227,5 @@ export async function mountStudy(root) {
     }
   });
 
-  const initial = selectedSubs();
-  if (select && initial.length === 1 && [...select.options].some(option => option.value === initial[0])) select.value = initial[0];
   rebuild();
 }

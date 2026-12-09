@@ -15,7 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   path={`/exam-prep/${level.id}/study/`}
   kicker={`${level.name} · pool ${level.pool}`}
   heading={`${level.name} flashcards`}
-  lede="Unseen cards come first, then ones you missed. The correct choice is shown after you answer."
+  lede="Unseen cards come first, then ones you missed. The answer shows after you pick."
   current="study"
   level={level.id}
   compact
@@ -24,7 +24,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     class="tool"
     data-study
     data-level={level.id}
-    data-sources={`${base}/exam-prep/sources/`}
+    data-base={base}
   >
     <div class="tool-bar">
       <label>Subelement
@@ -33,11 +33,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           {level.subelements.map(sub => <option value={sub.id}>{sub.id} · {sub.title}</option>)}
         </select>
       </label>
-      <p data-counts>Flashcards run in this page’s script. You can also <a href={`${base}/exam-prep/${level.id}/read/`}>read every question with the answer shown</a>.</p>
+      <p data-counts>Loading cards.</p>
     </div>
+    <p class="hint">Keys 1 to 4 answer. N is next. Scores stay saved. Your place in the deck does not.</p>
     <p class="banner" data-banner hidden></p>
     <div class="q-card" data-card></div>
-    <p class="hint">Keys 1 to 4 answer. N shows the next card. Leaving the page keeps your scores and drops your place in the deck.</p>
     <noscript><p>Without the page script, use the <a href={`${base}/exam-prep/${level.id}/read/`}>reading list</a>.</p></noscript>
   </div>
 </ExamPrepLayout>

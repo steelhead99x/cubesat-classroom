@@ -75,11 +75,14 @@ export function scoreExam(pool, exam, answers) {
   const bySub = {};
   for (const sub of pool.subelements) bySub[sub.id] = { correct: 0, total: 0 };
   const missed = [];
+  const picks = {};
   let correct = 0;
   for (const question of exam) {
     const row = bySub[question.subelement];
     row.total += 1;
-    if (answers[question.id] === question.answer) {
+    const chosen = answers[question.id];
+    if (chosen === 0 || chosen === 1 || chosen === 2 || chosen === 3) picks[question.id] = chosen;
+    if (chosen === question.answer) {
       correct += 1;
       row.correct += 1;
     } else {
@@ -92,6 +95,7 @@ export function scoreExam(pool, exam, answers) {
     total: exam.length,
     passed: correct >= pool.passing,
     missed,
+    picks,
     bySub,
     at: Date.now(),
   };
@@ -155,7 +159,7 @@ export function readiness(exams, levelId) {
 export function readinessNote(exams, pool) {
   const mark = `${pool.passing} of ${pool.examQuestions}`;
   const result = readiness(exams, pool.id);
-  if (!result.count) return `No practice exam yet. The pass mark is ${mark}. A steadier target is 88%.`;
+  if (!result.count) return `No practice exam yet. Pass mark: ${mark}. Aim for 88% before the exam.`;
   const last = result.recent[result.recent.length - 1];
   const lead = result.count === 1
     ? `Your last practice exam was ${last.correct} of ${last.total}.`
@@ -166,7 +170,3 @@ export function readinessNote(exams, pool) {
   return `${lead} That is at or above the 88% target.${sample}`;
 }
 
-export function figureNote(figure) {
-  if (!figure) return '';
-  return `This question uses Figure ${figure} from the NCVEC pool. The drawing is not shown here.`;
-}

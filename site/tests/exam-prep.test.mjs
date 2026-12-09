@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { buildExam, figureNote, indexPool, mulberry32, readiness, readinessNote, studyBuckets, studyDeck } from '../src/exam/exam.mjs';
+import { buildExam, indexPool, mulberry32, readiness, readinessNote, studyBuckets, studyDeck } from '../src/exam/exam.mjs';
+import { FIGURE_FILES, figureCaption } from '../src/exam/figures.mjs';
 import { PLAN } from '../src/exam/plan.mjs';
 import { examPrepPaths } from '../src/exam/paths.mjs';
 import { parsePool } from '../src/exam/parse-pool.mjs';
 import { STORAGE_KEY, emptyProgress, normalizeProgress, parseProgress, recordAnswer, recordExam } from '../src/exam/progress.mjs';
-import { paragraphsFromDocumentXml } from '../scripts/import-exam-pools.mjs';
+import { mediaOrderFromParts, paragraphsFromDocumentXml } from '../scripts/import-exam-pools.mjs';
 
 const pools = {};
 for (const id of ['technician', 'general', 'extra']) {
@@ -112,8 +113,43 @@ test('the parser skips deleted questions, errata fragments, and keeps a glued ch
   assert.equal(question.answer, 1);
   assert.equal(question.figure, 'T-1');
   assert.equal(question.choices[3], 'A glued choice');
-  assert.equal(figureNote('T-1').includes('Figure T-1'), true);
-  assert.equal(figureNote('T-1').includes('not shown'), true);
+  assert.equal(figureCaption('T-1'), 'Figure T-1');
+  assert.match(figureCaption('E7-3', 'the circuit in Figure E73 when R1 is 10 ohms'), /Figure E7-3/);
+  assert.match(figureCaption('E7-3', 'the circuit in Figure E73 when R1 is 10 ohms'), /E73/);
+});
+
+test('every figure question has the drawing from the public-release file', () => {
+  const counts = {};
+  for (const [id, pool] of Object.entries(pools)) {
+    const seen = new Set();
+    let n = 0;
+    for (const question of indexPool(pool).list) {
+      if (!question.figure) continue;
+      n += 1;
+      seen.add(question.figure);
+      assert.equal(typeof FIGURE_FILES[question.figure], 'string', question.id);
+      const file = new URL(`../public/exam-prep/figures/${FIGURE_FILES[question.figure]}`, import.meta.url);
+      const bytes = readFileSync(file);
+      const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+      const jpg = bytes[0] === 0xff && bytes[1] === 0xd8;
+      assert.equal(png || jpg, true, question.figure);
+    }
+    counts[id] = n;
+    assert.deepEqual([...seen].sort(), pool.figures.slice().sort(), id);
+  }
+  assert.deepEqual(counts, { technician: 12, general: 5, extra: 27 });
+  const odd = indexPool(pools.extra).byId.get('E7G07');
+  assert.equal(odd.figure, 'E7-3');
+  assert.match(odd.prompt, /E73/);
+  const pattern = indexPool(pools.extra).byId.get('E9B04');
+  assert.equal(pattern.figure, 'E9-2');
+  assert.match(pattern.prompt, /E92/);
+});
+
+test('drawing order follows the blips in the pool document', () => {
+  const rels = '<Relationships><Relationship Id="rId5" Target="media/image1.jpeg"/><Relationship Id="rId6" Target="media/image2.jpeg"/></Relationships>';
+  const xml = '<a:blip r:embed="rId6"/><a:blip r:embed="rId5"/>';
+  assert.deepEqual(mediaOrderFromParts(xml, rels), ['media/image2.jpeg', 'media/image1.jpeg']);
 });
 
 test('superscripts in the pool document stay superscripts', () => {
@@ -166,7 +202,7 @@ test('readiness compares recent scores with 74% and 88%', () => {
 test('progress import keeps question records and drops junk', () => {
   const progress = recordAnswer(recordAnswer(emptyProgress(), 'T1A01', false), 'T1A02', true);
   const saved = recordExam(progress, {
-    level: 'technician', correct: 26, total: 35, missed: ['T1A01', 'not-an-id'], bySub: { T1: { correct: 5, total: 6 } }, at: 10,
+    level: 'technician', correct: 26, total: 35, missed: ['T1A01', 'not-an-id'], picks: { T1A01: 0, nope: 1 }, bySub: { T1: { correct: 5, total: 6 } }, at: 10,
   });
   const text = JSON.stringify({ ...saved, extra: 'no', questions: { ...saved.questions, '../x': { seen: 1 }, T1A01: saved.questions.T1A01 } });
   const loaded = parseProgress(text);
@@ -174,6 +210,7 @@ test('progress import keeps question records and drops junk', () => {
   assert.equal(loaded.questions.T1A02.last, 'right');
   assert.equal(loaded.questions['../x'], undefined);
   assert.deepEqual(loaded.exams[0].missed, ['T1A01']);
+  assert.deepEqual(loaded.exams[0].picks, { T1A01: 0 });
   assert.throws(() => parseProgress('[]'), /not exam progress/);
   assert.throws(() => normalizeProgress({ version: 2 }), /different version/);
   assert.throws(() => parseProgress('{"version":1}'.repeat(20) + 'x'.repeat(500_000)), /too large/);

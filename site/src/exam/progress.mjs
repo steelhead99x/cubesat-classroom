@@ -44,6 +44,14 @@ function cleanExams(input) {
     const correct = count(exam.correct);
     if (!total || correct > total) continue;
     const missed = Array.isArray(exam.missed) ? exam.missed.filter(id => QID.test(id)).slice(0, 60) : [];
+    const picks = {};
+    if (exam.picks && typeof exam.picks === 'object' && !Array.isArray(exam.picks)) {
+      for (const [id, value] of Object.entries(exam.picks)) {
+        if (!QID.test(id)) continue;
+        if (value === 0 || value === 1 || value === 2 || value === 3) picks[id] = value;
+        if (Object.keys(picks).length >= 60) break;
+      }
+    }
     const bySub = {};
     if (exam.bySub && typeof exam.bySub === 'object' && !Array.isArray(exam.bySub)) {
       for (const [id, row] of Object.entries(exam.bySub)) {
@@ -59,6 +67,7 @@ function cleanExams(input) {
       correct,
       total,
       missed,
+      picks,
       bySub,
       at: count(exam.at),
     });

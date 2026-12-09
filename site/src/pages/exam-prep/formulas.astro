@@ -1,6 +1,9 @@
 ---
 import ExamPrepLayout from '../../components/ExamPrepLayout.astro';
 import ReferenceNav from '../../components/ReferenceNav.astro';
+import PoolFigure from '../../components/PoolFigure.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 const sections = [
   { id: 'ohms', label: 'Ohm’s law' },
@@ -14,7 +17,7 @@ const sections = [
   description="Short memory aids for the arithmetic on the US amateur radio written exams. Original notes, not a textbook chapter."
   path="/exam-prep/formulas/"
   heading="Formulas"
-  lede="A few relationships cover most of the arithmetic. These notes are ours. They are not NCVEC text and not a license manual."
+  lede="A few relationships cover most of the arithmetic. Our notes, not the NCVEC pool."
   current="formulas"
 >
   <ReferenceNav items={sections} />
@@ -49,6 +52,7 @@ const sections = [
     <p>In an inductor, voltage leads current. In a capacitor, current leads voltage.</p>
     <p>One time constant is R × C, or L / R. In that time a charging capacitor reaches about 63% of the supply voltage. Two equal resistors in parallel halve the resistance. Two equal capacitors in parallel double the capacitance. Half a megohm times 440 microfarads is 220 seconds.</p>
     <p>An unprocessed single-sideband voice signal has a peak-to-average power ratio of about 2.5 to 1. An 8-bit converter can encode 256 levels.</p>
-    <p>Smith-chart questions use Figure E9-3. That drawing is not shown here.</p>
+    <p>Extra questions E9G06 and E9G07 use this Smith chart.</p>
+    <PoolFigure id="E9-3" base={base} />
   </section>
 </ExamPrepLayout>

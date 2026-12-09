@@ -1,14 +1,15 @@
 import { h, clear } from './dom.mjs';
-import { buildExam, figureNote, indexPool, readinessNote, scoreExam } from './exam.mjs';
+import { buildExam, indexPool, readinessNote, scoreExam } from './exam.mjs';
+import { appendReview, poolFigure } from './figure-dom.mjs';
 import { loadPool } from './load-pool.mjs';
 import { clearDraft, loadProgress, recordExam, saveProgress, setDraft } from './progress.mjs';
 
 export async function mountExam(root) {
   const level = root.dataset.level;
+  const base = root.dataset.base || '';
   const setup = root.querySelector('[data-setup]');
   const run = root.querySelector('[data-run]');
   const result = root.querySelector('[data-result]');
-  const sources = root.dataset.sources;
   const study = root.dataset.study;
   let progress = loadProgress(localStorage);
   let pool;
@@ -40,9 +41,13 @@ export async function mountExam(root) {
     setup.hidden = false;
     run.hidden = true;
     result.hidden = true;
+    const restart = setup.querySelector('[data-restart]');
+    if (restart) restart.hidden = true;
     const resume = setup.querySelector('[data-resume]');
     const cont = setup.querySelector('[data-continue]');
+    const startBtn = setup.querySelector('[data-start]');
     const draft = usableDraft(progress.draft) ? progress.draft : null;
+    if (!draft && progress.draft?.level === pool.id) persist(clearDraft(progress));
     if (resume) {
       resume.hidden = !draft;
       resume.textContent = draft
@@ -50,6 +55,11 @@ export async function mountExam(root) {
         : '';
     }
     if (cont) cont.hidden = !draft;
+    if (startBtn) {
+      startBtn.textContent = draft ? 'Start over' : 'Start practice exam';
+      startBtn.classList.toggle('primary', !draft);
+      startBtn.classList.toggle('quiet', !!draft);
+    }
   }
 
   function renderQuestion() {
@@ -77,12 +87,8 @@ export async function mountExam(root) {
     form.append(set);
     form.addEventListener('submit', event => event.preventDefault());
     run.append(position, heading);
-    if (question.figure) {
-      const note = h('p', { class: 'figure-note' });
-      note.append(figureNote(question.figure), ' ');
-      note.append(h('a', { href: sources, text: 'The NCVEC release is on the sources page.' }));
-      run.append(note);
-    }
+    const fig = poolFigure(question, base);
+    if (fig) run.append(fig);
     const nav = h('div', { class: 'exam-nav-buttons' });
     const move = (nextCursor) => {
       session.cursor = nextCursor;
@@ -104,7 +110,7 @@ export async function mountExam(root) {
       else confirmSubmit();
     });
     nav.append(next);
-    run.append(form, nav);
+    run.append(form, nav, h('p', { class: 'hint', text: 'Keys 1 to 4 pick an answer. N is next.' }));
     heading.focus();
   }
 
@@ -114,7 +120,7 @@ export async function mountExam(root) {
     if (!blank) { finish(); return; }
     if (run.querySelector('[data-confirm]')) return;
     const note = h('p', { class: 'verdict', 'data-confirm': 'true', text: `${blank} unanswered. Unanswered questions count as wrong.` });
-    const go = h('button', { type: 'button', class: 'button primary', text: 'Submit anyway' });
+    const go = h('button', { type: 'button', class: 'button primary', 'data-confirm-go': 'true', text: 'Submit anyway' });
     go.addEventListener('click', finish);
     run.append(note, go);
     go.focus();
@@ -137,7 +143,7 @@ export async function mountExam(root) {
     const caption = h('caption', { text: 'By subelement' });
     table.append(caption);
     const head = h('tr');
-    for (const label of ['Subelement', 'Correct', 'On this exam']) {
+    for (const label of ['Subelement', 'Right', 'Total']) {
       head.append(h('th', { scope: 'col', text: label }));
     }
     table.append(h('thead', {}, [head]));
@@ -160,20 +166,7 @@ export async function mountExam(root) {
       missedWrap.append(h('h3', { text: 'Missed questions' }));
       for (const id of score.missed) {
         const question = byId.get(id);
-        if (!question) continue;
-        const item = h('article', { class: 'read-q' });
-        item.append(h('p', { class: 'q-meta', text: question.id }), h('p', { text: question.prompt }));
-        const list = h('ol', { class: 'read-choices', type: 'A' });
-        question.choices.forEach((choice, index) => {
-          const li = h('li', { text: choice });
-          if (index === question.answer) {
-            li.className = 'correct';
-            li.prepend(h('strong', { text: 'Correct. ' }));
-          }
-          list.append(li);
-        });
-        item.append(list);
-        missedWrap.append(item);
+        if (question) appendReview(missedWrap, question, { picks: score.picks, base });
       }
       result.append(missedWrap);
     } else {
@@ -199,11 +192,46 @@ export async function mountExam(root) {
   }
 
   setup.querySelector('[data-start]')?.addEventListener('click', () => {
+    if (usableDraft(progress.draft)) {
+      const ask = setup.querySelector('[data-restart]');
+      if (ask) {
+        ask.hidden = false;
+        ask.querySelector('[data-restart-yes]')?.focus();
+      }
+      return;
+    }
+    start(null);
+  });
+  setup.querySelector('[data-restart-yes]')?.addEventListener('click', () => {
     persist(clearDraft(progress));
     start(null);
+  });
+  setup.querySelector('[data-restart-cancel]')?.addEventListener('click', () => {
+    const ask = setup.querySelector('[data-restart]');
+    if (ask) ask.hidden = true;
+    setup.querySelector('[data-continue]')?.focus();
   });
   setup.querySelector('[data-continue]')?.addEventListener('click', () => {
     if (usableDraft(progress.draft)) start(progress.draft);
   });
+
+  document.addEventListener('keydown', event => {
+    if (!session || run.hidden || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target instanceof HTMLElement && event.target.closest('textarea, select, input:not([type="radio"])')) return;
+    if (event.key >= '1' && event.key <= '4' && !run.querySelector('[data-confirm]')) {
+      const input = run.querySelector(`input[value="${Number(event.key) - 1}"]`);
+      if (input instanceof HTMLInputElement) {
+        input.checked = true;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      event.preventDefault();
+    } else if (event.key === 'n' || event.key === 'N') {
+      event.preventDefault();
+      const confirm = run.querySelector('[data-confirm-go]');
+      if (confirm instanceof HTMLElement) confirm.click();
+      else run.querySelector('.exam-nav-buttons .button.primary')?.click();
+    }
+  });
+
   showSetup();
 }
