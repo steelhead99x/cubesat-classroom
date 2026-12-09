@@ -24,15 +24,22 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     class="tool"
     data-exam
     data-level={level.id}
-    data-sources={`${base}/exam-prep/sources/`}
+    data-base={base}
     data-study={`${base}/exam-prep/${level.id}/study/`}
   >
     <div data-setup>
-      <p>Unanswered questions count as wrong. The correct choices stay hidden until you submit. An unfinished exam is saved in this browser.</p>
+      <p>Unanswered questions count as wrong. Answers stay hidden until you submit. An unfinished exam is saved in this browser. Keys 1 to 4 pick an answer. N is next.</p>
       <p data-resume hidden></p>
       <div class="split">
         <button type="button" class="button primary" data-start>Start practice exam</button>
-        <button type="button" class="button quiet" data-continue hidden>Continue</button>
+        <button type="button" class="button primary" data-continue hidden>Continue</button>
+      </div>
+      <div data-restart hidden>
+        <p>This drops the unfinished exam.</p>
+        <div class="split">
+          <button type="button" class="button primary" data-restart-yes>Drop it and start over</button>
+          <button type="button" class="button quiet" data-restart-cancel>Keep it</button>
+        </div>
       </div>
       <noscript><p>The practice exam needs the page script. You can still <a href={`${base}/exam-prep/${level.id}/read/`}>read the questions with the answers shown</a>.</p></noscript>
     </div>

@@ -1,0 +1,20 @@
+---
+import { FIGURE_SIZE, figureCaption, figureUrl } from '../exam/figures.mjs';
+
+interface Props {
+  id: string;
+  prompt?: string;
+  base: string;
+  lazy?: boolean;
+}
+
+const { id, prompt = '', base, lazy = true } = Astro.props;
+const caption = figureCaption(id, prompt);
+const size = FIGURE_SIZE[id as keyof typeof FIGURE_SIZE];
+---
+{size && (
+  <figure class="pool-figure">
+    <img src={figureUrl(base, id)} alt={caption} width={size[0]} height={size[1]} loading={lazy ? 'lazy' : 'eager'} decoding="async" />
+    <figcaption aria-hidden="true">{caption}</figcaption>
+  </figure>
+)}

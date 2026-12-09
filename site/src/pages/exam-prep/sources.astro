@@ -1,7 +1,10 @@
 ---
 import ExamPrepLayout from '../../components/ExamPrepLayout.astro';
 import ReferenceNav from '../../components/ReferenceNav.astro';
+import PoolFigure from '../../components/PoolFigure.astro';
 import catalog from '../../exam/pools/catalog.json';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 const sections = [
   { id: 'pools', label: 'Pools' },
@@ -43,11 +46,11 @@ const when = (iso: string) => {
 
   <section aria-labelledby="figures">
     <h2 id="figures">Figures</h2>
-    <p>Some questions refer to a schematic or chart in the pool. Those drawings are not shown here. The question says which figure it needs. The drawings are in the NCVEC release linked above.</p>
-    <ul>
-      {catalog.levels.map(level => (
-        <li>{level.name}: {level.figures.length ? level.figures.map(figure => `Figure ${figure}`).join(', ') : 'none'}</li>
-      ))}
+    <p>NCVEC releases each question pool into the public domain. The same file includes the drawings the questions name. These are those drawings, with the blank margin cropped. Two Extra questions say E73 and E92. Those drawings are E7-3 and E9-2.</p>
+    <ul class="figure-list">
+      {catalog.levels.flatMap(level => level.figures.map(id => (
+        <li><PoolFigure id={id} base={base} /></li>
+      )))}
     </ul>
   </section>
 

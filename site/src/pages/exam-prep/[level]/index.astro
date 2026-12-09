@@ -25,7 +25,7 @@ const withdrawn = level.withdrawn.length
   compact
 >
   <p>{level.release}.{withdrawn} Questions are the NCVEC pool. <a href={`${base}/exam-prep/sources/`}>Sources and the full withdrawn list</a>.</p>
-  <p data-readiness={level.id}></p>
+  <p data-readiness={level.id}>No practice exam yet. Pass mark: {level.passing} of {level.examQuestions}. Aim for 88% before the exam.</p>
   <div class="actions">
     <a class="button primary" href={`${root}/study/`}>Flashcards</a>
     <a class="button quiet" href={`${root}/read/`}>Read with answers</a>

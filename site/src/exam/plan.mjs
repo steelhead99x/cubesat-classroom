@@ -42,7 +42,7 @@ export const PLAN = [
     title: 'The rest of Extra',
     level: 'extra',
     subelements: ['E5', 'E6', 'E7', 'E8', 'E9'],
-    note: 'Circuits, parts, signals, and antennas. Some questions use a figure.',
+    note: 'Circuits, parts, signals, and antennas. The figures show with the questions.',
   },
   {
     id: '7',
