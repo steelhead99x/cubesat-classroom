@@ -578,6 +578,7 @@ function start(root: HTMLElement) {
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'online') return `<h3>Play online</h3><p>Each player uses their own computer or tablet.</p>
       <div class="row"><button type="button" class="go big" data-act="create">Make a room</button><button type="button" class="go big" data-act="to-join">Join a room</button></div>
+      <p class="small">The game server runs these rooms. For the public lobby or an end-to-end encrypted private room, <a href="${esc(location.pathname)}">open the regular game</a>.</p>
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
@@ -602,7 +603,9 @@ function start(root: HTMLElement) {
     if (!link || link.status !== 'live' || !roomState) {
       const offline = link?.status === 'offline';
       return offline
-        ? `<h3>Online play is not working right now</h3><p>${esc(netDetail || 'We could not reach the game server.')}</p><div class="row"><button type="button" class="go big" data-act="offline-local">${icon('crew')} Play on this computer</button></div>`
+        ? joinedByCode && /closed or does not exist/.test(netDetail)
+          ? `<h3>No room with that code</h3><p>Check the code with your friend. If they made a private room, ask them for the full invite link instead.</p><div class="row"><a class="go big" href="${esc(`${location.pathname}#room=${link?.room ?? ''}`)}">Try another code</a><button type="button" data-act="offline-local">${icon('crew')} Play on this computer</button></div>`
+          : `<h3>Online play is not working right now</h3><p>${esc(netDetail || 'We could not reach the game server.')}</p><div class="row"><button type="button" class="go big" data-act="offline-local">${icon('crew')} Play on this computer</button></div>`
         : `<h3>Connecting…</h3><div class="row"><button type="button" data-act="quit">Cancel</button></div>`;
     }
     const people = roomState!.people;
@@ -681,7 +684,7 @@ function start(root: HTMLElement) {
     else if (act === 'to-join') { menuStep = 'join'; menuNote = ''; render(); }
     else if (act === 'back') { joinAttempt++; joining = false; menuStep = menuStep === 'join' ? 'online' : 'home'; menuNote = ''; render(); }
     else if (act === 'local') startLocal(Number(btn.dataset.n));
-    else if (act === 'create') void startOnline(Room.newRoomCode(cryptoRandom), true);
+    else if (act === 'create') void startOnline(newServerRoomCode(), true);
     else if (act === 'join') joinTyped();
     else if (act === 'pick-player' && roomState?.creator === me) {
       const player = btn.dataset.player!;
@@ -712,6 +715,10 @@ function start(root: HTMLElement) {
   });
 
   const cryptoRandom = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+  // PUBLC is the encrypted game's public lobby, so a typed PUBLC never reaches a server room.
+  const newServerRoomCode = () => { let code; do code = Room.newRoomCode(cryptoRandom); while (code === 'PUBLC'); return code; };
+  /** Arrived from the regular game's Join with a bare room code (see the startup block). */
+  let joinedByCode = false;
   const bringIntoView = () => {
     const r = root.getBoundingClientRect();
     if (Math.abs(r.top) > 4) root.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
@@ -764,12 +771,12 @@ function start(root: HTMLElement) {
     // tab opened from this one carries a copy of it, and two players under one id would clash.
     let store: Storage | undefined;
     try { store = sessionStorage; } catch { /* storage blocked: no seat to keep */ }
-    let saved = creator || freshSeatRoom === code ? null : loadSeat(store, code);
+    let saved = creator || freshSeatRoom === code ? null : loadSeat(store, code, true);
     if (saved && !/^[0-9a-f]{48}$/.test(saved.ticket)) saved = null; // old relay seat
     releaseSeat?.(); releaseSeat = null;
     if (saved) {
       joining = true;
-      const claim = await claimSeat(seatLocks(), code, saved.player).finally(done);
+      const claim = await claimSeat(seatLocks(), code, saved.player, true).finally(done);
       const release = typeof claim === 'function' ? claim : null;
       if (abandoned()) { release?.(); return; }
       if (release) releaseSeat = release;
@@ -822,7 +829,7 @@ function start(root: HTMLElement) {
     if (!kept) {
       // A new seat: claim it, so a tab opened from this one starts its own instead of sharing it.
       releaseSeat?.(); releaseSeat = null;
-      void claimSeat(seatLocks(), code, me).then(claim => {
+      void claimSeat(seatLocks(), code, me, true).then(claim => {
         const release = typeof claim === 'function' ? claim : null;
         if (link === thisLink) releaseSeat = release; else release?.();
       });
@@ -830,7 +837,7 @@ function start(root: HTMLElement) {
     if (freshSeatRoom === code) freshSeatRoom = null;
     const joined = kept?.joined ?? Date.now();
     if (store) {
-      saveSeat(store, code, { player: me, ticket: thisLink.ticket, creator: state.creator === me, joined });
+      saveSeat(store, code, { player: me, ticket: thisLink.ticket, creator: state.creator === me, joined }, true);
       try { store.setItem('rockoon-501-worker-room', code); } catch { /* storage blocked */ }
     }
     followRoom(state, true);
@@ -1010,9 +1017,16 @@ function start(root: HTMLElement) {
     if (fragment.has('key')) {
       invite.searchParams.delete('mode');
       location.replace(invite);
-    } else if (mode === 'menu') {
+    } else if (!link && (mode === 'menu' || mode === 'local')) {
       const code = fragment.get('room')?.toUpperCase() ?? '';
       if (!Room.ROOM_CODE.test(code)) return;
+      // As in the regular game, an invite opened in this tab leaves a local game for the join screen.
+      if (mode === 'local') {
+        shotNote = '';
+        display.lastShot('');
+        mode = 'menu'; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
+        snaps.clear(); localClock = undefined; mine = []; lastTurnKey = '';
+      }
       joinCode = code;
       menuStep = 'join';
       render();
@@ -1023,15 +1037,19 @@ function start(root: HTMLElement) {
   // Sent here by the regular game: Make a room (#new), or Join with a room code (#join=CODE).
   const sentToJoin = new URLSearchParams(location.hash.slice(1)).get('join')?.toUpperCase() ?? '';
   if (location.hash === '#new' || Room.ROOM_CODE.test(sentToJoin)) {
-    history.replaceState(null, '', location.pathname + location.search);
+    // #join=CODE becomes #room=CODE at once, so a reload before the seat arrives offers that room's
+    // join screen. #new stays until startOnline names the room, so a reload makes a room again.
+    if (sentToJoin) history.replaceState(null, '', `${location.pathname}${location.search}#room=${sentToJoin}`);
     joinCode = sentToJoin;
-    void startOnline(sentToJoin || Room.newRoomCode(cryptoRandom), !sentToJoin);
+    joinedByCode = !!sentToJoin;
+    menuStep = sentToJoin ? 'join' : 'online';
+    void startOnline(sentToJoin || newServerRoomCode(), !sentToJoin);
   } else
   // Reloaded into a room this tab has a seat in: go straight back in, without pressing Join.
   {
     const code = joinCode.toUpperCase();
     let saved = null;
-    try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
+    try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code, true) : null; } catch { /* storage blocked */ }
     if (saved) void startOnline(code, false, true);
     else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
   }

@@ -7,6 +7,9 @@
 // nothing else, under a key for one room, so a seat is never offered to a different room.
 
 const KEY = 'rockoon-501-seat:';
+// Server-run rooms (worker-game.ts) keep their seats apart: the same five-letter code can name an
+// encrypted room and a server-run room, and each seat only works in its own kind of room.
+const keyFor = server => (server ? KEY + 'server:' : KEY);
 const PLAYER = /^[0-9a-f]{12}$/;
 const TICKET = /^[A-Za-z0-9_-]{16,128}$/;
 const ROOM = /^[A-Z0-9]{1,16}$/;
@@ -21,10 +24,10 @@ const validCredentials = (player, ticket) =>
  * a missing, blocked or damaged store reads as no seat.
  * @returns {{ player: string, ticket: string, creator: boolean, joined: number } | null}
  */
-export function loadSeat(storage, room) {
+export function loadSeat(storage, room, server = false) {
   if (!ROOM.test(String(room))) return null;
   let raw;
-  try { raw = storage?.getItem(KEY + room); } catch { return null; }
+  try { raw = storage?.getItem(keyFor(server) + room); } catch { return null; }
   if (typeof raw !== 'string') return null;
   let seat;
   try { seat = JSON.parse(raw); } catch { return null; }
@@ -40,10 +43,10 @@ export function loadSeat(storage, room) {
 }
 
 /** Saves this tab's seat in `room`. Returns false if the store refused it (private mode, full). */
-export function saveSeat(storage, room, seat) {
+export function saveSeat(storage, room, seat, server = false) {
   if (!ROOM.test(String(room)) || !validCredentials(seat?.player, seat?.ticket)) return false;
   try {
-    storage.setItem(KEY + room, JSON.stringify({
+    storage.setItem(keyFor(server) + room, JSON.stringify({
       player: seat.player, ticket: seat.ticket, creator: seat.creator === true,
       joined: validJoined(seat.joined) ? seat.joined : Date.now(),
     }));
@@ -60,14 +63,14 @@ export function saveSeat(storage, room, seat) {
  * reloaded page can claim it again. `locks` is navigator.locks.
  * @returns {Promise<(() => void) | null | 'unavailable'>}
  */
-export function claimSeat(locks, room, player) {
+export function claimSeat(locks, room, player, server = false) {
   if (!ROOM.test(String(room)) || typeof player !== 'string' || !PLAYER.test(player)) return Promise.resolve(null);
   if (typeof locks?.request !== 'function') return Promise.resolve('unavailable');
   return new Promise(resolve => {
     let release = () => {};
     const held = new Promise(r => { release = r; });
     Promise.resolve()
-      .then(() => locks.request(`${KEY}${room}:${player}`, { ifAvailable: true }, lock => {
+      .then(() => locks.request(`${keyFor(server)}${room}:${player}`, { ifAvailable: true }, lock => {
         if (!lock) { resolve(null); return; }
         resolve(() => release());
         return held;
