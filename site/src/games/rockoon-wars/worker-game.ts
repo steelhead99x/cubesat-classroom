@@ -578,7 +578,7 @@ function start(root: HTMLElement) {
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'online') return `<h3>Play online</h3><p>Each player uses their own computer or tablet.</p>
       <div class="row"><button type="button" class="go big" data-act="create">Make a room</button><button type="button" class="go big" data-act="to-join">Join a room</button></div>
-      <p class="small">The game server runs these rooms. For the public lobby or an end-to-end encrypted private room, <a href="${esc(location.pathname)}">open the regular game</a>.</p>
+      <p class="small">The game server runs these rooms. For the public lobby or an end-to-end encrypted private room, <a href="${esc(location.pathname)}#online">open the regular game</a>.</p>
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
@@ -594,6 +594,17 @@ function start(root: HTMLElement) {
   }
 
   const lobbyTickets = new Map<string, string>();
+  /** A ticket this tab sent for a room before its seat was saved (see startOnline). */
+  const PENDING = 'rockoon-501-worker-pending:';
+  // Stored as `create:<ticket>` or `join:<ticket>`: a reload repeats the same request with the same
+  // ticket, which the room answers with the seat it already gave that ticket.
+  const pendingRequest = (store: Storage | undefined, code: string) => {
+    let value: string | null = null;
+    try { value = store?.getItem(PENDING + code) ?? null; } catch { /* storage blocked */ }
+    const m = /^(create|join):([0-9a-f]{48})$/.exec(value ?? '');
+    return m ? { create: m[1] === 'create', ticket: m[2] } : null;
+  };
+  const pendingTicket = (store: Storage | undefined, code: string) => pendingRequest(store, code)?.ticket ?? null;
   const excludedPlayers = new Set<string>();
   let lobbyNotice = '';
   const selectedPlayers = () => [me, ...(roomState?.people ?? [])
@@ -620,7 +631,7 @@ function start(root: HTMLElement) {
     const encryptedGame = esc(location.pathname);
     return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
       <p>${creator ? 'Send the invite link to your friends. Choose who plays, then start. Each turn has 15 seconds.' : 'You are in! Waiting for the room maker to press Start.'}</p>
-      <p>Anyone with the link or code can join. The game server processes your moves. For end-to-end encryption, <a href="${encryptedGame}">open the regular Rockoon game</a> and make a private room there.</p>
+      <p>Anyone with the link or code can join. The game server processes your moves. For end-to-end encryption, <a href="${encryptedGame}#online">open the regular Rockoon game</a> and make a private room there.</p>
       <details data-worker-invite><summary>Share room invite</summary>
         <label>Invite link <input readonly data-invite-link /></label>
         <button type="button" data-copy-invite>Copy link</button>
@@ -667,6 +678,7 @@ function start(root: HTMLElement) {
     menuNote = '';
     // A Join pressed while the page is still reopening its saved seat replaces that attempt.
     if (resumeAttempt && resumeAttempt === joinAttempt) { joinAttempt++; joining = false; }
+    joinedByCode = true;
     void startOnline(code, false);
   }
 
@@ -684,7 +696,7 @@ function start(root: HTMLElement) {
     else if (act === 'to-join') { menuStep = 'join'; menuNote = ''; render(); }
     else if (act === 'back') { joinAttempt++; joining = false; menuStep = menuStep === 'join' ? 'online' : 'home'; menuNote = ''; render(); }
     else if (act === 'local') startLocal(Number(btn.dataset.n));
-    else if (act === 'create') void startOnline(newServerRoomCode(), true);
+    else if (act === 'create') { joinedByCode = false; void startOnline(newServerRoomCode(), true); }
     else if (act === 'join') joinTyped();
     else if (act === 'pick-player' && roomState?.creator === me) {
       const player = btn.dataset.player!;
@@ -818,9 +830,11 @@ function start(root: HTMLElement) {
       },
     }, '501');
     bringIntoView();
-    const ticket = saved?.ticket ?? lobbyTickets.get(code) ?? Array.from(crypto.getRandomValues(new Uint8Array(24)),
+    const ticket = saved?.ticket ?? lobbyTickets.get(code) ?? pendingTicket(store, code) ?? Array.from(crypto.getRandomValues(new Uint8Array(24)),
       byte => byte.toString(16).padStart(2, '0')).join('');
     lobbyTickets.set(code, ticket);
+    // The room may take this ticket before the reply arrives: keep it so a reload asks again with it.
+    try { store?.setItem(PENDING + code, `${creator ? 'create' : 'join'}:${ticket}`); } catch { /* storage blocked */ }
     const state = await thisLink.start(creator, ticket);
     if (!state || link !== thisLink) return;
     me = thisLink.player;
@@ -838,6 +852,7 @@ function start(root: HTMLElement) {
     const joined = kept?.joined ?? Date.now();
     if (store) {
       saveSeat(store, code, { player: me, ticket: thisLink.ticket, creator: state.creator === me, joined }, true);
+      try { store?.removeItem(PENDING + code); } catch { /* storage blocked */ }
       try { store.setItem('rockoon-501-worker-room', code); } catch { /* storage blocked */ }
     }
     followRoom(state, true);
@@ -874,6 +889,7 @@ function start(root: HTMLElement) {
     joinAttempt++; joining = false;
     releaseSeat?.(); releaseSeat = null;
     try { sessionStorage.removeItem('rockoon-501-worker-room'); } catch { /* storage blocked */ }
+    joinedByCode = false;
     mode = 'menu'; menuStep = nextMenu; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0; mine = []; me = ''; lastTurnKey = '';
     net.textContent = '';
@@ -1050,7 +1066,11 @@ function start(root: HTMLElement) {
     const code = joinCode.toUpperCase();
     let saved = null;
     try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code, true) : null; } catch { /* storage blocked */ }
+    let pending = null;
+    try { pending = Room.ROOM_CODE.test(code) ? pendingRequest(sessionStorage, code) : null; } catch { /* storage blocked */ }
     if (saved) void startOnline(code, false, true);
+    // Reloaded before the room answered: ask again with the same ticket.
+    else if (pending) { menuStep = pending.create ? 'online' : 'join'; void startOnline(code, pending.create); }
     else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
   }
 }

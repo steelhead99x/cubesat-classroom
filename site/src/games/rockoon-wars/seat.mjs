@@ -27,7 +27,19 @@ const validCredentials = (player, ticket) =>
 export function loadSeat(storage, room, server = false) {
   if (!ROOM.test(String(room))) return null;
   let raw;
-  try { raw = storage?.getItem(keyFor(server) + room); } catch { return null; }
+  try {
+    raw = storage?.getItem(keyFor(server) + room);
+    // A server-run seat saved before seats were kept apart: move it, if its ticket is a room ticket.
+    if (server && typeof raw !== 'string') {
+      const old = storage?.getItem(KEY + room);
+      const ticket = typeof old === 'string' ? (() => { try { return JSON.parse(old)?.ticket; } catch { return null; } })() : null;
+      if (typeof ticket === 'string' && /^[0-9a-f]{48}$/.test(ticket)) {
+        raw = old;
+        storage.setItem(keyFor(server) + room, old);
+        storage.removeItem?.(KEY + room);
+      }
+    }
+  } catch { return null; }
   if (typeof raw !== 'string') return null;
   let seat;
   try { seat = JSON.parse(raw); } catch { return null; }

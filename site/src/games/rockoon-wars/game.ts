@@ -724,14 +724,26 @@ function start(root: HTMLElement) {
     location.assign(next.toString());
   }
 
+  /** Whether a join is for a private room: the typed link, or this page's own link, says so. */
+  function privateInvite(typed: string, code: string) {
+    const marked = (url: URL) => {
+      const fragment = new URLSearchParams(url.hash.slice(1));
+      return url.searchParams.get('private') === '1' || (fragment.get('room')?.toUpperCase() === code && fragment.has('key'));
+    };
+    try { if (marked(new URL(typed.trim()))) return true; } catch { /* not a link */ }
+    return marked(new URL(location.href));
+  }
+
   function joinTyped() {
     joinCode = overlay.querySelector<HTMLInputElement>('[data-code]')?.value ?? '';
     const invite = parseInvite(joinCode, new URL(location.href));
     if (!invite) { menuNote = 'Type a room code, or paste an invite link or full private code.'; return renderOverlay(); }
     menuNote = '';
-    // A typed room code with no key belongs to a server-run room: rooms are made there unless they
-    // are private. A private invite link that lost its key still asks for the full invite below.
-    if (invite.key === null && invite.code !== PUBLIC_ROOM && !/[?&]private=1\b/.test(joinCode)) return openServerRoom(`join=${invite.code}`);
+    // A room code with no key belongs to a server-run room: rooms are made there unless they are
+    // private. Anything that says private stays here: this page opened from a private invite or QR
+    // for that room (the form shows only its code), or a pasted private link that lost its key,
+    // which still asks for the full invite below.
+    if (invite.key === null && invite.code !== PUBLIC_ROOM && !privateInvite(joinCode, invite.code)) return openServerRoom(`join=${invite.code}`);
     // A Join pressed while the page is still reopening its saved seat replaces that attempt.
     if (resumeAttempt && resumeAttempt === joinAttempt) { joinAttempt++; joining = false; }
     void startOnline(invite.code, false, false, invite.key);
@@ -768,7 +780,7 @@ function start(root: HTMLElement) {
     else if (act === 'local') startLocal(Number(btn.dataset.n));
     else if (act === 'public') void startOnline(PUBLIC_ROOM, false);
     else if (act === 'create') openServerRoom('new');
-    else if (act === 'create-private') void startOnline(Room.newRoomCode(cryptoRandom), true);
+    else if (act === 'create-private') { let code; do code = Room.newRoomCode(cryptoRandom); while (code === PUBLIC_ROOM); void startOnline(code, true); }
     else if (act === 'join') joinTyped();
     else if (act === 'start') hostStart();
     else if (act === 'quit') quit();
@@ -1183,7 +1195,12 @@ function start(root: HTMLElement) {
     try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
     if (saved) void startOnline(code, false, true);
     else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
-    else if (!joinCode) startLocal(2);
+    else if (location.hash === '#online') {
+      // From the server-run game's link to the public lobby and private rooms.
+      history.replaceState(null, '', location.pathname + location.search);
+      menuStep = 'online';
+      render();
+    } else if (!joinCode) startLocal(2);
     else render();
   }
 }

@@ -25,7 +25,7 @@ const workerGame = readFileSync(join(here, '../src/games/rockoon-wars/worker-gam
 
 test('Make a room opens a server-run room; a private room stays end-to-end encrypted', () => {
   assert.match(game, /act === 'create'\) openServerRoom\('new'\)/);
-  assert.match(game, /act === 'create-private'\) void startOnline\(Room\.newRoomCode\(cryptoRandom\), true\)/);
+  assert.match(game, /act === 'create-private'\) \{ let code; do code = Room\.newRoomCode\(cryptoRandom\); while \(code === PUBLIC_ROOM\); void startOnline\(code, true\); \}/);
   assert.match(game, /data-act="create-private"/);
   const open = game.slice(game.indexOf('function openServerRoom'), game.indexOf('function joinTyped'));
   assert.match(open, /searchParams\.set\('mode', 'worker'\)/);
@@ -33,7 +33,7 @@ test('Make a room opens a server-run room; a private room stays end-to-end encry
   // Only a typed code with no key goes to a server-run room. A reload or a saved seat never does,
   // and a private invite link that lost its key still asks for the full invite.
   const typed = game.slice(game.indexOf('function joinTyped'), game.indexOf('overlay.addEventListener', game.indexOf('function joinTyped')));
-  assert.match(typed, /invite\.key === null && invite\.code !== PUBLIC_ROOM && !\/\[\?&\]private=1\\b\/\.test\(joinCode\)\) return openServerRoom\(`join=\$\{invite\.code\}`\)/);
+  assert.match(typed, /invite\.key === null && invite\.code !== PUBLIC_ROOM && !privateInvite\(joinCode, invite\.code\)\) return openServerRoom\(`join=\$\{invite\.code\}`\)/);
   const start = game.slice(game.indexOf('async function startOnline'), game.indexOf('function adoptHost'));
   assert.doesNotMatch(start, /openServerRoom/);
   assert.match(workerGame, /if \(location\.hash === '#new' \|\| Room\.ROOM_CODE\.test\(sentToJoin\)\)/);
@@ -51,4 +51,25 @@ test('server-run rooms keep their own seats and never draw the public lobby code
   assert.equal(loadSeat(store, 'K7QX2', true).player, server.player);
   assert.match(workerGame, /while \(code === 'PUBLC'\)/);
   assert.doesNotMatch(workerGame, /startOnline\(Room\.newRoomCode/);
+});
+
+test('a server-run seat saved under the old key moves to its own key', async () => {
+  const { loadSeat } = await import('../src/games/rockoon-wars/seat.mjs');
+  const map = new Map();
+  const store = { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k) };
+  map.set('rockoon-501-seat:K7QX2', JSON.stringify({ player: 'ba9876543210', ticket: 'c'.repeat(48), creator: true, joined: 5 }));
+  assert.equal(loadSeat(store, 'K7QX2', true).player, 'ba9876543210');
+  assert.ok(map.has('rockoon-501-seat:server:K7QX2') && !map.has('rockoon-501-seat:K7QX2'));
+  // An encrypted seat (a relay ticket) stays where it is.
+  map.set('rockoon-501-seat:M3RT8', JSON.stringify({ player: '0123456789ab', ticket: 'A'.repeat(43), creator: false, joined: 1 }));
+  assert.equal(loadSeat(store, 'M3RT8', true), null);
+  assert.ok(map.has('rockoon-501-seat:M3RT8'));
+});
+
+test('a join from a private invite page never goes to the game server', () => {
+  const typed = game.slice(game.indexOf('function privateInvite'), game.indexOf('function joinTyped'));
+  assert.match(typed, /searchParams\.get\('private'\) === '1'/);
+  assert.match(typed, /fragment\.has\('key'\)/);
+  assert.match(typed, /marked\(new URL\(location\.href\)\)/);
+  assert.match(game, /while \(code === PUBLIC_ROOM\)/);
 });
