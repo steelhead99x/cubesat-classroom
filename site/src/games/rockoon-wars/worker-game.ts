@@ -615,9 +615,9 @@ function start(root: HTMLElement) {
     const canStart = creator && selected.length >= 2;
     const code = esc(link.room).split('').map(c => `<span>${c}</span>`).join('');
     const encryptedGame = esc(location.pathname);
-    return `<p class="t-label">Worker preview room</p><p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
+    return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
       <p>${creator ? 'Send the invite link to your friends. Choose who plays, then start. Each turn has 15 seconds.' : 'You are in! Waiting for the room maker to press Start.'}</p>
-      <p>Anyone with the link or code can join. The game server processes your moves. For end-to-end encryption, <a href="${encryptedGame}">open the regular Rockoon game</a> and make a private room.</p>
+      <p>Anyone with the link or code can join. The game server processes your moves. For end-to-end encryption, <a href="${encryptedGame}">open the regular Rockoon game</a> and make a private room there.</p>
       <details data-worker-invite><summary>Share room invite</summary>
         <label>Invite link <input readonly data-invite-link /></label>
         <button type="button" data-copy-invite>Copy link</button>
@@ -1020,6 +1020,13 @@ function start(root: HTMLElement) {
   });
 
   render();
+  // Sent here by the regular game: Make a room (#new), or Join with a room code (#join=CODE).
+  const sentToJoin = new URLSearchParams(location.hash.slice(1)).get('join')?.toUpperCase() ?? '';
+  if (location.hash === '#new' || Room.ROOM_CODE.test(sentToJoin)) {
+    history.replaceState(null, '', location.pathname + location.search);
+    joinCode = sentToJoin;
+    void startOnline(sentToJoin || Room.newRoomCode(cryptoRandom), !sentToJoin);
+  } else
   // Reloaded into a room this tab has a seat in: go straight back in, without pressing Join.
   {
     const code = joinCode.toUpperCase();

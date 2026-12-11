@@ -20,3 +20,17 @@ test('an invite opened in this tab still reaches the join screen from the local 
   assert.match(handler, /menuStep = 'join';/);
   assert.match(handler, /render\(\);/);
 });
+
+const workerGame = readFileSync(join(here, '../src/games/rockoon-wars/worker-game.ts'), 'utf8');
+
+test('Make a room opens a server-run room; a private room stays end-to-end encrypted', () => {
+  assert.match(game, /act === 'create'\) openServerRoom\('new'\)/);
+  assert.match(game, /act === 'create-private'\) void startOnline\(Room\.newRoomCode\(cryptoRandom\), true\)/);
+  assert.match(game, /data-act="create-private"/);
+  const open = game.slice(game.indexOf('function openServerRoom'), game.indexOf('function joinTyped'));
+  assert.match(open, /searchParams\.set\('mode', 'worker'\)/);
+  assert.match(open, /searchParams\.delete\('private'\)/);
+  // A code with no key belongs to a server-run room; a bad key still asks for the full invite.
+  assert.match(game, /if \(existingKey === null \|\| existingKey === undefined\) return openServerRoom\(`join=\$\{code\}`\);/);
+  assert.match(workerGame, /if \(location\.hash === '#new' \|\| Room\.ROOM_CODE\.test\(sentToJoin\)\)/);
+});

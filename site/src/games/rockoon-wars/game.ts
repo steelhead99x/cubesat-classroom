@@ -646,6 +646,8 @@ function start(root: HTMLElement) {
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'online') return `<h3>Play online</h3><p>Each player uses their own computer or tablet.</p>
       <div class="row"><button type="button" class="go big" data-act="public">Public lobby</button><button type="button" class="go big" data-act="create">Make a room</button><button type="button" class="go big" data-act="to-join">Join a room</button></div>
+      <p class="small">The game server runs new rooms, so every screen sees the same match. A private room is end-to-end encrypted instead.</p>
+      <div class="row"><button type="button" data-act="create-private">Make a private room</button></div>
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
@@ -713,6 +715,15 @@ function start(root: HTMLElement) {
       <div class="row">${picks.length ? '<button type="button" data-act="undo">↩ Undo</button>' : ''}<button type="button" class="go big" data-act="done" data-id="${id}">Done ✓</button></div>`;
   }
 
+  /** Opens the server-run game (worker-game.ts): `new` makes a room, `join=CODE` joins one. */
+  function openServerRoom(fragment: string) {
+    const next = new URL(location.href);
+    next.searchParams.delete('private');
+    next.searchParams.set('mode', 'worker');
+    next.hash = fragment;
+    location.assign(next.toString());
+  }
+
   function joinTyped() {
     joinCode = overlay.querySelector<HTMLInputElement>('[data-code]')?.value ?? '';
     const invite = parseInvite(joinCode, new URL(location.href));
@@ -753,7 +764,8 @@ function start(root: HTMLElement) {
     else if (act === 'back') { joinAttempt++; joining = false; menuStep = menuStep === 'join' ? 'online' : 'home'; menuNote = ''; render(); }
     else if (act === 'local') startLocal(Number(btn.dataset.n));
     else if (act === 'public') void startOnline(PUBLIC_ROOM, false);
-    else if (act === 'create') void startOnline(Room.newRoomCode(cryptoRandom), true);
+    else if (act === 'create') openServerRoom('new');
+    else if (act === 'create-private') void startOnline(Room.newRoomCode(cryptoRandom), true);
     else if (act === 'join') joinTyped();
     else if (act === 'start') hostStart();
     else if (act === 'quit') quit();
@@ -855,6 +867,8 @@ function start(root: HTMLElement) {
     const existingKey = pastedKey ?? (fragment.get('room')?.toUpperCase() === code ? fragment.get('key') : null);
     if (code !== PUBLIC_ROOM && !creator && !validInviteKey(existingKey)) {
       releaseSeat?.(); releaseSeat = null;
+      // A code without a key is a server-run room (rooms are made there unless they are private).
+      if (existingKey === null || existingKey === undefined) return openServerRoom(`join=${code}`);
       menuStep = 'join';
       menuNote = 'Ask your friend for the invite link or full private code. The five-character room code alone can’t unlock a private room.';
       return renderOverlay();
