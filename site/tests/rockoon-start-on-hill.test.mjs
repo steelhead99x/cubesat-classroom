@@ -82,3 +82,9 @@ test('an explicit #online link wins over a room this tab was in, and pending tic
   assert.match(workerGame, /if \(saveSeat\(store, code, .*, true\)\) clearPending\(store, code\)/);
   assert.match(workerGame, /joinedByCode = !pending\.create/);
 });
+
+test('every server-run ticket is held before it is saved for a reload', () => {
+  const start = workerGame.slice(workerGame.indexOf('async function startOnline'));
+  const hold = start.indexOf("if (ticket !== saved?.ticket && !heldTicket(ticket))");
+  assert.ok(hold > 0 && hold < start.indexOf('store?.setItem(PENDING + code'));
+});

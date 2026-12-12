@@ -607,10 +607,12 @@ function start(root: HTMLElement) {
   const pendingTicket = (store: Storage | undefined, code: string) => pendingRequest(store, code)?.ticket ?? null;
   const clearPending = (store: Storage | undefined, code: string) => {
     try { store?.removeItem(PENDING + code); } catch { /* storage blocked */ }
-    releaseTicket?.(); releaseTicket = null;
+    releaseTicket?.(); releaseTicket = null; heldTicketId = '';
   };
   /** Gives up this tab's hold on a pending ticket (see holdTicket). */
   let releaseTicket: (() => void) | null = null;
+  let heldTicketId = '';
+  const heldTicket = (ticket: string) => !!releaseTicket && heldTicketId === ticket;
   /** Holds a Web Lock on a pending ticket, or null if another tab holds it. No Web Locks: assume ours. */
   const holdTicket = (ticket: string): Promise<(() => void) | null> => {
     const locks = seatLocks();
@@ -833,10 +835,17 @@ function start(root: HTMLElement) {
       if (pending) {
         const held = await holdTicket(pending);
         if (abandoned()) { held?.(); return; } // went back or left while waiting for the lock
-        if (held) { releaseTicket?.(); releaseTicket = held; ticket = pending; }
+        if (held) { releaseTicket?.(); releaseTicket = held; heldTicketId = pending; ticket = pending; }
       }
     }
     ticket ??= newTicket();
+    // Hold every ticket before it is saved below, so a tab copied mid-request can't take it over.
+    if (ticket !== saved?.ticket && !heldTicket(ticket)) {
+      const held = await holdTicket(ticket);
+      if (abandoned()) { held?.(); return; }
+      if (held) { releaseTicket?.(); releaseTicket = held; heldTicketId = ticket; }
+      else ticket = newTicket(); // another tab holds it: come in as a new player
+    }
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0;
     host = null; match = null; banner = null; shopPick = {}; paused = false; lastTurnKey = '';
     const invite = new URL(location.href);
