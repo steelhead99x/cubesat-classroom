@@ -724,14 +724,20 @@ function start(root: HTMLElement) {
     location.assign(next.toString());
   }
 
-  /** Whether a join is for a private room: the typed link, or this page's own link, says so. */
+  /**
+   * Whether a join for `code` is for a private room. A pasted link decides for itself. A typed code
+   * is private only if this page's own invite is for that room, or this tab was last in an encrypted
+   * room with that code (its key may have been lost when an in-page link replaced the fragment).
+   */
   function privateInvite(typed: string, code: string) {
-    const marked = (url: URL) => {
-      const fragment = new URLSearchParams(url.hash.slice(1));
-      return url.searchParams.get('private') === '1' || (fragment.get('room')?.toUpperCase() === code && fragment.has('key'));
-    };
-    try { if (marked(new URL(typed.trim()))) return true; } catch { /* not a link */ }
-    return marked(new URL(location.href));
+    try {
+      const url = new URL(typed.trim());
+      return url.searchParams.get('private') === '1' || new URLSearchParams(url.hash.slice(1)).has('key');
+    } catch { /* not a link: a typed code */ }
+    const here = new URL(location.href);
+    const fragment = new URLSearchParams(here.hash.slice(1));
+    if (fragment.get('room')?.toUpperCase() === code) return here.searchParams.get('private') === '1' || fragment.has('key');
+    try { return sessionStorage.getItem('rockoon-501-room') === code; } catch { return false; }
   }
 
   function joinTyped() {
@@ -1193,14 +1199,15 @@ function start(root: HTMLElement) {
     const code = joinCode.toUpperCase();
     let saved = null;
     try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
-    if (saved) void startOnline(code, false, true);
-    else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
-    else if (location.hash === '#online') {
-      // From the server-run game's link to the public lobby and private rooms.
+    if (location.hash === '#online') {
+      // From the server-run game's link to the public lobby and private rooms: that choice wins over
+      // a room this tab was in before.
       history.replaceState(null, '', location.pathname + location.search);
       menuStep = 'online';
       render();
-    } else if (!joinCode) startLocal(2);
+    } else if (saved) void startOnline(code, false, true);
+    else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
+    else if (!joinCode) startLocal(2);
     else render();
   }
 }

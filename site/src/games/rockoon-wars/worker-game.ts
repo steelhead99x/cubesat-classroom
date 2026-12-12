@@ -605,6 +605,26 @@ function start(root: HTMLElement) {
     return m ? { create: m[1] === 'create', ticket: m[2] } : null;
   };
   const pendingTicket = (store: Storage | undefined, code: string) => pendingRequest(store, code)?.ticket ?? null;
+  const clearPending = (store: Storage | undefined, code: string) => {
+    try { store?.removeItem(PENDING + code); } catch { /* storage blocked */ }
+    releaseTicket?.(); releaseTicket = null;
+  };
+  /** Gives up this tab's hold on a pending ticket (see holdTicket). */
+  let releaseTicket: (() => void) | null = null;
+  /** Holds a Web Lock on a pending ticket, or null if another tab holds it. No Web Locks: assume ours. */
+  const holdTicket = (ticket: string): Promise<(() => void) | null> => {
+    const locks = seatLocks();
+    if (typeof locks?.request !== 'function') return Promise.resolve(() => {});
+    return new Promise(resolve => {
+      let release = () => {};
+      const held = new Promise<void>(r => { release = r; });
+      locks.request(PENDING + ticket, { ifAvailable: true }, lock => {
+        if (!lock) { resolve(null); return; }
+        resolve(() => release());
+        return held;
+      }).catch(() => resolve(() => {}));
+    });
+  };
   const excludedPlayers = new Set<string>();
   let lobbyNotice = '';
   const selectedPlayers = () => [me, ...(roomState?.people ?? [])
@@ -804,6 +824,19 @@ function start(root: HTMLElement) {
         }
       }
     } else if (resume) return;
+    const newTicket = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
+    // A ticket saved before a reload is used again only by the tab that holds it: a copied tab
+    // carries the same session storage, and two tabs sending one ticket would share a seat.
+    let ticket = saved?.ticket ?? lobbyTickets.get(code) ?? null;
+    if (!ticket) {
+      const pending = pendingTicket(store, code);
+      if (pending) {
+        const held = await holdTicket(pending);
+        if (abandoned()) { held?.(); return; } // went back or left while waiting for the lock
+        if (held) { releaseTicket?.(); releaseTicket = held; ticket = pending; }
+      }
+    }
+    ticket ??= newTicket();
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0;
     host = null; match = null; banner = null; shopPick = {}; paused = false; lastTurnKey = '';
     const invite = new URL(location.href);
@@ -830,13 +863,15 @@ function start(root: HTMLElement) {
       },
     }, '501');
     bringIntoView();
-    const ticket = saved?.ticket ?? lobbyTickets.get(code) ?? pendingTicket(store, code) ?? Array.from(crypto.getRandomValues(new Uint8Array(24)),
-      byte => byte.toString(16).padStart(2, '0')).join('');
     lobbyTickets.set(code, ticket);
     // The room may take this ticket before the reply arrives: keep it so a reload asks again with it.
     try { store?.setItem(PENDING + code, `${creator ? 'create' : 'join'}:${ticket}`); } catch { /* storage blocked */ }
     const state = await thisLink.start(creator, ticket);
-    if (!state || link !== thisLink) return;
+    if (!state || link !== thisLink) {
+      // The room is gone or full: nothing to ask again after a reload.
+      if (link === thisLink && /closed or does not exist|full/.test(netDetail)) clearPending(store, code);
+      return;
+    }
     me = thisLink.player;
     mine = [me];
     const kept = saved?.player === me ? saved : null;
@@ -851,8 +886,8 @@ function start(root: HTMLElement) {
     if (freshSeatRoom === code) freshSeatRoom = null;
     const joined = kept?.joined ?? Date.now();
     if (store) {
-      saveSeat(store, code, { player: me, ticket: thisLink.ticket, creator: state.creator === me, joined }, true);
-      try { store?.removeItem(PENDING + code); } catch { /* storage blocked */ }
+      // Keep the request until the seat is safely saved: a reload asks again with its ticket.
+      if (saveSeat(store, code, { player: me, ticket: thisLink.ticket, creator: state.creator === me, joined }, true)) clearPending(store, code);
       try { store.setItem('rockoon-501-worker-room', code); } catch { /* storage blocked */ }
     }
     followRoom(state, true);
@@ -882,6 +917,7 @@ function start(root: HTMLElement) {
   }
 
   function quit(nextMenu: 'home' | 'local' = 'home') {
+    const link0 = link?.room ?? '';
     sound.stop();
     shotNote = '';
     display.lastShot('');
@@ -889,6 +925,7 @@ function start(root: HTMLElement) {
     joinAttempt++; joining = false;
     releaseSeat?.(); releaseSeat = null;
     try { sessionStorage.removeItem('rockoon-501-worker-room'); } catch { /* storage blocked */ }
+    if (link0) { let store: Storage | undefined; try { store = sessionStorage; } catch { /* blocked */ } clearPending(store, link0); }
     joinedByCode = false;
     mode = 'menu'; menuStep = nextMenu; host = null; match = null; anim = null; ascent = null; remoteRise = null; banner = null; paused = false; drag = null;
     snaps.clear(); localClock = undefined; roomState = null; playedActions = 0; mine = []; me = ''; lastTurnKey = '';
@@ -1070,7 +1107,7 @@ function start(root: HTMLElement) {
     try { pending = Room.ROOM_CODE.test(code) ? pendingRequest(sessionStorage, code) : null; } catch { /* storage blocked */ }
     if (saved) void startOnline(code, false, true);
     // Reloaded before the room answered: ask again with the same ticket.
-    else if (pending) { menuStep = pending.create ? 'online' : 'join'; void startOnline(code, pending.create); }
+    else if (pending) { menuStep = pending.create ? 'online' : 'join'; joinedByCode = !pending.create; void startOnline(code, pending.create); }
     else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
   }
 }

@@ -68,8 +68,17 @@ test('a server-run seat saved under the old key moves to its own key', async () 
 
 test('a join from a private invite page never goes to the game server', () => {
   const typed = game.slice(game.indexOf('function privateInvite'), game.indexOf('function joinTyped'));
-  assert.match(typed, /searchParams\.get\('private'\) === '1'/);
-  assert.match(typed, /fragment\.has\('key'\)/);
-  assert.match(typed, /marked\(new URL\(location\.href\)\)/);
+  // A pasted link decides for itself; the page's own invite counts only for its own room.
+  assert.match(typed, /url\.searchParams\.get\('private'\) === '1' \|\| new URLSearchParams\(url\.hash\.slice\(1\)\)\.has\('key'\)/);
+  assert.match(typed, /if \(fragment\.get\('room'\)\?\.toUpperCase\(\) === code\) return here\.searchParams\.get\('private'\) === '1' \|\| fragment\.has\('key'\)/);
+  assert.match(typed, /sessionStorage\.getItem\('rockoon-501-room'\) === code/);
   assert.match(game, /while \(code === PUBLIC_ROOM\)/);
+});
+
+test('an explicit #online link wins over a room this tab was in, and pending tickets are held', () => {
+  const start = game.slice(game.indexOf('Reloaded into a room this tab has a seat in'));
+  assert.ok(start.indexOf("location.hash === '#online'") < start.indexOf('else if (saved)'));
+  assert.match(workerGame, /const held = await holdTicket\(pending\)/);
+  assert.match(workerGame, /if \(saveSeat\(store, code, .*, true\)\) clearPending\(store, code\)/);
+  assert.match(workerGame, /joinedByCode = !pending\.create/);
 });
