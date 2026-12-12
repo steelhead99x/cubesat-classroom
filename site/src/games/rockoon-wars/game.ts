@@ -646,11 +646,13 @@ function start(root: HTMLElement) {
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'online') return `<h3>Play online</h3><p>Each player uses their own computer or tablet.</p>
       <div class="row"><button type="button" class="go big" data-act="public">Public lobby</button><button type="button" class="go big" data-act="create">Make a room</button><button type="button" class="go big" data-act="to-join">Join a room</button></div>
+      <p class="small">The game server runs new rooms, so every screen sees the same match. A private room is end-to-end encrypted instead.</p>
+      <div class="row"><button type="button" data-act="create-private">Make a private room</button></div>
       <p class="small">${esc(menuNote)}</p>
       <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
     if (menuStep === 'join') {
-      return `<h3>Join a room</h3><p>Paste the invite link or full private code your friend shares. You can also scan their QR code.</p>
-        <div class="row"><input data-code class="code-in invite-in" aria-label="Invite link or private code" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Paste an invite" value="${esc(joinCode)}" /></div>
+      return `<h3>Join a room</h3><p>Type the room code, or paste the invite link or full private code your friend shares. You can also scan their QR code.</p>
+        <div class="row"><input data-code class="code-in invite-in" aria-label="Room code, invite link or private code" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Paste an invite" value="${esc(joinCode)}" /></div>
         <div class="row"><button type="button" class="go big" data-act="join">Join</button></div>
         <p class="small" role="alert">${esc(menuNote)}</p>
         <div class="row"><button type="button" data-act="back">◀ Back</button></div>`;
@@ -679,7 +681,7 @@ function start(root: HTMLElement) {
     const canStart = creator && people.length >= 2;
     const code = esc(link.room).split('').map(c => `<span>${c}</span>`).join('');
     return `<p class="t-label">Room code</p><p class="bigcode" aria-label="Room code ${esc(link.room.split('').join(' '))}">${code}</p>
-      <p>${link.room === PUBLIC_ROOM ? 'Friends can choose Public lobby to join.' : creator ? 'Share the invite link, full private code, or QR so a friend can join.' : 'You are in! Waiting for the room maker to press Start.'}</p>
+      <p>${link.room === PUBLIC_ROOM ? 'Friends can choose Public lobby to join.' : creator ? 'Share the invite link, full private code, or QR so a friend can join. The room code alone won’t open a private room.' : 'You are in! Waiting for the room maker to press Start.'}</p>
       <ol class="people" aria-label="Players here">${list}</ol>
       <details data-rockoon-invite><summary>Share an invite</summary><label>Invite link <input readonly data-invite-link></label><button type="button" data-copy-invite>Copy link</button>${link.room !== PUBLIC_ROOM ? '<label>Private code <input readonly data-private-code></label><button type="button" data-copy-private-code>Copy private code</button>' : ''}<canvas role="img" aria-label="Room invite QR code"></canvas></details>
       <div class="row">${creator ? `<button type="button" class="go big" data-act="start"${canStart ? '' : ' disabled'}>${canStart ? `${icon('start')} Start` : 'Waiting for a friend…'}</button>` : ''}
@@ -713,11 +715,41 @@ function start(root: HTMLElement) {
       <div class="row">${picks.length ? '<button type="button" data-act="undo">↩ Undo</button>' : ''}<button type="button" class="go big" data-act="done" data-id="${id}">Done ✓</button></div>`;
   }
 
+  /** Opens the server-run game (worker-game.ts): `new` makes a room, `join=CODE` joins one. */
+  function openServerRoom(fragment: string) {
+    const next = new URL(location.href);
+    next.searchParams.delete('private');
+    next.searchParams.set('mode', 'worker');
+    next.hash = fragment;
+    location.assign(next.toString());
+  }
+
+  /**
+   * Whether a join for `code` is for a private room. A pasted link decides for itself. A typed code
+   * is private only if this page's own invite is for that room, or this tab was last in an encrypted
+   * room with that code (its key may have been lost when an in-page link replaced the fragment).
+   */
+  function privateInvite(typed: string, code: string) {
+    try {
+      const url = new URL(typed.trim());
+      return url.searchParams.get('private') === '1' || new URLSearchParams(url.hash.slice(1)).has('key');
+    } catch { /* not a link: a typed code */ }
+    const here = new URL(location.href);
+    const fragment = new URLSearchParams(here.hash.slice(1));
+    if (fragment.get('room')?.toUpperCase() === code) return here.searchParams.get('private') === '1' || fragment.has('key');
+    try { return sessionStorage.getItem('rockoon-501-room') === code; } catch { return false; }
+  }
+
   function joinTyped() {
     joinCode = overlay.querySelector<HTMLInputElement>('[data-code]')?.value ?? '';
     const invite = parseInvite(joinCode, new URL(location.href));
-    if (!invite) { menuNote = 'Paste a Rockoon Battle invite link or the full private code.'; return renderOverlay(); }
+    if (!invite) { menuNote = 'Type a room code, or paste an invite link or full private code.'; return renderOverlay(); }
     menuNote = '';
+    // A room code with no key belongs to a server-run room: rooms are made there unless they are
+    // private. Anything that says private stays here: this page opened from a private invite or QR
+    // for that room (the form shows only its code), or a pasted private link that lost its key,
+    // which still asks for the full invite below.
+    if (invite.key === null && invite.code !== PUBLIC_ROOM && !privateInvite(joinCode, invite.code)) return openServerRoom(`join=${invite.code}`);
     // A Join pressed while the page is still reopening its saved seat replaces that attempt.
     if (resumeAttempt && resumeAttempt === joinAttempt) { joinAttempt++; joining = false; }
     void startOnline(invite.code, false, false, invite.key);
@@ -753,7 +785,8 @@ function start(root: HTMLElement) {
     else if (act === 'back') { joinAttempt++; joining = false; menuStep = menuStep === 'join' ? 'online' : 'home'; menuNote = ''; render(); }
     else if (act === 'local') startLocal(Number(btn.dataset.n));
     else if (act === 'public') void startOnline(PUBLIC_ROOM, false);
-    else if (act === 'create') void startOnline(Room.newRoomCode(cryptoRandom), true);
+    else if (act === 'create') openServerRoom('new');
+    else if (act === 'create-private') { let code; do code = Room.newRoomCode(cryptoRandom); while (code === PUBLIC_ROOM); void startOnline(code, true); }
     else if (act === 'join') joinTyped();
     else if (act === 'start') hostStart();
     else if (act === 'quit') quit();
@@ -1166,7 +1199,13 @@ function start(root: HTMLElement) {
     const code = joinCode.toUpperCase();
     let saved = null;
     try { saved = Room.ROOM_CODE.test(code) ? loadSeat(sessionStorage, code) : null; } catch { /* storage blocked */ }
-    if (saved) void startOnline(code, false, true);
+    if (location.hash === '#online') {
+      // From the server-run game's link to the public lobby and private rooms: that choice wins over
+      // a room this tab was in before.
+      history.replaceState(null, '', location.pathname + location.search);
+      menuStep = 'online';
+      render();
+    } else if (saved) void startOnline(code, false, true);
     else if (Room.ROOM_CODE.test(code)) { menuStep = 'join'; render(); }
     else if (!joinCode) startLocal(2);
     else render();
