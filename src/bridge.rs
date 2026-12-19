@@ -138,8 +138,16 @@ pub(crate) fn parse_mapping(spec: &str) -> Result<Mapping> {
     })
 }
 
-fn read_mapping(m: &Mapping) -> Result<i64> {
-    let text = fs::read_to_string(&m.path).with_context(|| format!("read {}", m.path.display()))?;
+fn read_mapping(m: &Mapping, limit: Duration) -> Result<i64> {
+    let mut file = fs::File::open(&m.path)?;
+    if !m.path.starts_with("/sys") && !m.path.starts_with("/proc") {
+        ensure!(
+            file.metadata()?.modified()?.elapsed()? <= limit,
+            "mapped sample expired"
+        );
+    }
+    let mut text = String::new();
+    file.read_to_string(&mut text)?;
     let raw: f64 = text
         .trim()
         .parse()
@@ -288,7 +296,7 @@ pub(crate) fn run(args: BridgeArgs, stop: &AtomicBool) -> Result<()> {
         let now = Instant::now();
         if !maps.is_empty() && now >= next_poll {
             for m in &maps {
-                match read_mapping(m) {
+                match read_mapping(m, outbox.stale_after) {
                     Ok(v) => {
                         write_or_warn(&mut outbox, m.field, v, now);
                         reported.remove(m.field.key);
@@ -719,7 +727,7 @@ mod tests {
         let src = dir.join("kpa");
         fs::write(&src, "101.325\n").unwrap();
         let m = parse_mapping(&format!("pressure_pa={}*1000", src.display())).unwrap();
-        assert_eq!(read_mapping(&m).unwrap(), 101325);
+        assert_eq!(read_mapping(&m, Duration::from_secs(60)).unwrap(), 101325);
 
         assert!(out.expire(start + Duration::from_millis(10)).is_empty());
         assert_eq!(

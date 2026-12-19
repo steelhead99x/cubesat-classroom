@@ -168,11 +168,19 @@ fn find_passes(sat: &Satellite, o: Observer, start: f64, end: f64, min_el: f64) 
     let mut prev = sat.elevation(o, t);
     // If already above the horizon at the start, the first rise is "now".
     let mut rise = (prev >= 0.0).then_some(start);
-    while t < end {
-        let next = (t + COARSE_STEP_S).min(end);
+    while t < end || (rise.is_some() && t < end + 7200.0) {
+        let next = if t < end {
+            (t + COARSE_STEP_S).min(end)
+        } else {
+            t + COARSE_STEP_S
+        };
         let el = sat.elevation(o, next);
         if prev < 0.0 && el >= 0.0 {
-            rise = Some(crossing(sat, o, t, next));
+            let at = crossing(sat, o, t, next);
+            if at >= end {
+                break;
+            }
+            rise = Some(at);
         } else if prev >= 0.0
             && el < 0.0
             && let Some(r) = rise.take()

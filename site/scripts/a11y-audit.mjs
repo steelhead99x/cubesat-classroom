@@ -82,7 +82,8 @@ for (const path of pages) {
     const f = await page.evaluate(() => {
       const e = document.activeElement;
       if (!e || e === document.body) return null;
-      const s = getComputedStyle(e);
+      const wrapper = e.matches('input[type=file]') && e.closest('label.file-button:focus-within');
+      const s = getComputedStyle(wrapper && wrapper.checkVisibility() ? wrapper : e);
       return { name: `${e.tagName.toLowerCase()} "${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 30)}"`, skip: e.classList.contains('skip'),
         ring: (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2) || (s.boxShadow && s.boxShadow !== 'none') };
     });

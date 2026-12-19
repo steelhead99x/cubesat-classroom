@@ -16,12 +16,12 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::{Link, Timestamp, connect, first_object, unix_ms, with_broadcast};
+use super::{Link, Timestamp, connect, unix_ms, with_broadcast};
 
 /// Track name for receiver snapshots.
 pub(crate) const STATS_TRACK: &str = "stats";
@@ -180,6 +180,7 @@ pub(crate) struct Stats {
     pub v: u32,
     pub seq: u64,
     /// A new id each time the publisher starts, so viewers order readings when `seq` restarts.
+    #[serde(default)]
     pub session: String,
     pub station: String,
     /// What is being heard, such as "Simulated satellite".
@@ -191,7 +192,7 @@ pub(crate) struct Stats {
     pub received_utc: Option<String>,
     pub contact: Contact,
     /// Where the receiver is tuned.
-    pub frequency_hz: u64,
+    pub frequency_hz: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level_dbfs: Option<f64>,
     /// Uncalibrated FFT power reported by rtl_power.
@@ -203,11 +204,11 @@ pub(crate) struct Stats {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sensors: Option<BTreeMap<String, Reading>>,
 
-    pub receiver: Source,
-    pub band: Band,
+    pub receiver: Option<Source>,
+    pub band: Option<Band>,
     /// The published downlink frequency.
-    pub nominal_hz: u64,
-    pub gain_db: f64,
+    pub nominal_hz: Option<u64>,
+    pub gain_db: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noise_dbfs: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -401,15 +402,15 @@ impl Scenario {
             utc: utc_string(captured_unix_ms),
             received_utc: None,
             contact,
-            frequency_hz: tuned_hz,
+            frequency_hz: Some(tuned_hz),
             level_dbfs: Some(round1(dbfs)),
             level_db_rel: None,
             elevation_deg: Some(round1(geo.elevation_deg)),
             sensors,
-            receiver: self.source,
-            band: self.band,
-            nominal_hz: self.nominal_hz,
-            gain_db: round1(self.gain_db),
+            receiver: Some(self.source),
+            band: Some(self.band),
+            nominal_hz: Some(self.nominal_hz),
+            gain_db: Some(round1(self.gain_db)),
             noise_dbfs: Some(round1(noise_dbfs)),
             noise_db_rel: None,
             snr_db: snr_db.is_finite().then(|| round1(snr_db)),
@@ -758,17 +759,17 @@ fn from_rtl_power(
         } else {
             Contact::Idle
         },
-        frequency_hz: tuned_hz,
+        frequency_hz: Some(tuned_hz),
         // Relative dB from rtl_power's FFT, which can be above 0; it is not full scale, so it
         // is not capped there and says nothing about clipping.
         level_dbfs: None,
         level_db_rel: Some(round1(peak)),
         elevation_deg: None,
         sensors: None,
-        receiver: args.source,
-        band: args.band,
-        nominal_hz: tuned_hz,
-        gain_db: round1(args.gain_db),
+        receiver: Some(args.source),
+        band: Some(args.band),
+        nominal_hz: Some(tuned_hz),
+        gain_db: Some(round1(args.gain_db)),
         noise_dbfs: None,
         noise_db_rel: noise.map(round1),
         snr_db: snr_db.map(round1),
@@ -913,20 +914,43 @@ pub(crate) async fn read(args: ReadArgs) -> Result<()> {
         fingerprint: args.fingerprint,
         broadcast: args.broadcast,
     };
-    let object = with_broadcast(&link, async |broadcast| {
-        first_object(&broadcast, STATS_TRACK).await
+    let limits = super::Freshness::from_env()?;
+    let stats = with_broadcast(&link, async |broadcast| {
+        tokio::time::timeout(super::DEADLINE, async {
+            let mut sub = broadcast.track(STATS_TRACK)?.subscribe(None).await?;
+            while let Some(mut group) = sub.recv_group().await? {
+                if let Some(frame) = group.read_frame().await? {
+                    let stats = parse(&frame.payload)?;
+                    if fresh(&stats, unix_ms()?, &limits) {
+                        return Ok(stats);
+                    }
+                }
+            }
+            bail!("track ended without a fresh reading")
+        })
+        .await
+        .context("no fresh reading before timeout")?
     })
     .await?;
-    let stats = parse(&object.payload)?;
     println!("{}", describe(&stats));
     Ok(())
+}
+
+fn fresh(s: &Stats, now: u64, limits: &super::Freshness) -> bool {
+    let Ok(t) = s.utc.parse::<jiff::Timestamp>() else {
+        return false;
+    };
+    let delta = i128::from(now) - i128::from(t.as_millisecond());
+    delta >= -(limits.max_clock_skew.as_millis() as i128)
+        && delta <= limits.max_age.as_millis() as i128
 }
 
 /// One line for a person to read. The label always comes first.
 pub(crate) fn describe(s: &Stats) -> String {
     let receiver = match s.receiver {
-        Source::Pedal => "CSC-R1P pedal",
-        Source::RtlSdrV4 => "RTL-SDR V4",
+        Some(Source::Pedal) => "CSC-R1P pedal",
+        Some(Source::RtlSdrV4) => "RTL-SDR V4",
+        None => "station",
     };
     let sky = match (s.contact, s.elevation_deg, s.range_km, s.doppler_hz) {
         (Contact::Idle, Some(_), ..) => "satellite below the horizon".to_string(),
@@ -946,14 +970,18 @@ pub(crate) fn describe(s: &Stats) -> String {
         _ => level,
     };
     let mut line = format!(
-        "[{}] {} {} on {}, {} tuned {:.4} MHz, gain {:.0} dB: {sky}; {signal}",
+        "[{}] {} {} on {}, {}{}{}: {sky}; {signal}",
         s.provenance.words(),
         s.utc,
         s.station,
         receiver,
         s.source,
-        s.frequency_hz as f64 / 1e6,
+        s.frequency_hz
+            .map(|hz| format!(" tuned {:.4} MHz", hz as f64 / 1e6))
+            .unwrap_or_default(),
         s.gain_db
+            .map(|gain| format!(", gain {gain:.0} dB"))
+            .unwrap_or_default()
     );
     if s.clipping == Some(true) {
         line.push_str("; CLIPPING, turn the gain down");
@@ -995,6 +1023,13 @@ mod tests {
         }
     }
 
+    #[test]
+    fn minimal_snapshot_and_age() {
+        let v = parse(br#"{"v":1,"seq":0,"station":"room","source":"practice","provenance":"desk-simulation","utc":"1970-01-01T00:00:00Z","contact":"idle"}"#).unwrap();
+        assert!(fresh(&v, 0, &super::super::Freshness::DEFAULT));
+        assert!(!fresh(&v, 60000, &super::super::Freshness::DEFAULT));
+        assert!(!describe(&v).contains("gain"));
+    }
     #[test]
     fn pass_length_is_realistic() {
         // An ISS-height pass that peaks at 45 degrees lasts roughly 9 to 10 minutes.
@@ -1196,9 +1231,9 @@ mod tests {
         let st =
             from_rtl_power(row, &args, &publisher(), 7, &TimeZone::UTC, None).expect("a snapshot");
         assert_eq!(st.provenance, Provenance::ReceivedRf);
-        assert_eq!(st.receiver, Source::RtlSdrV4);
+        assert_eq!(st.receiver, Some(Source::RtlSdrV4));
         assert_eq!(st.contact, Contact::Acquired);
-        assert_eq!(st.frequency_hz, 145_800_000);
+        assert_eq!(st.frequency_hz, Some(145_800_000));
         assert_eq!(st.level_db_rel, Some(-22.5));
         let snr = st.snr_db.unwrap();
         assert!((snr - 17.6).abs() < 0.3, "{snr}");
