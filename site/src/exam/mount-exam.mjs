@@ -74,6 +74,7 @@ export async function mountExam(root) {
     }
     if (cont) cont.hidden = !draft;
     if (startBtn) {
+      startBtn.disabled = false;
       startBtn.textContent = draft ? 'Start over' : 'Start practice exam';
       startBtn.classList.toggle('primary', !draft);
       startBtn.classList.toggle('quiet', !!draft);

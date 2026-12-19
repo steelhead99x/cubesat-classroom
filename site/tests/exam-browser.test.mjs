@@ -19,7 +19,19 @@ test('exam levels keep independent answers and blocked storage still allows prac
     page.on('pageerror', error => errors.push(error.message));
     const start = page.locator('[data-start]');
     const answer = page.locator('[data-run] input').first();
-    await page.goto(exam('technician'));
+    // Hold the lazy question pool until the initial button state is checked.
+    let resumePool;
+    const poolReady = new Promise(resolve => { resumePool = resolve; });
+    await page.route('**/technician.*.js', async route => {
+      await poolReady;
+      await route.continue();
+    });
+    await page.goto(exam('technician'), { waitUntil: 'domcontentloaded' });
+    try {
+      assert.equal(await start.isDisabled(), true);
+    } finally {
+      resumePool();
+    }
     await start.click();
     await answer.check();
     const question = await page.locator('#exam-question').innerText();
