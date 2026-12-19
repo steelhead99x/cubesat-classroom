@@ -35,6 +35,7 @@ pub enum Downlink {
     Beacon(Fields),
     /// `IMG BEGIN id=.. bytes=.. crc32=..`, `IMG <offset> <hex>`, `IMG END`
     ImageBegin {
+        id: u64,
         bytes: usize,
         crc32: u32,
     },
@@ -58,7 +59,7 @@ impl Fields {
             if let Some((key, value)) = word.split_once('=')
                 && !key.is_empty()
                 && key.len() <= 24
-                && value.len() <= 40
+                && (value.len() <= 40 || matches!(key, "parts" | "sensors"))
             {
                 map.insert(key.to_ascii_lowercase(), value.to_string());
             }
@@ -109,10 +110,25 @@ pub fn parse(line: &str) -> Downlink {
         Some("ACK") => {
             let id = id(words.next());
             let command = words.next().unwrap_or_default().to_string();
+            let mut fields = Fields::parse(words);
+            if command == "STATUS"
+                && let Some(inventory) = fields.text("sensors").or_else(|| fields.text("parts"))
+            {
+                // The Arduino lists its colour sensor, the XIAO names the actual part.
+                let sensors = inventory
+                    .split(',')
+                    .map(|item| match item {
+                        "color" | "tsl2561" => "light",
+                        other => other,
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                fields.0.insert("sensors".into(), sensors);
+            }
             Downlink::Ack {
                 id,
                 command,
-                fields: Fields::parse(words),
+                fields,
             }
         }
         Some("NAK") => {
@@ -133,7 +149,10 @@ pub fn parse(line: &str) -> Downlink {
                     .text("crc32")
                     .and_then(|v| u32::from_str_radix(v, 16).ok())
                     .unwrap_or(0);
-                Downlink::ImageBegin { bytes, crc32 }
+                let Some(id) = id(fields.text("id")) else {
+                    return Downlink::Note("IMG BEGIN without command ID".into());
+                };
+                Downlink::ImageBegin { id, bytes, crc32 }
             }
             Some("END") => Downlink::ImageEnd,
             Some(offset) => {
@@ -158,7 +177,10 @@ pub fn parse(line: &str) -> Downlink {
 }
 
 fn decode_hex(hex: &str) -> Option<Vec<u8>> {
-    if !hex.len().is_multiple_of(2) || hex.len() > 256 {
+    if !hex.len().is_multiple_of(2)
+        || hex.len() > 256
+        || !hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
         return None;
     }
     (0..hex.len())
@@ -279,12 +301,25 @@ mod tests {
         assert!(matches!(
             parse("IMG BEGIN id=3 n=1 bytes=900 crc32=1A2B"),
             Downlink::ImageBegin {
+                id: 3,
                 bytes: 900,
                 crc32: 0x1a2b
             }
         ));
         assert!(matches!(parse("# bench: boot"), Downlink::Note(_)));
         assert!(matches!(parse(&"x".repeat(600)), Downlink::Note(_)));
+    }
+
+    #[test]
+    fn bad_image_digits_do_not_interrupt_the_downlink() {
+        let damaged = String::from_utf8_lossy(b"IMG 0 \xffFD8");
+        for row in [&*damaged, "IMG 0 ＦFD8", "IMG 0 +F", "IMG 0 123"] {
+            assert!(matches!(parse(row), Downlink::Note(_)), "{row:?}");
+        }
+        assert!(matches!(
+            parse("IMG 0 ffD8"),
+            Downlink::ImageChunk { offset: 0, data } if data == [0xff, 0xd8]
+        ));
     }
 
     #[test]

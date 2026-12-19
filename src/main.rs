@@ -211,14 +211,17 @@ struct SensorInputs {
 }
 
 impl SensorInputs {
-    fn sample(&self, sequence: u64) -> Result<Sample> {
-        // These are separate files. Read all three before stamping and publishing a sample.
-        let temperature_mc = read_integer::<i32>(&self.temperature_mc)?;
-        let voltage_mv = read_integer::<u32>(&self.voltage_mv)?;
-        let light_lux = read_integer(&self.light_lux)?;
+    fn sample(&self, sequence: u64, freshness: Freshness) -> Result<Sample> {
+        let now = unix_ms()?;
+        let (temperature_mc, temp_at) =
+            live::read_integer_with_freshness::<i32>(&self.temperature_mc, now, freshness)?;
+        let (voltage_mv, volt_at) =
+            live::read_integer_with_freshness::<u32>(&self.voltage_mv, now, freshness)?;
+        let (light_lux, light_at) =
+            live::read_integer_with_freshness(&self.light_lux, now, freshness)?;
         Ok(Sample {
             sequence,
-            captured_unix_ms: unix_ms()?,
+            captured_unix_ms: temp_at.min(volt_at).min(light_at),
             source: "configured sensor inputs".into(),
             temperature_c: f64::from(temperature_mc) / 1000.0,
             bus_voltage_v: f64::from(voltage_mv) / 1000.0,
@@ -620,7 +623,8 @@ async fn main() -> Result<()> {
         Command::ReadReceiver(args) => receiver::read(args).await?,
         Command::Simulate { link } => publish(link, Sample::synthetic).await?,
         Command::PublishSensors { link, inputs } => {
-            publish(link, |sequence| inputs.sample(sequence)).await?;
+            let freshness = Freshness::from_env()?;
+            publish(link, |sequence| inputs.sample(sequence, freshness)).await?;
         }
         Command::ReadTelemetry { link, reading } => {
             let freshness = Freshness::from_env()?;

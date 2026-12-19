@@ -7,11 +7,11 @@ const QID = /^[TGE][0-9][A-Z]\d{2}$/;
 const SUB = /^[TGE][0-9]$/;
 const LEVELS = new Set(['technician', 'general', 'extra']);
 const PLAN_DAYS = new Set(['1', '2', '3', '4', '5', '6', '7']);
-const MAX_IMPORT_CHARS = 500_000;
+export const MAX_IMPORT_CHARS = 500_000;
 const MAX_EXAMS = 30;
 
 export function emptyProgress() {
-  return { version: PROGRESS_VERSION, questions: {}, exams: [], plan: {}, draft: null };
+  return { version: PROGRESS_VERSION, questions: {}, exams: [], plan: {}, drafts: {} };
 }
 
 function count(value) {
@@ -69,7 +69,7 @@ function cleanExams(input) {
       missed,
       picks,
       bySub,
-      at: count(exam.at),
+      at: Number.isSafeInteger(exam.at) && exam.at >= 0 && exam.at <= 8.64e15 ? exam.at : 0,
     });
   }
   return exams;
@@ -85,7 +85,8 @@ function cleanPlan(input) {
 function cleanDraft(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   if (!LEVELS.has(input.level) || !Array.isArray(input.ids) || input.ids.length < 1 || input.ids.length > 60) return null;
-  if (!input.ids.every(id => QID.test(id))) return null;
+  if (!input.ids.every(id => typeof id === 'string' && QID.test(id))) return null;
+  if (new Set(input.ids).size !== input.ids.length) return null;
   const answers = {};
   if (input.answers && typeof input.answers === 'object' && !Array.isArray(input.answers)) {
     for (const id of input.ids) {
@@ -106,12 +107,20 @@ function cleanDraft(input) {
 export function normalizeProgress(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('That file is not exam progress.');
   if (input.version !== PROGRESS_VERSION) throw new Error('That file is from a different version.');
+  // Earlier version 1 exports had a single draft for all three levels.
+  const drafts = {};
+  const legacy = cleanDraft(input.draft);
+  if (legacy) drafts[legacy.level] = legacy;
+  for (const level of LEVELS) {
+    const draft = cleanDraft(input.drafts?.[level]);
+    if (draft?.level === level) drafts[level] = draft;
+  }
   return {
     version: PROGRESS_VERSION,
     questions: cleanQuestions(input.questions),
     exams: cleanExams(input.exams),
     plan: cleanPlan(input.plan),
-    draft: cleanDraft(input.draft),
+    drafts,
   };
 }
 
@@ -123,21 +132,47 @@ export function parseProgress(text) {
   } catch {
     throw new Error('That file is not exam progress.');
   }
-  return normalizeProgress(data);
-}
-
-export function loadProgress(storage) {
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return emptyProgress();
-    return normalizeProgress(JSON.parse(raw));
-  } catch {
-    return emptyProgress();
+  const progress = normalizeProgress(data);
+  const record = value => value && typeof value === 'object' && !Array.isArray(value);
+  if (!record(data.questions) || !Array.isArray(data.exams) || !record(data.plan)) {
+    throw new Error('That file is not exam progress.');
   }
+  return progress;
 }
 
-export function saveProgress(storage, progress) {
-  storage.setItem(STORAGE_KEY, JSON.stringify(normalizeProgress(progress)));
+// Accessing localStorage itself can throw on school devices. Keep the activity
+// usable in memory, and read fresh data before each edit when storage works.
+export function progressStore(getStorage = () => localStorage) {
+  let memory = emptyProgress();
+  let temporary = false;
+  function read() {
+    if (!temporary) {
+      try {
+        const raw = getStorage().getItem(STORAGE_KEY);
+        memory = raw == null ? emptyProgress() : parseProgress(raw);
+      } catch {
+        temporary = true;
+      }
+    }
+    return memory;
+  }
+  function write(next, { replace = false } = {}) {
+    memory = normalizeProgress(next);
+    // We could not read the existing record, or a previous write failed.
+    // Retry only after an explicit import or reset, never on a routine edit.
+    if (temporary && !replace) return memory;
+    try {
+      getStorage().setItem(STORAGE_KEY, JSON.stringify(memory));
+      temporary = false;
+    } catch {
+      temporary = true;
+    }
+    return memory;
+  }
+  return {
+    read, write,
+    get warning() { return temporary ? 'Could not save in this browser. Changes last only while this page is open.' : ''; },
+  };
 }
 
 export function recordAnswer(progress, id, correct) {
@@ -156,26 +191,27 @@ export function recordAnswer(progress, id, correct) {
 export function recordExam(progress, result) {
   const next = normalizeProgress(progress);
   next.exams = cleanExams([...next.exams, result]);
-  if (next.draft?.level === result.level) next.draft = null;
+  delete next.drafts[result.level];
   return next;
 }
 
 export function setDraft(progress, draft) {
   const next = normalizeProgress(progress);
-  next.draft = cleanDraft(draft);
+  const valid = cleanDraft(draft);
+  if (valid) next.drafts[valid.level] = valid;
   return next;
 }
 
-export function clearDraft(progress) {
+export function clearDraft(progress, level) {
   const next = normalizeProgress(progress);
-  next.draft = null;
+  delete next.drafts[level];
   return next;
 }
 
-export function togglePlan(progress, dayId) {
+export function setPlanDay(progress, dayId, checked) {
   const next = normalizeProgress(progress);
   if (!PLAN_DAYS.has(String(dayId))) return next;
-  if (next.plan[dayId]) delete next.plan[dayId];
-  else next.plan[dayId] = true;
+  if (checked) next.plan[dayId] = true;
+  else delete next.plan[dayId];
   return next;
 }

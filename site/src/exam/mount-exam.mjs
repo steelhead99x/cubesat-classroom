@@ -2,7 +2,7 @@ import { h, clear } from './dom.mjs';
 import { buildExam, indexPool, readinessNote, scoreExam } from './exam.mjs';
 import { appendReview, poolFigure } from './figure-dom.mjs';
 import { loadPool } from './load-pool.mjs';
-import { clearDraft, loadProgress, recordExam, saveProgress, setDraft } from './progress.mjs';
+import { clearDraft, progressStore, recordExam, setDraft } from './progress.mjs';
 
 export async function mountExam(root) {
   const level = root.dataset.level;
@@ -11,7 +11,10 @@ export async function mountExam(root) {
   const run = root.querySelector('[data-run]');
   const result = root.querySelector('[data-result]');
   const study = root.dataset.study;
-  let progress = loadProgress(localStorage);
+  const store = progressStore();
+  let progress = store.read();
+  const note = root.querySelector('[data-save-note]');
+  if (note) note.textContent = store.warning;
   let pool;
   try {
     pool = await loadPool(level);
@@ -23,9 +26,23 @@ export async function mountExam(root) {
   let session = null;
 
   function persist(next) {
-    progress = next;
-    try { saveProgress(localStorage, progress); }
-    catch { root.querySelector('[data-save-note]')?.replaceChildren('Could not save in this browser.'); }
+    progress = store.write(next);
+    if (note) note.textContent = store.warning;
+  }
+
+  // The stored draft is normalized, with keys in question order. Compare
+  // just this level so work in another level or on the study plan can coexist.
+  function currentDraft() {
+    const latest = store.read();
+    if (JSON.stringify(latest.drafts[level]) !== JSON.stringify(progress.drafts[level])) {
+      session = null;
+      showSetup();
+      if (note) note.textContent = 'This exam changed in another tab. The latest saved progress is shown.';
+      setup.querySelector('[data-continue]:not([hidden]), [data-start]')?.focus();
+      return false;
+    }
+    progress = latest;
+    return true;
   }
 
   function questions() {
@@ -38,6 +55,7 @@ export async function mountExam(root) {
   }
 
   function showSetup() {
+    progress = store.read();
     setup.hidden = false;
     run.hidden = true;
     result.hidden = true;
@@ -46,8 +64,8 @@ export async function mountExam(root) {
     const resume = setup.querySelector('[data-resume]');
     const cont = setup.querySelector('[data-continue]');
     const startBtn = setup.querySelector('[data-start]');
-    const draft = usableDraft(progress.draft) ? progress.draft : null;
-    if (!draft && progress.draft?.level === pool.id) persist(clearDraft(progress));
+    const draft = usableDraft(progress.drafts[level]) ? progress.drafts[level] : null;
+    if (!draft && progress.drafts[level]?.level === pool.id) persist(clearDraft(store.read(), level));
     if (resume) {
       resume.hidden = !draft;
       resume.textContent = draft
@@ -76,8 +94,12 @@ export async function mountExam(root) {
       const input = h('input', { type: 'radio', name: 'answer', value: String(index) });
       if (session.answers[question.id] === index) input.checked = true;
       input.addEventListener('change', () => {
+        if (!currentDraft()) return;
         session.answers[question.id] = index;
         persist(setDraft(progress, session));
+        // A new answer changes the number of blanks in the submit warning.
+        run.querySelector('[data-confirm]')?.remove();
+        run.querySelector('[data-confirm-go]')?.remove();
         position.textContent = `Question ${session.cursor + 1} of ${exam.length}. ${Object.keys(session.answers).length} answered.`;
       });
       const label = h('label', { class: 'choice' });
@@ -91,6 +113,7 @@ export async function mountExam(root) {
     if (fig) run.append(fig);
     const nav = h('div', { class: 'exam-nav-buttons' });
     const move = (nextCursor) => {
+      if (!currentDraft()) return;
       session.cursor = nextCursor;
       persist(setDraft(progress, session));
       renderQuestion();
@@ -127,6 +150,7 @@ export async function mountExam(root) {
   }
 
   function finish() {
+    if (!currentDraft()) return;
     const exam = questions();
     const score = scoreExam(pool, exam, session.answers);
     persist(recordExam(progress, score));
@@ -160,8 +184,12 @@ export async function mountExam(root) {
     table.append(body);
     result.append(table);
     if (score.missed.length) {
-      const link = h('a', { href: `${study}?misses=last`, text: `Study the ${score.missed.length} you missed` });
-      result.append(h('p', {}, [link]));
+      if (store.warning) {
+        result.append(h('p', { text: 'Review the questions below before leaving this page. This browser could not save your results.' }));
+      } else {
+        const link = h('a', { href: `${study}?misses=last`, text: `Study the ${score.missed.length} you missed` });
+        result.append(h('p', {}, [link]));
+      }
       const missedWrap = h('div', { class: 'missed-list' });
       missedWrap.append(h('h3', { text: 'Missed questions' }));
       for (const id of score.missed) {
@@ -179,6 +207,7 @@ export async function mountExam(root) {
   }
 
   function start(draft) {
+    if (note) note.textContent = store.warning;
     if (draft) session = { level: pool.id, ids: draft.ids.slice(), answers: { ...draft.answers }, cursor: draft.cursor };
     else {
       const exam = buildExam(pool);
@@ -192,7 +221,8 @@ export async function mountExam(root) {
   }
 
   setup.querySelector('[data-start]')?.addEventListener('click', () => {
-    if (usableDraft(progress.draft)) {
+    progress = store.read();
+    if (usableDraft(progress.drafts[level])) {
       const ask = setup.querySelector('[data-restart]');
       if (ask) {
         ask.hidden = false;
@@ -203,8 +233,7 @@ export async function mountExam(root) {
     start(null);
   });
   setup.querySelector('[data-restart-yes]')?.addEventListener('click', () => {
-    persist(clearDraft(progress));
-    start(null);
+    if (currentDraft()) start(null);
   });
   setup.querySelector('[data-restart-cancel]')?.addEventListener('click', () => {
     const ask = setup.querySelector('[data-restart]');
@@ -212,7 +241,9 @@ export async function mountExam(root) {
     setup.querySelector('[data-continue]')?.focus();
   });
   setup.querySelector('[data-continue]')?.addEventListener('click', () => {
-    if (usableDraft(progress.draft)) start(progress.draft);
+    progress = store.read();
+    if (usableDraft(progress.drafts[level])) start(progress.drafts[level]);
+    else showSetup();
   });
 
   document.addEventListener('keydown', event => {

@@ -94,20 +94,24 @@ export function makePass(options = {}) {
   return { duration, geometry, dopplerHz, at, nominalHz: o.nominalHz };
 }
 
+/** The optional browser audio monitor never changes the simulated OUT jack. */
+export function outputOn({ engaged = true, level = 25 }) {
+  return engaged && level > 0;
+}
+
 /**
  * Score a finished pass: the share of in-view seconds the carrier was heard and decoded with
  * the pedal engaged (a muted second plays nothing, however well tuned).
- * @param {{inView: boolean, heard: boolean, decoded: boolean, engaged?: boolean, dt?: number}[]} log one row per
+ * @param {{inView: boolean, heard: boolean, decoded: boolean, engaged?: boolean, level?: number, dt?: number}[]} log one row per
  *   sample; `dt` is how many simulated seconds the row stands for (1 if missing)
  */
 export function score(log) {
   const seen = log.filter((s) => s.inView);
   const total = seconds(seen);
   if (total === 0) return { heard: 0, decoded: 0 };
-  const on = s => s.engaged !== false;
   return {
-    heard: Math.round((100 * seconds(seen.filter((s) => s.heard && on(s)))) / total),
-    decoded: Math.round((100 * seconds(seen.filter((s) => s.decoded && on(s)))) / total),
+    heard: Math.round((100 * seconds(seen.filter((s) => s.heard && outputOn(s)))) / total),
+    decoded: Math.round((100 * seconds(seen.filter((s) => s.decoded && outputOn(s)))) / total),
   };
 }
 
@@ -118,26 +122,33 @@ export function seconds(rows) {
 
 /**
  * After a pass: why seconds were missed. `log` has one row per sample with
- * { passS, dt, inView, dopplerHz, tunedOffsetHz, heard, engaged } (`dt`: simulated seconds the
+ * { passS, dt, inView, dopplerHz, tunedOffsetHz, heard, engaged, level } (`dt`: simulated seconds the
  * row stands for, 1 if missing), where `heard` is about tuning
- * alone and `engaged` says whether the output was on. Muted seconds are explained as muted,
+ * alone and both ENGAGE and LEVEL control the output. Muted seconds are explained as muted,
  * never as tuning; tuning advice comes only from seconds when the pedal was engaged.
  * Returns the part of the pass with the most missed seconds and a sentence about it, or null.
  */
 export function passDebrief(log) {
   const seen = log.filter(s => s.inView);
   if (!seen.length) return null;
-  const on = s => s.engaged !== false;
-  const missed = seen.filter(s => !(s.heard && on(s)));
+  const missed = seen.filter(s => !(s.heard && outputOn(s)));
   if (!missed.length) return { part: null, text: 'You kept the carrier in the passband for the whole pass. Notice where you had to retune most often: near the top of the pass, where the Doppler shift changes fastest.' };
-  const muted = missed.filter(s => !on(s));
-  const wrongBand = missed.filter(s => on(s) && s.tunedOffsetHz === null);
-  const offTune = missed.filter(s => on(s) && s.tunedOffsetHz !== null);
+  const muted = missed.filter(s => !outputOn(s));
+  const wrongBand = missed.filter(s => outputOn(s) && s.tunedOffsetHz === null);
+  const offTune = missed.filter(s => outputOn(s) && s.tunedOffsetHz !== null);
   if (seconds(muted) >= Math.max(seconds(offTune), seconds(wrongBand))) {
+    const silent = seconds(muted.filter(s => s.engaged !== false));
+    if (silent >= seconds(muted) / 2) {
+      return {
+        part: 'level',
+        text: `LEVEL was at zero for ${Math.round(silent)} s. Set LEVEL to 25% and keep ENGAGE on so the signal reaches OUT.`,
+        missedS: seconds(missed),
+      };
+    }
     const tuned = seconds(muted.filter(s => s.heard));
     return {
       part: 'muted',
-      text: `The pedal was muted (ENGAGE off) for ${Math.round(seconds(muted))} s of the pass, so nothing played${tuned ? `, even though you were tuned to the carrier for ${Math.round(tuned)} s of that` : ''}. Tap ENGAGE before the satellite rises, and check its light stays on.`,
+      text: `The pedal was muted for ${Math.round(seconds(muted))} s of the pass, so nothing played${tuned ? `, even though you were tuned to the carrier for ${Math.round(tuned)} s of that` : ''}. Tap ENGAGE before the satellite rises, and check its light stays on.`,
       missedS: seconds(missed),
     };
   }

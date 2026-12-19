@@ -103,14 +103,22 @@ test('the pedal bench can be completed and restarted with keyboard controls', { 
 
     await engage.press('Enter');
     assert.match(await task.innerText(), /2 of 3/);
+    assert.match(await trainer.locator("[data-setup-help]").innerText(), /Tap \+ to tune higher/);
+    const feedback = trainer.locator('[data-feedback]');
+    await check.press('Enter');
+    assert.match(await feedback.innerText(), /Tap \+ to tune higher/);
     await tune.press('Enter');
+    assert.equal(await feedback.innerText(), '');
     await check.press('Enter');
     assert.match(await task.innerText(), /3 of 3.*Raise GAIN/);
     await gain.press('End');
     assert.match(await display.innerText(), /clipping/i);
     assert.match(await task.innerText(), /Lower GAIN.*Check setting/);
+    await check.press('Enter');
+    assert.match(await feedback.innerText(), /Lower GAIN/);
     await gain.press('Home');
     for (let i = 0; i < 17; i++) await gain.press('ArrowRight');
+    assert.equal(await feedback.innerText(), '');
     await check.press('Enter');
     assert.match(await task.innerText(), /complete/i);
 
@@ -166,5 +174,59 @@ test('the pedal tune knob preserves zoom and only its released pointer changes t
     assert.match(await step.innerText(), /5 kHz/);
     await page.mouse.up();
     assert.match(await step.innerText(), /1 kHz/);
+  });
+});
+
+test('a pass at zero LEVEL explains the silence even at peak signal', { skip }, async () => {
+  await withTrainer({ width: 375, height: 667 }, 'pedal-pass', async (page, trainer) => {
+    await trainer.locator('[data-volume]').press('Home');
+    await trainer.locator('[data-pass-start]').tap();
+    await trainer.locator('[data-engage]').tap();
+    await page.clock.runFor(18_000);
+    assert.match(await trainer.locator('[data-pass-readout]').innerText(), /silent at LEVEL 0%/);
+    assert.match(await trainer.locator('[data-pass-guide]').innerText(), /Raise LEVEL/);
+    await page.clock.runFor(25_000);
+    assert.match(await trainer.locator('[data-pass-result]').innerText(), /Heard: 0%. Decoded: 0%/);
+    assert.match(await trainer.locator('[data-pass-tip]').innerText(), /LEVEL was at zero/);
+  });
+});
+
+test('the bench cannot confirm a silent output and recovers when LEVEL rises', { skip }, async () => {
+  await withTrainer({ width: 375, height: 667 }, 'pedal-lab', async (_, trainer) => {
+    const volume = trainer.locator('[data-volume]');
+    const task = trainer.locator('#pedal-task');
+    await volume.press('Home');
+    await trainer.locator('[data-engage]').tap();
+    assert.match(await task.innerText(), /1 of 3/);
+    assert.match(await trainer.locator('[data-feedback]').innerText(), /LEVEL/);
+    await volume.press('ArrowRight');
+    await trainer.locator('[data-check]').tap();
+    assert.match(await task.innerText(), /2 of 3/);
+    await trainer.getByRole('button', { name: 'Tune up', exact: true }).tap();
+    await volume.press('Home');
+    await trainer.locator('[data-check]').tap();
+    assert.match(await task.innerText(), /2 of 3/);
+    assert.match(await trainer.locator('[data-feedback]').innerText(), /LEVEL/);
+  });
+});
+
+test('bench confirmation follows the current settings and the pass guide flags unreachable steps', { skip }, async () => {
+  await withTrainer({ width: 375, height: 667 }, 'pedal-pass', async (page, trainer) => {
+    const control = name => trainer.locator(`[data-${name}]`);
+    await control('engage').tap();
+    await control('up').tap();
+    await control('check').tap();
+    assert.match(await control('feedback').innerText(), /confirmed/);
+    await control('band').selectOption('70');
+    assert.equal(await control('feedback').textContent(), '');
+    await control('band').selectOption('2');
+    await control('pass-start').tap();
+    await page.clock.runFor(4600);
+    await control('pass-pause').tap();
+    assert.match(await control('pass-guide').innerText(), /1 kHz/);
+    await control('step').tap();
+    assert.match(await control('pass-guide').innerText(), /up/);
+    for (let i = 0; i < 3; i++) await control('up').tap();
+    assert.match(await control('pass-guide').innerText(), /found it/);
   });
 });

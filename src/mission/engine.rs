@@ -203,6 +203,7 @@ pub struct Science {
 pub struct Photo {
     pub state: &'static str,
     pub verdict: String,
+    pub attempt_error: Option<&'static str>,
     pub points: i64,
     pub version: u32,
     #[serde(skip)]
@@ -217,10 +218,13 @@ pub struct GoRequest {
 }
 
 struct Pending {
+    order: u64,
     id: u64,
     command: Uplink,
     role: Role,
     sent: f64,
+    /// A reply can only earn credit for the alarm being worked on when sent.
+    recovery: Option<u32>,
 }
 
 /// One telemetry sample for the strip charts: time, battery %, temperature, light, spin.
@@ -244,6 +248,8 @@ pub struct Engine {
     pub spin_dps: f64,
     spin_model: f64,
     still_since: Option<f64>,
+    last_gyro: Option<f64>,
+    measured_spin: f64,
     pub ant_az: f64,
     pub ant_el: f64,
     pub tune_khz: f64,
@@ -254,18 +260,25 @@ pub struct Engine {
     pub log: VecDeque<LogLine>,
     pub science: Vec<Science>,
     pub photo: Photo,
-    photo_bytes: Option<(usize, u32, Vec<u8>, bool)>,
+    photo_bytes: Option<(usize, u32, Vec<u8>, Vec<bool>)>,
+    photo_command: Option<u64>,
+    photo_version: u32,
     photo_taken_at: Option<(bool, f64, bool)>,
     pub go: Option<GoRequest>,
     go_ids: u32,
     pending: VecDeque<Pending>,
     next_id: u64,
+    // Even numbers order commands across wire tag wrap. Odd numbers mark intervening mode changes.
+    mode_order: u64,
+    rate_order: u64,
+    inventory_order: u64,
     last_cmd: BTreeMap<Role, f64>,
     pub fields: Fields,
     pub last_live: Option<f64>,
     seen_seq: VecDeque<i64>,
     pub stored_recovered: u32,
-    sense_wanted: u32,
+    sense_reply_until: Option<f64>,
+    photo_progress_until: Option<f64>,
     pub sensors: String,
     pub camera: Option<bool>,
     pub history: VecDeque<Sample>,
@@ -322,6 +335,8 @@ impl Engine {
             spin_dps: 0.0,
             spin_model: 0.4,
             still_since: None,
+            last_gyro: None,
+            measured_spin: 0.0,
             ant_az: 180.0,
             ant_el: 10.0,
             tune_khz: 0.0,
@@ -333,17 +348,23 @@ impl Engine {
             science: vec![],
             photo: Photo::default(),
             photo_bytes: None,
+            photo_command: None,
+            photo_version: 0,
             photo_taken_at: None,
             go: None,
             go_ids: 0,
             pending: VecDeque::new(),
+            mode_order: 0,
+            rate_order: 0,
+            inventory_order: 0,
             next_id: 1 + seed % 900_000,
             last_cmd: BTreeMap::new(),
             fields: Fields::default(),
             last_live: None,
             seen_seq: VecDeque::new(),
             stored_recovered: 0,
-            sense_wanted: 0,
+            sense_reply_until: None,
+            photo_progress_until: None,
             sensors: String::new(),
             camera: None,
             history: VecDeque::new(),
@@ -405,6 +426,8 @@ impl Engine {
         self.heater_stuck = false;
         self.detumble = false;
         self.spin_model = 0.4;
+        self.last_gyro = None;
+        self.measured_spin = 0.0;
         self.still_since = None;
         self.ant_az = wrap(l.rise_az + 40.0);
         self.ant_el = 30.0;
@@ -434,10 +457,18 @@ impl Engine {
         self.photo_taken_at = None;
         self.go = None;
         self.pending.clear();
+        self.pending_out.clear();
+        self.photo_command = None;
+        self.fields = Fields::default();
+        self.spin_dps = 0.0;
+        self.present.clear();
+        self.absent.clear();
         self.last_live = None;
         self.seen_seq.clear();
         self.stored_recovered = 0;
-        self.sense_wanted = 0;
+        self.sense_reply_until = None;
+        self.photo_progress_until = None;
+        self.last_cmd.clear();
         self.history.clear();
         self.lost = None;
         self.stars = 0;
@@ -503,8 +534,12 @@ impl Engine {
     /// Sunlit as the FlatSat sees it: on the bench with a light sensor, a hand over the
     /// sensor is eclipse.
     pub fn sunlit(&self) -> bool {
+        self.sunlit_for(&self.fields)
+    }
+
+    fn sunlit_for(&self, fields: &Fields) -> bool {
         if self.source == Source::Bench
-            && let Some(lux) = self.fields.num("light_lux")
+            && let Some(lux) = fields.num("light_lux")
             && self.last_live.is_some_and(|t| self.t - t < 5.0)
         {
             return lux >= LIGHT_SUN_LUX;
@@ -578,7 +613,7 @@ impl Engine {
         Ok(())
     }
 
-    fn send(&mut self, role: Role, command: Uplink) -> Result<(), String> {
+    fn send(&mut self, role: Role, command: Uplink) -> Result<u64, String> {
         if self.phase != Phase::Pass {
             return Err("No contact. Wait for AOS.".into());
         }
@@ -592,18 +627,37 @@ impl Engine {
             .ok_or("That value is outside the allowed range.")?;
         self.pending_out.push(line.clone());
         let t = self.t;
+        let recovery = match command {
+            Uplink::Ping if self.tuned() => Some(Kind::LostLink),
+            Uplink::Status => Some(Kind::Dropout),
+            _ => None,
+        }
+        .and_then(|kind| {
+            self.faults
+                .iter()
+                .find(|f| f.kind == kind && f.assigned.is_some() && f.resolved.is_none())
+                .map(|f| f.id)
+        });
         self.pending.push_back(Pending {
+            order: id * 2,
             id: id % 1_000_000,
             command,
             role,
             sent: t,
+            recovery,
         });
         self.note(role_short(role), format!("Sent {line}"), "cmd");
-        Ok(())
+        Ok(id % 1_000_000)
     }
 
     /// One crew action. Returns a short message for the player, or an error to show.
-    pub fn act(&mut self, role: Role, action: &str, value: Option<f64>) -> Result<String, String> {
+    pub fn act(
+        &mut self,
+        role: Role,
+        action: &str,
+        value: Option<f64>,
+        fault_id: Option<u32>,
+    ) -> Result<String, String> {
         match (role, action) {
             (Role::Fd, "start") => {
                 let level = value.map_or(self.level, |v| (v as usize).min(LEVELS.len() - 1));
@@ -628,19 +682,23 @@ impl Engine {
                 return Ok("Pass stopped.".into());
             }
             (Role::Fd, "assign") => {
-                let target = match value.map(|v| v as i64) {
-                    Some(1) => Role::Comms,
-                    Some(2) => Role::Power,
-                    Some(3) => Role::Payload,
+                if self.phase != Phase::Pass {
+                    return Err("Alarms can only be assigned during the pass.".into());
+                }
+                let id = fault_id.ok_or("Pick an alarm.")?;
+                let target = match value {
+                    Some(1.0) => Role::Comms,
+                    Some(2.0) => Role::Power,
+                    Some(3.0) => Role::Payload,
                     _ => return Err("Pick a station.".into()),
                 };
                 let t = self.t;
                 let Some(index) = self
                     .faults
                     .iter()
-                    .position(|f| f.assigned.is_none() && f.resolved.is_none())
+                    .position(|f| f.id == id && f.assigned.is_none() && f.resolved.is_none())
                 else {
-                    return Err("No alarm is waiting.".into());
+                    return Err("That alarm is no longer waiting.".into());
                 };
                 let kind = self.faults[index].kind;
                 if kind.owner() != target {
@@ -669,18 +727,26 @@ impl Engine {
                 });
             }
             (Role::Fd, "go") | (Role::Fd, "nogo") => {
-                let Some(request) = self.go.take() else {
+                let Some(request) = self.go.as_ref() else {
                     return Err("Nothing is waiting for a decision.".into());
                 };
+                if value != Some(f64::from(request.id)) {
+                    return Err("That photo request is no longer waiting.".into());
+                }
                 if action == "nogo" {
-                    self.note("FD", format!("NO-GO: {}", request.what), "info");
+                    let message = format!("NO-GO: {}", request.what);
+                    self.go = None;
+                    self.note("FD", message, "info");
                     return Ok("No-go given.".into());
                 }
-                self.note("FD", format!("GO: {}", request.what), "good");
+                let message = format!("GO: {}", request.what);
                 self.send(Role::Payload, Uplink::Photo)?;
+                self.go = None;
+                self.note("FD", message, "good");
                 let (over, sunlit) = (self.over_target(), self.sunlit());
                 self.photo_taken_at = Some((over, self.spin_dps, sunlit));
                 self.photo.state = "taking";
+                self.photo.attempt_error = None;
                 self.soc -= 3.0;
                 return Ok("Photo command sent.".into());
             }
@@ -743,8 +809,13 @@ impl Engine {
                 Ok(format!("RATE {s} sent."))
             }
             (Role::Power, "detumble") => {
-                self.detumble = !self.detumble;
                 if self.detumble {
+                    self.update_tumble_steps(true);
+                }
+                self.detumble = !self.detumble;
+                self.still_since = None;
+                if self.detumble {
+                    self.update_tumble_steps(false);
                     self.note(
                         "PWR",
                         "Detumble on: magnetorquers fighting the spin (modelled).",
@@ -766,7 +837,6 @@ impl Engine {
             (Role::Payload, "sense") => {
                 self.cooldown(role)?;
                 self.send(role, Uplink::Sense)?;
-                self.sense_wanted += 1;
                 Ok("SENSE sent.".into())
             }
             (Role::Payload, "photo") => {
@@ -863,19 +933,27 @@ impl Engine {
                 }
                 self.ack(id, &command, &fields)
             }
-            Downlink::Nak { command, .. } if command == "AOS" => self.aos_done = true,
+            Downlink::Nak {
+                id: None, command, ..
+            } if command == "AOS" && self.aos_sent.is_some() => self.aos_done = true,
             Downlink::Nak { id, command, why } => {
-                self.settle(id);
+                let Some(refused) = self.settle(id, &command) else {
+                    self.note("SAT", format!("Ignored unmatched NAK {command}"), "info");
+                    return;
+                };
+                if matches!(refused.command, Uplink::Downlink | Uplink::Photo) {
+                    self.cancel_photo(
+                        "The photo attempt failed. Try again while the link is strong.",
+                    );
+                }
                 self.add("Refused commands", -25);
                 self.note("SAT", format!("NAK {command}: {why}"), "bad");
-                if command == "PHOTO" {
-                    self.photo.state = "none";
-                    if why.contains("no camera")
+                if command == "PHOTO"
+                    && (why.contains("no camera")
                         || why.contains("unknown")
-                        || why.contains("camera not found")
-                    {
-                        self.camera = Some(false);
-                    }
+                        || why.contains("camera not found"))
+                {
+                    self.camera = Some(false);
                 }
             }
             Downlink::Event(f, kind) => {
@@ -899,17 +977,30 @@ impl Engine {
                     self.set_mode(mode == "SAFE", "");
                 }
             }
-            Downlink::ImageBegin { bytes, crc32 } => {
-                self.photo_bytes = Some((bytes, crc32, vec![0; bytes], false));
+            Downlink::ImageBegin { id, bytes, crc32 }
+                if self.photo_command == Some(id) && self.photo_bytes.is_none() =>
+            {
+                // Receiving the matching image also proves DOWNLINK was heard.
+                self.settle(Some(id), "DOWNLINK");
+                self.photo_bytes = Some((bytes, crc32, vec![0; bytes], vec![false; bytes]));
+                self.photo_progress_until = Some(self.t + REPLY_TIMEOUT_S);
                 self.photo.state = "downlinking";
             }
             Downlink::ImageChunk { offset, data } => {
-                if let Some((bytes, _, buf, _)) = &mut self.photo_bytes
-                    && offset + data.len() <= *bytes
+                if let Some((bytes, _, buf, received)) = &mut self.photo_bytes
+                    && offset
+                        .checked_add(data.len())
+                        .is_some_and(|end| end <= *bytes)
                 {
-                    buf[offset..offset + data.len()].copy_from_slice(&data);
+                    let end = offset + data.len();
+                    if received[offset..end].iter().any(|seen| !seen) {
+                        self.photo_progress_until = Some(self.t + REPLY_TIMEOUT_S);
+                    }
+                    received[offset..end].fill(true);
+                    buf[offset..end].copy_from_slice(&data);
                 }
             }
+            Downlink::ImageBegin { .. } => {}
             Downlink::ImageEnd => self.photo_done(),
             Downlink::Note(text) => {
                 if !text.is_empty() {
@@ -927,6 +1018,18 @@ impl Engine {
     }
 
     fn set_mode(&mut self, safe: bool, reason: &str) {
+        if safe != self.mode_safe {
+            self.apply_mode(safe, reason, self.next_id * 2 - 1);
+        } else {
+            self.apply_mode(safe, reason, self.mode_order);
+        }
+    }
+
+    fn apply_mode(&mut self, safe: bool, reason: &str, order: u64) {
+        if order < self.mode_order {
+            return;
+        }
+        self.mode_order = order;
         // Safe mode sheds the stuck heater whenever the craft reports SAFE, even if it was
         // already in SAFE when the heater stuck.
         if safe && self.heater_stuck {
@@ -935,8 +1038,11 @@ impl Engine {
         }
         if safe != self.mode_safe {
             self.mode_safe = safe;
+            if order >= self.rate_order {
+                self.rate_order = order;
+                self.rate_s = if safe { 10 } else { 1 };
+            }
             if safe {
-                self.rate_s = 10;
                 if reason == "rail_low" {
                     self.note("SAT", "The FlatSat put itself in SAFE: rail low.", "bad");
                 }
@@ -948,7 +1054,6 @@ impl Engine {
                     self.cycled_after = Some(self.t);
                 }
             } else {
-                self.rate_s = 1;
                 if let Some(t) = self.cycled_after.take()
                     && let Some(f) = self
                         .faults
@@ -971,7 +1076,16 @@ impl Engine {
         }
     }
 
-    fn live(&mut self, f: Fields) {
+    fn live(&mut self, mut f: Fields) {
+        // Share the bridge's measurement limits for scoring, charts and fault recovery.
+        for field in crate::bridge::FIELDS {
+            if !f
+                .num(field.key)
+                .is_some_and(|v| (field.min..=field.max).contains(&v))
+            {
+                f.0.remove(field.key);
+            }
+        }
         let seq = f.num("seq");
         if let Some(seq) = seq {
             if self.seen_seq.contains(&seq) {
@@ -1001,6 +1115,38 @@ impl Engine {
             .fold(None, |m: Option<f64>, v| Some(m.map_or(v, |m| m.max(v))));
         if let Some(g) = gyro {
             self.spin_dps = g;
+            self.measured_spin = g;
+            if self.source == Source::Bench {
+                if self
+                    .last_gyro
+                    .is_none_or(|previous| t - previous > f64::from(self.rate_s) + 0.5)
+                    || g >= 3.0
+                {
+                    self.still_since = None;
+                }
+                if g < 3.0 {
+                    self.still_since.get_or_insert(t);
+                }
+                self.last_gyro = Some(t);
+                // A measured tumble takes priority over a scripted one, even if
+                // the crew spins the board in response to the station's prompt.
+                if g > 20.0 {
+                    if let Some(f) = self
+                        .faults
+                        .iter_mut()
+                        .find(|f| f.kind == Kind::Tumble && f.resolved.is_none())
+                    {
+                        if f.injected {
+                            f.injected = false;
+                            self.spin_model = 0.4;
+                        }
+                        f.steps[1].1 = false;
+                        f.steps[2].1 = false;
+                    } else {
+                        self.raise_real(Kind::Tumble);
+                    }
+                }
+            }
         }
         if self.history.len() == 120 {
             self.history.pop_front();
@@ -1009,17 +1155,23 @@ impl Engine {
         let temp = f.num("temp_mc").map(|v| v as f64 / 1000.0);
         self.history
             .push_back((t, self.soc, light, temp, self.spin_dps));
-        if self.sense_wanted > 0 {
-            self.sense_wanted -= 1;
+        if self
+            .sense_reply_until
+            .take()
+            .is_some_and(|until| self.t <= until)
+        {
             self.science_reading(&f);
         }
         self.fields = f;
     }
 
     fn science_reading(&mut self, f: &Fields) {
-        let sunlit = self.sunlit();
+        let sunlit = self.sunlit_for(f);
         let has_light = f.has("light_lux");
         let has_any = has_light || f.has("temp_mc");
+        if !has_any || (!has_light && !self.lvl().readings.contains(&When::Any)) {
+            return;
+        }
         let dropout = self
             .faults
             .iter()
@@ -1045,72 +1197,126 @@ impl Engine {
         }
     }
 
-    fn settle(&mut self, id: Option<u64>) -> Option<Pending> {
+    fn settle(&mut self, id: Option<u64>, command: &str) -> Option<Pending> {
         let id = id?;
-        let index = self.pending.iter().position(|p| p.id == id)?;
+        let index = self
+            .pending
+            .iter()
+            .position(|p| p.id == id && p.command.word() == command)?;
         self.pending.remove(index)
     }
 
     fn ack(&mut self, id: Option<u64>, command: &str, fields: &Fields) {
-        let pending = self.settle(id);
+        let Some(pending) = self.settle(id, command) else {
+            return;
+        };
         match command {
             "PING" => {
                 self.note("SAT", "ACK PING", "good");
-                if let Some(f) = self
-                    .faults
-                    .iter_mut()
-                    .find(|f| f.kind == Kind::LostLink && f.resolved.is_none())
+                if self.tuned()
+                    && let Some(f) = self
+                        .faults
+                        .iter_mut()
+                        .find(|f| Some(f.id) == pending.recovery && f.resolved.is_none())
                 {
                     f.steps[1].1 = true;
                 }
             }
             "STATUS" => {
-                if let Some(s) = fields.text("sensors") {
-                    self.sensors = s.to_string();
-                    if self.camera.is_none() {
-                        self.camera = Some(s.contains("camera"));
-                    }
+                if let Some(mode @ ("SAFE" | "NOMINAL")) = fields.text("mode") {
+                    self.apply_mode(mode == "SAFE", "status", pending.order);
                 }
-                self.note(
-                    "SAT",
-                    format!("STATUS sensors={}", fields.text("sensors").unwrap_or("?")),
-                    "info",
-                );
-                let missing = !self.sensors.contains("light");
+                if pending.order >= self.rate_order
+                    && let Some(ms @ 1000..=60000) = fields.num("rate_ms")
+                {
+                    self.rate_order = pending.order;
+                    self.rate_s = (ms / 1000) as u8;
+                }
+                let Some(s) = fields.text("sensors") else {
+                    return;
+                };
+                if pending.order >= self.inventory_order {
+                    self.inventory_order = pending.order;
+                    self.sensors = s.to_string();
+                    self.camera = Some(s.split(',').any(|item| item == "camera"));
+                }
+                self.note("SAT", format!("STATUS sensors={s}"), "info");
+                // STATUS describes installed parts. A real dropout is already
+                // established by consecutive missing readings, even on saturation.
                 if let Some(f) = self
                     .faults
                     .iter_mut()
-                    .find(|f| f.kind == Kind::Dropout && f.resolved.is_none())
-                    && f.assigned.is_some()
-                    && (missing || f.injected)
+                    .find(|f| Some(f.id) == pending.recovery && f.resolved.is_none())
                 {
                     f.steps[0].1 = true;
                 }
             }
             "RATE" => {
-                if let Some(ms) = fields.num("rate_ms") {
+                if pending.order > self.rate_order
+                    && let Some(ms) = fields.num("rate_ms")
+                {
+                    self.rate_order = pending.order;
                     self.rate_s = (ms / 1000).clamp(1, 60) as u8;
                 }
             }
+            "SENSE" => {
+                self.sense_reply_until = Some(self.t + REPLY_TIMEOUT_S);
+            }
             "PHOTO" => {
-                self.photo.state = "downlinking";
-                let _ = pending;
-                let _ = self.send(Role::Payload, Uplink::Downlink);
+                if let Ok(id) = self.send(Role::Payload, Uplink::Downlink) {
+                    self.photo_command = Some(id);
+                    self.photo.state = "downlinking";
+                    self.photo_progress_until = Some(self.t + REPLY_TIMEOUT_S);
+                } else {
+                    self.cancel_photo(
+                        "The photo attempt failed. Try again while the link is strong.",
+                    );
+                }
+            }
+            "DOWNLINK" => {
+                self.photo_progress_until = Some(self.t + REPLY_TIMEOUT_S);
             }
             _ => {}
         }
     }
 
+    fn cancel_photo(&mut self, message: &'static str) {
+        self.photo_command = None;
+        self.photo_bytes = None;
+        self.photo_progress_until = None;
+        self.photo_taken_at = None;
+        self.photo.state = if self.photo.version == 0 {
+            "none"
+        } else {
+            "done"
+        };
+        self.photo.attempt_error = Some(message);
+    }
+
     fn photo_done(&mut self) {
-        let Some((bytes, crc, buf, _)) = self.photo_bytes.take() else {
+        let Some((bytes, crc, buf, received)) = self.photo_bytes.take() else {
             return;
         };
-        if bytes == 0 || proto::crc32(&buf) != crc || !buf.starts_with(&[0xff, 0xd8]) {
-            self.photo.state = "none";
-            self.photo.verdict =
-                "The photo arrived damaged (CRC failed). Try again while the link is strong."
-                    .into();
+        self.photo_progress_until = None;
+        self.photo_command = None;
+        if bytes == 0 || received.contains(&false) || proto::crc32(&buf) != crc {
+            self.cancel_photo(
+                "The photo arrived damaged (CRC failed). Try again while the link is strong.",
+            );
             self.note("PAY", "Photo CRC failed.", "bad");
+            return;
+        }
+        let mut reader =
+            image::ImageReader::with_format(std::io::Cursor::new(&buf), image::ImageFormat::Jpeg);
+        // The serial protocol limits compressed bytes. Limit decoded dimensions as well.
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(2048);
+        limits.max_image_height = Some(2048);
+        limits.max_alloc = Some(32 * 1024 * 1024);
+        reader.limits(limits);
+        if reader.decode().is_err() {
+            self.cancel_photo("The received photo could not be decoded. Try taking it again.");
+            self.note("PAY", "Invalid or oversized JPEG.", "bad");
             return;
         }
         let (over, spin, sunlit) = self.photo_taken_at.unwrap_or((false, 0.0, true));
@@ -1126,12 +1332,14 @@ impl Engine {
         } else {
             (500, "Sharp, sunlit, on target.")
         };
+        self.add("Photo", points - self.photo.points);
         self.photo.points = points;
+        self.photo.attempt_error = None;
         self.photo.verdict = verdict.into();
         self.photo.state = "done";
-        self.photo.version += 1;
+        self.photo_version += 1;
+        self.photo.version = self.photo_version;
         self.photo.jpeg = buf;
-        self.add("Photo", points);
         self.note(
             "PAY",
             format!("Photo down, CRC good. {verdict}"),
@@ -1197,12 +1405,17 @@ impl Engine {
                 format!("No reply to {}. Check the link.", p.command.word()),
                 "bad",
             );
-            if p.command == Uplink::Sense {
-                self.sense_wanted = self.sense_wanted.saturating_sub(1);
-            }
             if p.command == Uplink::Photo || p.command == Uplink::Downlink {
-                self.photo.state = "none";
+                self.cancel_photo("The photo attempt failed. Try again while the link is strong.");
             }
+        }
+        if self.photo_progress_until.is_some_and(|until| t >= until) {
+            let message = "Photo transfer timed out. Try again while the link is strong.";
+            self.cancel_photo(message);
+            self.note("PAY", message, "bad");
+        }
+        if self.sense_reply_until.is_some_and(|until| t >= until) {
+            self.sense_reply_until = None;
         }
         if let Some(go) = &self.go
             && t - go.asked > 10.0
@@ -1263,9 +1476,24 @@ impl Engine {
                 .iter()
                 .any(|f| f.kind == Kind::Tumble && f.injected && f.resolved.is_none())
         {
-            self.spin_dps = self.spin_dps.max(self.spin_model);
+            self.spin_dps = if self
+                .last_gyro
+                .is_some_and(|last| self.t - last <= f64::from(self.rate_s) + 0.5)
+            {
+                self.measured_spin.max(self.spin_model)
+            } else {
+                self.spin_model
+            };
         }
         let t = self.t;
+        if self.source == Source::Bench
+            && !self
+                .faults
+                .iter()
+                .any(|f| f.kind == Kind::Tumble && f.injected && f.resolved.is_none())
+        {
+            return;
+        }
         if self.spin_dps < 3.0 {
             self.still_since.get_or_insert(t);
         } else {
@@ -1274,12 +1502,29 @@ impl Engine {
     }
 
     fn schedule(&mut self) {
+        // If the second missing reading and the script land on the same
+        // tick, let the real sensor recover without imposing a power cycle.
+        if self.source == Source::Bench
+            && self.absent.get("light_lux").copied().unwrap_or(0) >= 2
+            && !self
+                .faults
+                .iter()
+                .any(|f| f.kind == Kind::Dropout && f.resolved.is_none())
+        {
+            self.raise_real(Kind::Dropout);
+        }
         let pass_t = self.t - COUNTDOWN_S;
         let faults = self.lvl().faults;
         while self.next_fault < faults.len() && faults[self.next_fault].0 <= pass_t {
             let kind = faults[self.next_fault].1;
             self.next_fault += 1;
-            self.raise(kind);
+            if !self
+                .faults
+                .iter()
+                .any(|f| f.kind == kind && f.resolved.is_none())
+            {
+                self.raise(kind);
+            }
         }
         // the battery can go low without a script
         if self.soc < 22.0
@@ -1290,35 +1535,17 @@ impl Engine {
         {
             self.raise(Kind::LowPower);
         }
-        // and on the bench, a real spin or a real unplugged cable is a fault too
-        if self.source == Source::Bench {
-            if self.spin_dps > 20.0
-                && !self
-                    .faults
-                    .iter()
-                    .any(|f| f.kind == Kind::Tumble && f.resolved.is_none())
-            {
-                self.raise_real(Kind::Tumble);
-            }
-            if self.absent.get("light_lux").copied().unwrap_or(0) >= 2
-                && !self
-                    .faults
-                    .iter()
-                    .any(|f| f.kind == Kind::Dropout && f.resolved.is_none())
-            {
-                self.raise_real(Kind::Dropout);
-            }
-        }
     }
 
     fn raise_real(&mut self, kind: Kind) {
-        self.raise(kind);
-        if let Some(f) = self.faults.last_mut() {
-            f.injected = false;
-        }
+        self.raise_fault(kind, true);
     }
 
     fn raise(&mut self, kind: Kind) {
+        self.raise_fault(kind, false);
+    }
+
+    fn raise_fault(&mut self, kind: Kind, real: bool) {
         self.fault_ids += 1;
         let t = self.t;
         let bench = self.source == Source::Bench;
@@ -1344,7 +1571,13 @@ impl Engine {
             }
             Kind::Dropout => (
                 "Light readings have stopped arriving in telemetry.".into(),
-                if bench {
+                if real {
+                    vec![
+                        "Send STATUS to check which sensors are installed",
+                        "Flag the readings since the dropout",
+                        "If the light is too bright, shade the sensor. Check the cable and wait for a good reading.",
+                    ]
+                } else if bench {
                     vec![
                         "Send STATUS and find the missing sensor",
                         "Flag the readings since the dropout",
@@ -1360,8 +1593,10 @@ impl Engine {
                 true,
             ),
             Kind::Tumble => {
+                self.still_since = None;
                 if !bench || self.spin_dps <= 20.0 {
                     self.spin_model = 28.0;
+                    self.spin_dps = self.spin_model;
                 }
                 (
                     "Gyro shows the FlatSat spinning faster than 20°/s.".into(),
@@ -1394,7 +1629,7 @@ impl Engine {
                 )
             }
         };
-        if bench {
+        if bench && !real {
             match kind {
                 Kind::Tumble if self.spin_dps <= 20.0 => self
                     .prompts
@@ -1416,19 +1651,45 @@ impl Engine {
             assigned_at: None,
             resolved: None,
             steps: steps.into_iter().map(|s| (s.to_string(), false)).collect(),
-            injected,
+            injected: injected && !real,
             points: 0,
             marker: t,
         });
         self.note("ALARM", symptom, "alarm");
     }
 
+    /// Recheck at the actual switch-off, including samples received since the last tick.
+    fn update_tumble_steps(&mut self, switching_off: bool) {
+        let Some(f) = self
+            .faults
+            .iter_mut()
+            .find(|f| f.kind == Kind::Tumble && f.resolved.is_none())
+        else {
+            return;
+        };
+        let confirmed = if f.injected_or_sim(self.source) {
+            self.spin_model < 3.0
+                && self.spin_dps < 3.0
+                && self.still_since.is_some_and(|start| self.t - start >= 3.0)
+        } else {
+            self.still_since
+                .zip(self.last_gyro)
+                .is_some_and(|(start, last)| {
+                    last - start >= 3.0 - 1e-6 && self.t - last <= f64::from(self.rate_s) + 0.5
+                })
+        };
+        f.steps[0].1 = !switching_off || confirmed;
+        f.steps[1].1 = confirmed;
+        f.steps[2].1 = switching_off && confirmed;
+    }
+
     fn check_faults(&mut self) {
+        if self.detumble {
+            self.update_tumble_steps(false);
+        }
         let t = self.t;
         let soc = self.soc;
         let safe = self.mode_safe;
-        let still = self.still_since.is_some_and(|s| t - s >= 3.0);
-        let detumble = self.detumble;
         let tuned = self.tuned();
         let light_back =
             self.fields.has("light_lux") && self.last_live.is_some_and(|l| l > t - 1.5);
@@ -1447,20 +1708,11 @@ impl Engine {
                         f.steps[2].1 = true;
                     }
                 }
-                Kind::Tumble => {
-                    if detumble {
-                        f.steps[0].1 = true;
-                    }
-                    if f.steps[0].1 && still {
-                        f.steps[1].1 = true;
-                    }
-                    if f.steps[1].1 && !detumble {
-                        f.steps[2].1 = true;
-                    }
-                }
+                Kind::Tumble => {} // Updated while active and at switch-off.
                 Kind::LostLink => {
-                    if tuned {
-                        f.steps[0].1 = true;
+                    f.steps[0].1 = tuned;
+                    if !tuned {
+                        f.steps[1].1 = false;
                     }
                 }
                 Kind::Dropout => {
@@ -1556,7 +1808,7 @@ mod tests {
         let mut e = Engine::new(Source::Sim, 7);
         let mut craft = SimCraft::new(0);
         e.tick(1);
-        e.act(Role::Fd, "start", Some(level as f64)).unwrap();
+        e.act(Role::Fd, "start", Some(level as f64), None).unwrap();
         let mut visible = false;
         let mut said = vec![];
         for step in 1..2000u64 {
@@ -1589,6 +1841,480 @@ mod tests {
         e
     }
 
+    #[test]
+    fn reset_releases_command_cooldown_and_refused_sense_earns_no_credit() {
+        let mut e = Engine::new(Source::Sim, 7);
+        e.t = 67.0;
+        e.cooldown(Role::Payload).unwrap();
+        e.reset(0);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        point(&mut e);
+        e.act(Role::Payload, "sense", None, None).unwrap();
+        let id = e.pending.back().unwrap().id;
+        e.on_line(&format!("NAK {id} SENSE duplicate"));
+        e.on_line("CSC1 seq=117 t_ms=12000 mode=NOMINAL temp_mc=24002 volt_mv=3314");
+        assert!(!e.science[0].done);
+    }
+
+    #[test]
+    fn partial_photo_expires_even_after_the_command_is_acknowledged() {
+        let mut e = Engine::new(Source::Sim, 7);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        e.last_ms = 1;
+        point(&mut e);
+        e.act(Role::Payload, "photo", None, None).unwrap();
+        e.act(Role::Fd, "go", e.go.as_ref().map(|r| f64::from(r.id)), None)
+            .unwrap();
+        let id = e.pending.back().unwrap().id;
+        e.on_line(&format!("ACK {id} PHOTO"));
+        let id = e.pending.back().unwrap().id;
+        e.on_line(&format!("ACK {id} DOWNLINK"));
+        e.on_line("IMG BEGIN id=9 n=1 bytes=900 crc32=1A2B");
+        e.on_line("IMG 0 FFD8");
+        for tick in 1..=50 {
+            e.tick(1 + 100 * tick);
+        }
+        assert!(e.photo_bytes.is_none());
+        assert!(e.act(Role::Payload, "photo", None, None).is_ok());
+    }
+
+    #[test]
+    fn photo_can_finish_without_a_downlink_ack_and_versions_survive_reset() {
+        let mut e = Engine::new(Source::Bench, 7);
+        let jpeg = super::super::sim::picture(&World::default(), 1).unwrap();
+        for version in 1..=2 {
+            e.reset(0);
+            e.phase = Phase::Pass;
+            e.t = COUNTDOWN_S;
+            e.last_ms = 1;
+            point(&mut e);
+            e.act(Role::Payload, "photo", None, None).unwrap();
+            e.act(Role::Fd, "go", e.go.as_ref().map(|r| f64::from(r.id)), None)
+                .unwrap();
+            let photo = e.pending.back().unwrap().id;
+            e.on_line(&format!("ACK {photo} PHOTO"));
+            let id = e.pending.back().unwrap().id;
+            e.on_line(&format!("IMG BEGIN id={photo} bytes=4 crc32=ABCD"));
+            assert!(e.photo_bytes.is_none());
+            e.on_line(&format!(
+                "IMG BEGIN id={id} bytes={} crc32={:X}",
+                jpeg.len(),
+                proto::crc32(&jpeg)
+            ));
+            for (i, chunk) in jpeg.chunks(48).enumerate() {
+                let hex: String = chunk.iter().map(|b| format!("{b:02X}")).collect();
+                e.on_line(&format!("IMG {} {hex}", i * 48));
+            }
+            e.on_line("IMG END");
+            e.on_line(&format!("ACK {id} DOWNLINK"));
+            for tick in 1..=50 {
+                e.tick(1 + 100 * tick);
+            }
+            assert_eq!(e.photo.state, "done");
+            assert_eq!(e.photo.version, version);
+            assert_eq!(e.photo.jpeg, jpeg);
+        }
+    }
+
+    #[test]
+    fn failed_retakes_preserve_the_completed_photo_and_score() {
+        let mut e = Engine::new(Source::Bench, 7);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        e.last_ms = 1;
+        point(&mut e);
+        let jpeg = super::super::sim::picture(&World::default(), 1).unwrap();
+        e.photo_taken_at = Some((true, 0.0, true));
+        e.photo_bytes = Some((
+            jpeg.len(),
+            proto::crc32(&jpeg),
+            jpeg.clone(),
+            vec![true; jpeg.len()],
+        ));
+        e.photo_done();
+
+        for failure in ["rejected", "timeout", "corrupt", "invalid JPEG"] {
+            point(&mut e);
+            e.act(Role::Payload, "photo", None, None).unwrap();
+            e.act(Role::Fd, "go", e.go.as_ref().map(|r| f64::from(r.id)), None)
+                .unwrap();
+            assert!(e.photo.attempt_error.is_none());
+            let id = e.pending.back().unwrap().id;
+            match failure {
+                "rejected" => e.on_line(&format!("NAK {id} PHOTO busy")),
+                "timeout" => {
+                    let start = e.last_ms;
+                    for tick in 1..=50 {
+                        e.tick(start + 100 * tick);
+                    }
+                }
+                _ => {
+                    e.on_line(&format!("ACK {id} PHOTO"));
+                    let downlink_id = e.photo_command.unwrap();
+                    let crc = if failure == "invalid JPEG" {
+                        proto::crc32(&[0xff, 0xd8])
+                    } else {
+                        0
+                    };
+                    e.on_line(&format!(
+                        "IMG BEGIN id={downlink_id} bytes=2 crc32={crc:08X}"
+                    ));
+                    e.on_line("IMG 0 FFD8");
+                    e.on_line("IMG END");
+                }
+            }
+            assert_eq!(e.photo.state, "done", "{failure}");
+            assert!(e.photo.attempt_error.is_some());
+            assert_eq!(e.photo.version, 1);
+            assert_eq!(e.photo.jpeg, jpeg);
+            assert_eq!(e.photo.verdict, "Sharp, sunlit, on target.");
+            assert_eq!(e.photo.points, 500);
+            assert_eq!(e.breakdown["Photo"], 500);
+        }
+
+        e.photo_taken_at = Some((false, 0.0, true));
+        e.photo_bytes = Some((
+            jpeg.len(),
+            proto::crc32(&jpeg),
+            jpeg.clone(),
+            vec![true; jpeg.len()],
+        ));
+        e.photo_done();
+        assert_eq!(e.photo.version, 2);
+        assert!(e.photo.attempt_error.is_none());
+        assert_eq!(e.breakdown["Photo"], 150);
+    }
+
+    #[test]
+    fn real_dropout_recovers_with_an_installed_sensor() {
+        let mut e = Engine::new(Source::Bench, 7);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        point(&mut e);
+        for seq in 1..=5 {
+            let field = if seq <= 3 {
+                "light_lux=350"
+            } else {
+                "light_saturated=1"
+            };
+            e.on_line(&format!("CSC1 seq={seq} {field}"));
+        }
+        e.schedule();
+        let fault = e.faults[0].id;
+        e.act(Role::Fd, "assign", Some(3.0), Some(fault)).unwrap();
+        let id = e.send(Role::Payload, Uplink::Status).unwrap();
+        e.on_line(&format!("ACK {id} STATUS parts=tsl2561"));
+        e.act(Role::Payload, "flag", None, None).unwrap();
+        e.check_faults();
+        assert!(e.faults[0].resolved.is_none());
+        e.on_line("CSC1 seq=6 light_lux=300");
+        e.check_faults();
+        assert!(e.faults[0].resolved.is_some());
+    }
+
+    #[test]
+    fn overlapping_dropout_and_board_cadence() {
+        let mut e = Engine::new(Source::Bench, 7);
+        e.reset(1);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S + 14.0;
+        point(&mut e);
+        for seq in 1..=5 {
+            let field = if seq <= 3 {
+                "light_lux=350"
+            } else {
+                "light_saturated=1"
+            };
+            e.on_line(&format!("CSC1 seq={seq} {field}"));
+        }
+        e.schedule();
+        assert_eq!(e.faults.len(), 1);
+        assert!(!e.faults[0].injected);
+        let id = e.send(Role::Payload, Uplink::Status).unwrap();
+        e.on_line(&format!(
+            "ACK {id} STATUS mode=NOMINAL rate_ms=5000 parts=tsl2561"
+        ));
+        assert_eq!(e.rate_s, 5);
+        e.raise(Kind::Tumble);
+        e.detumble = true;
+        for _ in 0..250 {
+            e.attitude(0.1);
+        }
+        assert!(e.spin_dps < 3.0);
+    }
+
+    #[test]
+    fn measured_spin_overrides_a_scripted_tumble_until_real_quiet_samples_arrive() {
+        for script_first in [false, true] {
+            let mut e = Engine::new(Source::Bench, 7);
+            e.reset(1);
+            e.phase = Phase::Pass;
+            e.t = COUNTDOWN_S + 48.0;
+            point(&mut e);
+            if script_first {
+                e.schedule();
+            }
+            e.on_line("CSC1 seq=1 gx_mdps=34000");
+            e.schedule();
+            let mut tumbles = e.faults.iter().filter(|f| f.kind == Kind::Tumble);
+            let fault = tumbles.next().unwrap();
+            assert!(!fault.injected);
+            let id = fault.id;
+            assert!(tumbles.next().is_none());
+            e.act(Role::Fd, "assign", Some(2.0), Some(id)).unwrap();
+            e.act(Role::Power, "detumble", None, None).unwrap();
+            for seq in 2..=20 {
+                e.t += 1.0;
+                point(&mut e);
+                e.on_line(&format!("CSC1 seq={seq} temp_mc=20000"));
+                e.attitude(1.0);
+                e.check_faults();
+            }
+            let fault = e.faults.iter().find(|f| f.id == id).unwrap();
+            assert!(!fault.steps[1].1);
+            assert_eq!(e.spin_dps, 34.0);
+            for seq in 21..=24 {
+                e.t += 1.0;
+                point(&mut e);
+                e.on_line(&format!("CSC1 seq={seq} gx_mdps=0"));
+                e.check_faults();
+            }
+            e.act(Role::Power, "detumble", None, None).unwrap();
+            e.check_faults();
+            assert!(
+                e.faults
+                    .iter()
+                    .find(|f| f.id == id)
+                    .unwrap()
+                    .resolved
+                    .is_some()
+            );
+        }
+    }
+
+    #[test]
+    fn real_detumble_requires_fresh_gyro_samples() {
+        let mut e = Engine::new(Source::Bench, 7);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        point(&mut e);
+        e.on_line("CSC1 seq=1 gx_mdps=30000");
+        e.schedule();
+        e.detumble = true;
+        e.on_line("CSC1 seq=2 gx_mdps=0");
+        e.t += 4.0;
+        e.on_line("CSC1 seq=3 temp_mc=10000");
+        e.check_faults();
+        assert!(!e.faults[0].steps[1].1);
+        for seq in 4..=7 {
+            e.t += 1.0;
+            point(&mut e);
+            e.on_line(&format!("CSC1 seq={seq} gx_mdps=0"));
+            e.check_faults();
+            assert_eq!(e.faults[0].steps[1].1, seq == 7);
+        }
+    }
+
+    #[test]
+    fn renewed_motion_or_a_gyro_gap_cancels_a_qualified_detumble() {
+        for motion in [true, false] {
+            let mut e = Engine::new(Source::Bench, 7);
+            e.phase = Phase::Pass;
+            e.t = COUNTDOWN_S;
+            point(&mut e);
+            e.on_line("CSC1 seq=1 gx_mdps=30000");
+            e.schedule();
+            e.act(Role::Fd, "assign", Some(2.0), Some(e.faults[0].id))
+                .unwrap();
+            e.act(Role::Power, "detumble", None, None).unwrap();
+            for seq in 2..=5 {
+                e.t += 1.0;
+                point(&mut e);
+                e.on_line(&format!("CSC1 seq={seq} gx_mdps=0"));
+                e.check_faults();
+            }
+            assert!(e.faults[0].steps[1].1);
+            if motion {
+                e.on_line("CSC1 seq=6 gx_mdps=12000");
+            } else {
+                e.t += 2.5;
+            }
+            // A crew action can arrive between the reading and the next clock tick.
+            e.act(Role::Power, "detumble", None, None).unwrap();
+            e.check_faults();
+            assert!(e.faults[0].steps.iter().all(|(_, done)| !done));
+            assert!(e.faults[0].resolved.is_none());
+            e.act(Role::Power, "detumble", None, None).unwrap();
+            for seq in 7..=10 {
+                e.t += 1.0;
+                point(&mut e);
+                e.on_line(&format!("CSC1 seq={seq} gx_mdps=0"));
+                e.check_faults();
+            }
+            e.act(Role::Power, "detumble", None, None).unwrap();
+            e.check_faults();
+            assert!(e.faults[0].resolved.is_some());
+        }
+    }
+
+    #[test]
+    fn a_new_tumble_needs_new_stillness() {
+        for source in [Source::Bench, Source::Sim] {
+            let mut e = Engine::new(source, 7);
+            e.phase = Phase::Pass;
+            e.t = COUNTDOWN_S;
+            e.detumble = true;
+            e.still_since = Some(e.t - 5.0);
+            e.raise(Kind::Tumble);
+            e.check_faults();
+            assert!(!e.faults[0].steps[1].1);
+            assert!(e.spin_dps > 20.0);
+        }
+    }
+
+    #[test]
+    fn late_replies_cannot_answer_a_new_alarm() {
+        let mut e = Engine::new(Source::Bench, 7);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        point(&mut e);
+        let old_ping = e.send(Role::Comms, Uplink::Ping).unwrap();
+        let old_status = e.send(Role::Payload, Uplink::Status).unwrap();
+        e.raise(Kind::LostLink);
+        e.raise_real(Kind::Dropout);
+        e.act(Role::Fd, "assign", Some(1.0), Some(e.faults[0].id))
+            .unwrap();
+        e.act(Role::Fd, "assign", Some(3.0), Some(e.faults[1].id))
+            .unwrap();
+        let untuned_ping = e.send(Role::Comms, Uplink::Ping).unwrap();
+        e.tune_khz = e.carrier_khz();
+        e.on_line(&format!("ACK {old_ping} PING"));
+        e.on_line(&format!("ACK {untuned_ping} PING"));
+        e.on_line(&format!("ACK {old_status} STATUS sensors=light"));
+        e.check_faults();
+        assert!(!e.faults[0].steps[1].1);
+        assert!(!e.faults[1].steps[0].1);
+        let ping = e.send(Role::Comms, Uplink::Ping).unwrap();
+        let status = e.send(Role::Payload, Uplink::Status).unwrap();
+        e.on_line(&format!("ACK {ping} PING"));
+        e.on_line(&format!("ACK {status} STATUS sensors=light"));
+        e.check_faults();
+        assert!(e.faults[0].resolved.is_some());
+        assert!(e.faults[1].steps[0].1);
+    }
+
+    #[test]
+    fn status_replies_preserve_newest_fields_in_either_order() {
+        for reverse in [false, true] {
+            let mut e = Engine::new(Source::Bench, 7);
+            e.phase = Phase::Pass;
+            e.t = COUNTDOWN_S;
+            point(&mut e);
+            e.next_id = 999_999;
+            let a = e.send(Role::Payload, Uplink::Status).unwrap();
+            let b = e.send(Role::Payload, Uplink::Status).unwrap();
+            let mut replies = [
+                format!("ACK {a} STATUS mode=NOMINAL rate_ms=1000 sensors=light"),
+                format!("ACK {b} STATUS mode=SAFE rate_ms=10000 sensors=light,camera"),
+            ];
+            if reverse {
+                replies.reverse();
+            }
+            for reply in replies {
+                e.on_line(&reply);
+            }
+            assert!(e.mode_safe);
+            assert_eq!(e.rate_s, 10);
+            assert_eq!(e.camera, Some(true));
+        }
+    }
+
+    #[test]
+    fn late_rate_cannot_undo_safe_or_a_newer_rate() {
+        for safe in [true, false] {
+            let mut e = Engine::new(Source::Bench, 7);
+            e.phase = Phase::Pass;
+            e.t = COUNTDOWN_S;
+            point(&mut e);
+            let a = e.send(Role::Power, Uplink::Rate(5)).unwrap();
+            if safe {
+                e.on_line("EVT mode=SAFE reason=rail_low");
+            } else {
+                let b = e.send(Role::Power, Uplink::Rate(10)).unwrap();
+                e.on_line(&format!("ACK {b} RATE rate_ms=10000"));
+            }
+            e.on_line(&format!("ACK {a} RATE rate_ms=5000"));
+            assert_eq!(e.rate_s, 10);
+        }
+    }
+
+    #[test]
+    fn delayed_status_keeps_newer_mode_and_updates_inventory() {
+        let mut e = Engine::new(Source::Bench, 7);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        point(&mut e);
+        let id = e.send(Role::Payload, Uplink::Status).unwrap();
+        e.on_line("EVT mode=SAFE reason=rail_low");
+        e.on_line(&format!(
+            "ACK {id} STATUS mode=NOMINAL rate_ms=1000 sensors=light,camera"
+        ));
+        assert!(e.mode_safe);
+        assert_eq!(e.rate_s, 10);
+        assert_eq!(e.camera, Some(true));
+    }
+
+    #[test]
+    fn status_normalizes_both_boards_and_ignores_unmatched_replies() {
+        let mut e = Engine::new(Source::Bench, 7);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        point(&mut e);
+        let id = e.send(Role::Payload, Uplink::Status).unwrap();
+        e.on_line(&format!("NAK {id} PHOTO camera not found"));
+        assert_eq!((e.score, e.camera), (0, None));
+        e.on_line(&format!(
+            "ACK {id} STATUS parts=oled,rtc,sd,bme280,tsl2561,lsm6ds3,camera,no_divider"
+        ));
+        assert_eq!(e.camera, Some(true));
+        assert!(e.sensors.split(',').any(|s| s == "light"));
+        e.on_line(&format!("NAK {id} STATUS duplicate"));
+        assert_eq!(e.score, 0);
+        let id = e.send(Role::Payload, Uplink::Status).unwrap();
+        e.on_line(&format!(
+            "ACK {id} STATUS sensors=temp+humidity,pressure,color,imu,rail"
+        ));
+        assert_eq!(e.camera, Some(false));
+        assert!(e.sensors.contains("light"));
+        let id = e.send(Role::Payload, Uplink::Status).unwrap();
+        e.on_line(&format!("ACK {id} STATUS parts=oled,no_divider"));
+        assert!(!e.sensors.contains("light"));
+        let id = e.send(Role::Payload, Uplink::Sense).unwrap();
+        for _ in 0..2 {
+            e.on_line(&format!("NAK {id} SENSE duplicate"));
+        }
+        assert_eq!(e.score, -25);
+    }
+
+    #[test]
+    fn bench_reset_forgets_measurements_and_fault_evidence() {
+        let mut e = Engine::new(Source::Bench, 7);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        point(&mut e);
+        e.on_line("CSC1 seq=1 light_lux=456 gx_mdps=36000");
+        e.absent.insert("light_lux", 2);
+        e.reset(0);
+        e.phase = Phase::Pass;
+        e.t = COUNTDOWN_S;
+        e.schedule();
+        assert!(e.fields.0.is_empty() && e.present.is_empty() && e.absent.is_empty());
+        assert_eq!(e.spin_dps, 0.0);
+        assert!(e.faults.is_empty());
+    }
+
     fn point(e: &mut Engine) {
         let (az, el) = e.sat_azel();
         e.ant_az = az;
@@ -1608,7 +2334,7 @@ mod tests {
         point(e);
         let gap = e.carrier_khz() - e.tune_khz;
         if (!e.tuned() || gap.abs() > 0.6) && e.lock_lost_offset.is_some() {
-            let _ = e.act(Role::Comms, "tune", Some(gap.clamp(-2.0, 2.0)));
+            let _ = e.act(Role::Comms, "tune", Some(gap.clamp(-2.0, 2.0)), None);
         }
         if let Some(f) = e
             .faults
@@ -1621,37 +2347,37 @@ mod tests {
                 Role::Power => 2.0,
                 _ => 3.0,
             };
-            e.act(Role::Fd, "assign", Some(slot)).unwrap();
+            e.act(Role::Fd, "assign", Some(slot), Some(f.id)).unwrap();
         }
         for f in e.faults.clone().iter().filter(|f| f.resolved.is_none()) {
             match f.kind {
                 Kind::LowPower => {
                     if !e.mode_safe && !f.steps[0].1 {
-                        let _ = e.act(Role::Power, "safe", None);
+                        let _ = e.act(Role::Power, "safe", None, None);
                     } else if f.steps[1].1 && e.mode_safe {
-                        let _ = e.act(Role::Power, "nominal", None);
+                        let _ = e.act(Role::Power, "nominal", None, None);
                     }
                 }
                 Kind::Tumble => {
                     // Detumble toggles: on for step 1, off again once step 2 is done.
                     if (!f.steps[0].1 && !e.detumble) || (f.steps[1].1 && e.detumble) {
-                        let _ = e.act(Role::Power, "detumble", None);
+                        let _ = e.act(Role::Power, "detumble", None, None);
                     }
                 }
                 Kind::LostLink => {
                     if f.steps[0].1 && e.tuned() && (e.t * 10.0) as i64 % 12 == 0 {
-                        let _ = e.act(Role::Comms, "ping", None);
+                        let _ = e.act(Role::Comms, "ping", None, None);
                     }
                 }
                 Kind::Dropout => {
                     if !f.steps[0].1 {
-                        let _ = e.act(Role::Payload, "status", None);
+                        let _ = e.act(Role::Payload, "status", None, None);
                     } else if !f.steps[1].1 {
-                        let _ = e.act(Role::Payload, "flag", None);
+                        let _ = e.act(Role::Payload, "flag", None, None);
                     } else if !e.mode_safe && f.marker >= 0.0 {
-                        let _ = e.act(Role::Power, "safe", None);
+                        let _ = e.act(Role::Power, "safe", None, None);
                     } else if e.mode_safe && e.soc >= 30.0 {
-                        let _ = e.act(Role::Power, "nominal", None);
+                        let _ = e.act(Role::Power, "nominal", None, None);
                     }
                 }
             }
@@ -1665,8 +2391,12 @@ mod tests {
                     When::Any => true,
                 }
         });
-        if wanted && e.sense_wanted == 0 && e.progress() > 0.05 {
-            let _ = e.act(Role::Payload, "sense", None);
+        if wanted
+            && e.sense_reply_until.is_none()
+            && !e.pending.iter().any(|p| p.command == Uplink::Sense)
+            && e.progress() > 0.05
+        {
+            let _ = e.act(Role::Payload, "sense", None, None);
         }
         if e.over_target()
             && e.sunlit()
@@ -1674,10 +2404,10 @@ mod tests {
             && e.photo.state == "none"
             && e.go.is_none()
         {
-            let _ = e.act(Role::Payload, "photo", None);
+            let _ = e.act(Role::Payload, "photo", None, None);
         }
         if e.go.is_some() {
-            let _ = e.act(Role::Fd, "go", None);
+            let _ = e.act(Role::Fd, "go", e.go.as_ref().map(|r| f64::from(r.id)), None);
         }
     }
 
@@ -1725,22 +2455,100 @@ mod tests {
     fn wrong_assignment_costs_points_and_keeps_the_alarm() {
         let mut e = Engine::new(Source::Sim, 1);
         e.tick(1);
-        e.act(Role::Fd, "start", Some(0.0)).unwrap();
+        e.act(Role::Fd, "start", Some(0.0), None).unwrap();
         for s in 1..=230 {
             e.tick(1 + s * 100);
         }
         assert_eq!(e.faults.len(), 1);
-        assert!(e.act(Role::Fd, "assign", Some(1.0)).is_err());
+        let id = e.faults[0].id;
+        assert!(e.act(Role::Fd, "assign", Some(1.0), Some(id)).is_err());
         assert_eq!(e.score, -100);
         assert!(e.faults[0].assigned.is_none());
-        assert!(e.act(Role::Fd, "assign", Some(2.0)).is_ok());
+        assert!(e.act(Role::Fd, "assign", Some(2.0), Some(id)).is_ok());
+    }
+
+    #[test]
+    fn bench_sense_scores_the_current_light_reading() {
+        for (prior, current, expected) in [(900, 0, 1), (0, 900, 0), (0, LIGHT_SUN_LUX, 0)] {
+            let mut e = Engine::new(Source::Bench, 7);
+            e.reset(1);
+            e.phase = Phase::Pass;
+            e.t = COUNTDOWN_S;
+            point(&mut e);
+            e.on_line(&format!("CSC1 seq=1 t_ms=1000 light_lux={prior}"));
+            e.act(Role::Payload, "sense", None, None).unwrap();
+            let id = e.pending.back().unwrap().id;
+            e.on_line(&format!("ACK {id} SENSE"));
+            e.on_line(&format!("CSC1 seq=2 t_ms=2000 light_lux={current}"));
+            assert!(e.science[expected].done);
+            assert!(!e.science[1 - expected].done);
+        }
+    }
+
+    #[test]
+    fn assignment_targets_the_selected_alarm_and_stops_at_debrief() {
+        let mut e = Engine::new(Source::Sim, 7);
+        e.reset(1);
+        e.phase = Phase::Pass;
+        e.raise(Kind::Dropout);
+        e.raise(Kind::Tumble);
+        let (first, second) = (e.faults[0].id, e.faults[1].id);
+
+        assert!(e.act(Role::Fd, "assign", Some(2.0), None).is_err());
+        assert_eq!(e.score, 0);
+        e.act(Role::Fd, "assign", Some(2.0), Some(second)).unwrap();
+        assert_eq!(e.faults[1].assigned, Some(Role::Power));
+        assert!(e.faults[0].assigned.is_none());
+        let score = e.score;
+        assert!(e.act(Role::Fd, "assign", Some(2.0), Some(second)).is_err());
+        assert_eq!(e.score, score);
+
+        e.act(Role::Fd, "abort", None, None).unwrap();
+        assert_eq!(e.phase, Phase::Debrief);
+        let (score, notes) = (e.score, e.log.len());
+        for role in [1.0, 3.0] {
+            assert!(e.act(Role::Fd, "assign", Some(role), Some(first)).is_err());
+        }
+        assert_eq!((e.score, e.log.len()), (score, notes));
+        assert!(e.faults[0].assigned.is_none());
+    }
+
+    #[test]
+    fn stale_decision_cannot_consume_a_new_photo_request() {
+        let mut e = Engine::new(Source::Sim, 7);
+        e.phase = Phase::Pass;
+        e.act(Role::Payload, "photo", None, None).unwrap();
+        let old = Some(f64::from(e.go.as_ref().unwrap().id));
+        e.act(Role::Fd, "nogo", old, None).unwrap();
+        e.act(Role::Payload, "photo", None, None).unwrap();
+        let battery = e.soc;
+        for action in ["go", "nogo"] {
+            assert!(e.act(Role::Fd, action, old, None).is_err());
+            assert!(e.go.is_some());
+            assert_eq!(e.soc, battery);
+        }
+    }
+
+    #[test]
+    fn invalid_light_cannot_complete_science() {
+        for reading in ["NA", "-1", "200001"] {
+            let mut e = Engine::new(Source::Bench, 7);
+            e.reset(1);
+            e.phase = Phase::Pass;
+            point(&mut e);
+            e.sense_reply_until = Some(e.t + 1.0);
+            e.on_line(&format!("CSC1 seq=2 light_lux={reading}"));
+            assert!(!e.fields.has("light_lux"));
+            assert!(e.science.iter().all(|s| !s.done));
+            assert!(!e.breakdown.contains_key("Science readings"));
+        }
     }
 
     #[test]
     fn mispointing_cuts_the_link() {
         let mut e = Engine::new(Source::Sim, 1);
         e.tick(1);
-        e.act(Role::Fd, "start", Some(2.0)).unwrap();
+        e.act(Role::Fd, "start", Some(2.0), None).unwrap();
         for s in 1..=120 {
             e.tick(1 + s * 100);
         }
@@ -1765,24 +2573,24 @@ mod tests {
                 // keep the others out of the way: clear power and tumble faults
                 for f in e.faults.clone().iter().filter(|f| f.resolved.is_none()) {
                     if f.assigned.is_none() {
-                        let _ = e.act(Role::Fd, "assign", Some(2.0));
+                        let _ = e.act(Role::Fd, "assign", Some(2.0), Some(f.id));
                     }
                     if f.kind == Kind::LowPower && !e.mode_safe && !f.steps[0].1 {
-                        let _ = e.act(Role::Power, "safe", None);
+                        let _ = e.act(Role::Power, "safe", None, None);
                     }
                 }
                 return;
             };
             if f.assigned.is_none() {
-                e.act(Role::Fd, "assign", Some(1.0)).unwrap();
+                e.act(Role::Fd, "assign", Some(1.0), Some(f.id)).unwrap();
             }
             assert!(!e.link_up() || e.tuned());
             let gap = e.carrier_khz() - e.tune_khz;
             if gap.abs() > 0.5 {
-                let _ = e.act(Role::Comms, "tune", Some(gap.clamp(-2.0, 2.0)));
+                let _ = e.act(Role::Comms, "tune", Some(gap.clamp(-2.0, 2.0)), None);
             } else if e.t - said as f64 > 1.0 {
                 said = e.t as u64;
-                let _ = e.act(Role::Comms, "ping", None);
+                let _ = e.act(Role::Comms, "ping", None, None);
             }
         });
         let lost = e.faults.iter().find(|f| f.kind == Kind::LostLink).unwrap();
@@ -1800,12 +2608,12 @@ mod tests {
     fn bench_nominal_is_held_back_on_a_low_model_battery() {
         let mut e = Engine::new(Source::Bench, 3);
         e.tick(1);
-        e.act(Role::Fd, "start", Some(0.0)).unwrap();
+        e.act(Role::Fd, "start", Some(0.0), None).unwrap();
         for s in 1..=100 {
             e.tick(1 + s * 100);
         }
         e.soc = 20.0;
-        assert!(e.act(Role::Power, "nominal", None).is_err());
+        assert!(e.act(Role::Power, "nominal", None, None).is_err());
         assert!(e.take_lines().iter().all(|l| !l.contains("NOMINAL")));
     }
 }

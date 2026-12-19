@@ -2,7 +2,7 @@ import { h, clear } from './dom.mjs';
 import { filterQuestions, indexPool, studyBuckets, studyDeck } from './exam.mjs';
 import { poolFigure } from './figure-dom.mjs';
 import { loadPool } from './load-pool.mjs';
-import { loadProgress, recordAnswer, saveProgress } from './progress.mjs';
+import { progressStore, recordAnswer } from './progress.mjs';
 
 const MULTI = '__subs';
 
@@ -25,8 +25,8 @@ export async function mountStudy(root) {
   const counts = root.querySelector('[data-counts]');
   const banner = root.querySelector('[data-banner]');
   const select = root.querySelector('[data-sub]');
-  let progress = loadProgress(localStorage);
-  let saveError = '';
+  const store = progressStore();
+  let progress = store.read();
   let pool;
   try {
     pool = await loadPool(level);
@@ -80,7 +80,7 @@ export async function mountStudy(root) {
       const line = questions.length
         ? `${buckets.unseen.length} unseen, ${buckets.missed.length} missed, ${buckets.known.length} answered right last time.`
         : 'Nothing in this filter.';
-      counts.textContent = saveError ? `${line} ${saveError}` : line;
+      counts.textContent = store.warning ? `${line} ${store.warning}` : line;
     }
     if (!banner) return;
     const subs = activeSubs();
@@ -90,15 +90,6 @@ export async function mountStudy(root) {
     else if (subs.length > 1) banner.textContent = `Showing ${subs.join(', ')}.`;
     else banner.textContent = '';
     banner.hidden = !banner.textContent;
-  }
-
-  function persist() {
-    try {
-      saveProgress(localStorage, progress);
-      saveError = '';
-    } catch {
-      saveError = 'Could not save in this browser.';
-    }
   }
 
   function emptyText() {
@@ -153,8 +144,7 @@ export async function mountStudy(root) {
     if (!question) return;
     revealed = true;
     const right = index === question.answer;
-    progress = recordAnswer(progress, question.id, right);
-    persist();
+    progress = store.write(recordAnswer(store.read(), question.id, right));
     const buttons = card.querySelectorAll('.choice');
     buttons.forEach((button, i) => {
       button.disabled = true;
@@ -197,7 +187,7 @@ export async function mountStudy(root) {
       clear(card);
       paintCounts([]);
       const text = emptyText();
-      if (counts) counts.textContent = saveError ? `${text} ${saveError}` : text;
+      if (counts) counts.textContent = store.warning ? `${text} ${store.warning}` : text;
       card.append(h('p', { text }));
       return;
     }

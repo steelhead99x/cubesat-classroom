@@ -100,7 +100,11 @@ test('Rockoon sound requires opt-in and pause cancels an active cue', { skip: !r
         const start = node.start.bind(node);
         const stop = node.stop.bind(node);
         node.start = (...args) => { window.gameAudio.starts++; start(...args); };
-        node.stop = (...args) => { window.gameAudio.stops++; stop(...args); };
+        // Keep the cue playing until the UI explicitly stops it.
+        node.stop = (...args) => {
+          window.gameAudio.stops++;
+          if (args.length === 0) stop();
+        };
         return node;
       }
     };

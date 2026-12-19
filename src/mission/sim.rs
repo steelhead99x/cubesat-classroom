@@ -189,10 +189,10 @@ impl SimCraft {
         }
         if now_ms.saturating_sub(self.last_sample_ms) >= self.period_ms {
             self.last_sample_ms = now_ms;
-            let reading = self.sample(now_ms);
             if self.mode == Mode::Nominal && world.battery_mv < SAFE_BELOW_MV {
                 self.set_mode(Mode::Safe, "rail_low", &mut out);
             }
+            let reading = self.sample(now_ms);
             if self.in_contact {
                 out.push(format!("CSC1 {reading}"));
             } else {
@@ -322,6 +322,7 @@ impl SimCraft {
             "LOS" => {
                 out.push(format!("ACK {tag} LOS"));
                 self.in_contact = false;
+                self.downlink = None;
             }
             "AOS" => out.push(format!("NAK {tag} AOS already in contact")),
             "PHOTO" => {
@@ -499,8 +500,10 @@ mod tests {
         );
         assert!(out.iter().any(|l| l == "EVT mode=SAFE reason=rail_low"));
         let live = out.iter().find(|l| l.starts_with("CSC1")).unwrap();
+        assert!(live.contains("mode=SAFE"), "{live}");
         assert!(!live.contains("light_lux"));
         let status = c.command("10 STATUS", 1100);
+        assert!(status[0].contains("mode=SAFE rate_ms=10000"));
         assert!(!status[0].contains("light"), "{status:?}");
     }
 

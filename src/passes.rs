@@ -166,8 +166,21 @@ fn find_passes(sat: &Satellite, o: Observer, start: f64, end: f64, min_el: f64) 
     let mut passes = Vec::new();
     let mut t = start;
     let mut prev = sat.elevation(o, t);
-    // If already above the horizon at the start, the first rise is "now".
-    let mut rise = (prev >= 0.0).then_some(start);
+    // Include the complete current pass when applying the peak filter.
+    // Bound the search for objects that stay visible throughout the window.
+    let mut rise = None;
+    if prev >= 0.0 {
+        let mut upper = start;
+        while upper > start - 7200.0 {
+            let lower = upper - COARSE_STEP_S;
+            if sat.elevation(o, lower) < 0.0 {
+                rise = Some(crossing(sat, o, lower, upper));
+                break;
+            }
+            upper = lower;
+        }
+        rise.get_or_insert(start);
+    }
     while t < end || (rise.is_some() && t < end + 7200.0) {
         let next = if t < end {
             (t + COARSE_STEP_S).min(end)
@@ -357,7 +370,12 @@ pub(crate) fn run(args: PassArgs) -> Result<()> {
                 s.name
             );
         }
-        if age > UNUSABLE_DAYS {
+        if age < -1.0 {
+            eprintln!(
+                "Warning: orbital elements for {} are {:.1} days in the future. Check the clock and download current elements before using these predictions.",
+                s.name, -age
+            );
+        } else if age > UNUSABLE_DAYS {
             unusable.push(format!("{} ({age:.0} days)", s.name));
         } else if age > STALE_DAYS {
             stale.push(format!("{} ({age:.0} days)", s.name));
@@ -474,6 +492,11 @@ mod tests {
         let passes = find_passes(s, o, s.epoch_unix, s.epoch_unix + 86_400.0, 0.0);
         // A low-orbit station passes a mid-latitude site several times a day.
         assert!((3..=8).contains(&passes.len()), "{} passes", passes.len());
+        let active = passes.iter().find(|p| p.max_elevation_deg > 20.0).unwrap();
+        let now = active.set_unix as f64 - 60.0;
+        let refreshed = find_passes(s, o, now, now + 600.0, 10.0);
+        assert!((refreshed[0].rise_unix - active.rise_unix).abs() <= 1);
+        assert!((refreshed[0].max_elevation_deg - active.max_elevation_deg).abs() < 0.1);
         for p in &passes {
             assert!(p.duration_s > 60 && p.duration_s < 15 * 60, "{p:?}");
             assert!(p.max_elevation_deg > 0.0 && p.max_elevation_deg <= 90.0);

@@ -15,10 +15,10 @@ export const KNOB_SWEEP = 270;
 export const TUNE_DEGREES_PER_STEP = 18;
 
 export const TASKS = [
-  '1 of 3 · Press ENGAGE to turn on the receiver output.',
-  '2 of 3 · Set BAND to 2 m. Use − or + to reach 145.800 MHz, then press Check setting.',
-  '3 of 3 · Raise GAIN until the display says “clipping”. That means the input is too strong.',
-  'Bench setup complete. Write down your frequency, GAIN and LEVEL. Then choose Start a pass.',
+  '1 of 3 · Press ENGAGE. Look for “output on” on the display. Sound is optional.',
+  '2 of 3 · Choose 2 m. Tap + to go higher or − to go lower. Stop at 145.800 MHz and press Check setting.',
+  '3 of 3 · Raise GAIN slowly until you see “clipping”. The wave is too big, so the radio cuts off its tips.',
+  'Bench setup complete. You found a clear signal! Try changing LEVEL. Does the input meter move? Then try Start a pass.',
 ];
 
 /** @param {string} band '2' or '70' @param {number} offset steps from the band's preset */
@@ -63,6 +63,7 @@ export function inputPercent(peak) {
  */
 export function check({ stage, engaged, tuned, sawClip, peak, level }) {
   if (stage >= 3) return { stage, feedback: '' };
+  if (engaged && level === 0) return { stage, feedback: 'LEVEL is at zero. Raise it to 25%.' };
   const percent = inputPercent(peak);
   const pass = [
     engaged,
@@ -132,8 +133,8 @@ export function chain({ band, offsetKhz, peak, gainDb, level, engaged, passbandK
     { id: 'level', name: `LEVEL ${level}%`, status: !engaged ? 'idle' : level >= 20 && level <= 40 ? 'ok' : 'warn',
       now: engaged ? `output at ${level}%` : 'muted until you ENGAGE',
       why: 'LEVEL only sets how loud the OUT jack is. It comes after the ADC, so it cannot fix a clipped or missing signal.' },
-    { id: 'out', name: 'OUT', status: !engaged ? 'idle' : heard && !clipping ? 'ok' : 'warn',
-      now: !engaged ? 'muted' : !heard ? 'only noise' : clipping ? 'distorted beacon' : pass ? (pass.decoded ? 'beacon decoded' : 'carrier heard') : 'clean beacon',
+    { id: 'out', name: 'OUT', status: !engaged || level === 0 ? 'idle' : heard && !clipping ? 'ok' : 'warn',
+      now: !engaged ? 'muted' : level === 0 ? 'silent: raise LEVEL' : !heard ? 'only noise' : clipping ? 'distorted beacon' : pass ? (pass.decoded ? 'beacon decoded' : 'carrier heard') : 'clean beacon',
       why: 'The ¼ inch jack sends the sound to an amplifier or a computer. ENGAGE turns it on.' },
   ];
   return blocks;

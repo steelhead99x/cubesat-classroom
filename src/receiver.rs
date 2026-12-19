@@ -242,6 +242,10 @@ pub(crate) struct Publisher {
 impl Publisher {
     pub(crate) fn new(station: &str) -> Result<Self> {
         ensure!(
+            station != "simulator",
+            "the station name `simulator` is reserved for practice mode"
+        );
+        ensure!(
             valid_station(station),
             "--station must be 1–40 lower-case letters, digits and hyphens, like `room-12`; use a nickname, not a name or address"
         );
@@ -405,7 +409,7 @@ impl Scenario {
             frequency_hz: Some(tuned_hz),
             level_dbfs: Some(round1(dbfs)),
             level_db_rel: None,
-            elevation_deg: Some(round1(geo.elevation_deg)),
+            elevation_deg: in_view.then(|| round1(geo.elevation_deg)),
             sensors,
             receiver: Some(self.source),
             band: Some(self.band),
@@ -417,7 +421,7 @@ impl Scenario {
             clipping: Some(clipping),
             doppler_hz: Some(round1(doppler_hz)),
             offset_hz: Some(round1(received_hz - tuned_hz as f64)),
-            range_km: Some(round1(geo.range_km)),
+            range_km: in_view.then(|| round1(geo.range_km)),
             pass_s: Some(round1(pass_s)),
         }
     }
@@ -545,6 +549,10 @@ impl SimArgs {
         ensure!(
             (1.0..=90.0).contains(&self.max_elevation_deg),
             "highest elevation must be 1–90 degrees"
+        );
+        ensure!(
+            self.level_at_1000km_dbfs.is_finite(),
+            "--level-at-1000km-dbfs must be finite"
         );
         let max_gain = self.source.max_gain_db();
         ensure!(
@@ -841,16 +849,50 @@ pub(crate) async fn bridge(args: BridgeArgs) -> Result<()> {
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
     std::thread::spawn(move || {
         use std::io::BufRead;
-        for line in std::io::stdin().lock().lines() {
-            let Ok(line) = line else { break };
-            if tx.blocking_send((line, unix_ms().ok())).is_err() {
+        use std::io::Read;
+        let mut input = std::io::stdin().lock();
+        let mut bytes = Vec::new();
+        const MAX_ROW: usize = 1024 * 1024;
+        loop {
+            bytes.clear();
+            let result = input
+                .by_ref()
+                .take((MAX_ROW + 1) as u64)
+                .read_until(b'\n', &mut bytes)
+                .and_then(|n| {
+                    if n > MAX_ROW && !bytes.ends_with(b"\n") {
+                        input.skip_until(b'\n')?;
+                    }
+                    Ok(n)
+                });
+            match result {
+                Ok(0) => break,
+                Err(err) => {
+                    let _ = tx.blocking_send(Err(err));
+                    break;
+                }
+                Ok(n) if n > MAX_ROW => {
+                    eprintln!("Skipping oversized rtl_power row");
+                    continue;
+                }
+                _ => {}
+            }
+            let Ok(line) = std::str::from_utf8(&bytes) else {
+                eprintln!("Skipping invalid UTF-8 rtl_power row");
+                continue;
+            };
+            if tx
+                .blocking_send(Ok((line.trim_end().to_owned(), unix_ms().ok())))
+                .is_err()
+            {
                 break;
             }
         }
     });
     let mut sequence = 0;
     let Some(relay) = args.relay.clone() else {
-        while let Some((line, received)) = rx.recv().await {
+        while let Some(row) = rx.recv().await {
+            let (line, received) = row?;
             if let Some(stats) =
                 from_rtl_power(&line, &args, &publisher, sequence, &time_zone, received)
             {
@@ -881,7 +923,8 @@ pub(crate) async fn bridge(args: BridgeArgs) -> Result<()> {
     loop {
         tokio::select! {
             line = rx.recv() => {
-                let Some((line, received)) = line else { bail!("rtl_power input ended") };
+                let Some(row) = line else { bail!("rtl_power input ended") };
+                let (line,received)=row?;
                 let Some(stats) = from_rtl_power(&line, &args, &publisher, sequence, &time_zone, received) else { continue };
                 sequence += 1;
                 let mut group = track.append_group()?;
@@ -920,7 +963,9 @@ pub(crate) async fn read(args: ReadArgs) -> Result<()> {
             let mut sub = broadcast.track(STATS_TRACK)?.subscribe(None).await?;
             while let Some(mut group) = sub.recv_group().await? {
                 if let Some(frame) = group.read_frame().await? {
-                    let stats = parse(&frame.payload)?;
+                    let Ok(stats) = parse(&frame.payload) else {
+                        continue;
+                    };
                     if fresh(&stats, unix_ms()?, &limits) {
                         return Ok(stats);
                     }
@@ -929,7 +974,7 @@ pub(crate) async fn read(args: ReadArgs) -> Result<()> {
             bail!("track ended without a fresh reading")
         })
         .await
-        .context("no fresh reading before timeout")?
+        .context("no valid, fresh reading before timeout")?
     })
     .await?;
     println!("{}", describe(&stats));
@@ -953,6 +998,9 @@ pub(crate) fn describe(s: &Stats) -> String {
         None => "station",
     };
     let sky = match (s.contact, s.elevation_deg, s.range_km, s.doppler_hz) {
+        (Contact::Idle, ..) if s.provenance == Provenance::DeskSimulation && s.pass_s.is_some() => {
+            "satellite below the horizon".to_string()
+        }
         (Contact::Idle, Some(_), ..) => "satellite below the horizon".to_string(),
         (_, Some(el), Some(range), Some(doppler)) => {
             format!("elevation {el:.1}°, range {range:.0} km, Doppler {doppler:+.0} Hz")
@@ -1202,6 +1250,7 @@ mod tests {
         for bad in ["", "-home", "home-", "Room12", "my school", &"a".repeat(41)] {
             assert!(!valid_station(bad), "{bad}");
         }
+        assert!(Publisher::new("simulator").is_err());
         let id = session_id(1_795_804_205_120, 4242);
         assert_eq!(id.len(), 12);
         assert!(

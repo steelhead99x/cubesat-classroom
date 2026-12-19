@@ -161,3 +161,12 @@ test('bench completion follows the whole percentage shown on the meter', () => {
     assert.equal(check({ stage: 2, engaged: true, tuned: true, sawClip: true, peak, level: 25 }).stage, stage);
   }
 });
+
+test('LEVEL zero silences OUT and counts no heard or decoded time', () => {
+  const quiet = { engaged: true, level: 0, inView: true, heard: true, decoded: true, dt: 3 };
+  assert.deepEqual(score([quiet]), { heard: 0, decoded: 0 });
+  assert.deepEqual(score([quiet, { ...quiet, level: 1, dt: 1 }]), { heard: 25, decoded: 25 });
+  assert.equal(passDebrief([quiet]).part, 'level');
+  const out = chain({ ...quiet, band: '2', peak: 0.6, offsetKhz: 0, gainDb: 13 }).find(b => b.id === 'out');
+  assert.match(out.now, /raise LEVEL/);
+});

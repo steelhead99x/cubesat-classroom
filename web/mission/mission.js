@@ -13,6 +13,9 @@ let lastFaults = new Map();
 let lastPhase = '';
 let lastLog = '';
 let lastPhoto = 0;
+let photoRequest = null;
+let photoUrl = null;
+let photoRetryAt = 0;
 let sound = sessionStorage.getItem('mc.sound') !== 'off';
 let audio;
 
@@ -50,8 +53,61 @@ async function api(path, body) {
   return r;
 }
 
-async function act(action, value) {
-  const r = await api('/api/act', { role: role === 'all' ? actorFor(action) : role, action, value: value ?? null });
+// Use the same crew-code header as the console. An <img src> request cannot
+// include it. Ignore late responses from an earlier pass or an older photo.
+function updatePhoto({ version, state }) {
+  if (!version) {
+    lastPhoto = 0;
+    photoRequest = null;
+    photoRetryAt = 0;
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = null;
+    $('photo').removeAttribute('src');
+    $('photo').hidden = true;
+    $('photoEmpty').hidden = false;
+    return;
+  }
+  if (state !== 'done' || version === lastPhoto || photoRequest?.version === version || Date.now() < photoRetryAt) return;
+  const request = { version };
+  photoRequest = request;
+  loadPhoto(request);
+}
+
+async function loadPhoto(request) {
+  let url;
+  try {
+    const response = await api(`/api/photo.jpg?v=${request.version}`);
+    if (!response.ok || photoRequest !== request) return;
+    url = URL.createObjectURL(await response.blob());
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (photoRequest !== request) return;
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = url;
+    url = null;
+    $('photo').src = photoUrl;
+    $('photo').hidden = false;
+    $('photoEmpty').hidden = true;
+    lastPhoto = request.version;
+    const box = $('photo').parentElement;
+    box.classList.remove('shot');
+    void box.offsetWidth;
+    box.classList.add('shot');
+    sfx.shutter();
+  } catch {
+    // A later poll retries a dropped or incomplete JPEG.
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+    if (photoRequest === request) {
+      photoRequest = null;
+      photoRetryAt = lastPhoto === request.version ? 0 : Date.now() + 2000;
+    }
+  }
+}
+
+async function act(action, value, faultId) {
+  const r = await api('/api/act', { role: role === 'all' ? actorFor(action) : role, action, value: value ?? null, fault_id: faultId });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { flashMessage(j.message || 'Refused.', 'wait'); sfx.bad(); }
   else if (j.message) { flashMessage(j.message, 'ok'); sfx.click(); }
@@ -127,6 +183,7 @@ document.addEventListener('click', e => {
   if (!b || b.hasAttribute('data-hold') || b.disabled) return;
   let value = b.dataset.value !== undefined ? Number(b.dataset.value) : undefined;
   if (b.dataset.act === 'start') value = pickedLevel ?? s?.level ?? 0;
+  if (b.dataset.act === 'go' || b.dataset.act === 'nogo') value = s?.go?.id;
   act(b.dataset.act, value);
 });
 for (const b of document.querySelectorAll('[data-hold]')) {
@@ -338,7 +395,7 @@ function render() {
       const row = document.createElement('div'); row.className = 'assign';
       for (const [label, v] of [['Comms', 1], ['Power', 2], ['Payload', 3]]) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-        b.addEventListener('click', () => act('assign', v)); row.append(b);
+        b.addEventListener('click', () => act('assign', v, f.id)); row.append(b);
       }
       card.append(row);
     } else {
@@ -354,7 +411,7 @@ function render() {
   $('prompts').replaceChildren(...s.prompts.map(t => { const p = document.createElement('p'); p.textContent = t; return p; }));
   $('gBatt').textContent = `${s.power.soc.toFixed(0)}%`;
   $('gSpin').textContent = `${s.spin.toFixed(1)}°/s`;
-  $('gSci').textContent = `${s.science.filter(x => x.done).length}/${s.science.length} + ${s.photo.state === 'done' ? 'photo' : 'no photo'}`;
+  $('gSci').textContent = `${s.science.filter(x => x.done).length}/${s.science.length} + ${s.photo.version ? 'photo' : 'no photo'}`;
   $('gMode').textContent = s.power.safe ? 'SAFE' : 'NOMINAL';
 
   // station fault cards
@@ -410,16 +467,10 @@ function render() {
   $('tLight').textContent = t.light_lux == null ? (t.seq ? 'missing' : '—') : `${t.light_lux} lx`;
   $('tPress').textContent = fmt(t.pressure_hpa, 1, 'hPa');
   $('teleAge').textContent = t.age == null ? 'No telemetry yet' : `Reading #${t.seq} · ${t.age < 1.5 ? 'fresh' : `${t.age.toFixed(0)} s old`} · ${s.source}`;
-  if (s.photo.version !== lastPhoto && s.photo.state === 'done') {
-    lastPhoto = s.photo.version;
-    $('photo').src = `/api/photo.jpg?v=${s.photo.version}`;
-    $('photo').hidden = false; $('photoEmpty').hidden = true;
-    const box = $('photo').parentElement; box.classList.remove('shot'); void box.offsetWidth; box.classList.add('shot');
-    sfx.shutter();
-  }
-  if (!s.photo.version) { $('photo').hidden = true; $('photoEmpty').hidden = false; }
+  updatePhoto(s.photo);
   $('photoEmpty').textContent = { none: s.camera === false ? 'This board has no camera' : 'No photo yet', taking: 'Shutter…', downlinking: 'Downlinking…' }[s.photo.state] ?? 'No photo yet';
-  $('photoNote').textContent = s.photo.verdict || (s.over_target ? 'The target is under the FlatSat now.' : 'The target crosses during the purple part of the pass.');
+  const photoNote = [s.photo.verdict, s.photo.attempt_error].filter(Boolean).join(' ');
+  $('photoNote').textContent = photoNote || (s.over_target ? 'The target is under the FlatSat now.' : 'The target crosses during the purple part of the pass.');
 
   // log
   const log = $('log');

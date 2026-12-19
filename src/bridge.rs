@@ -138,14 +138,15 @@ pub(crate) fn parse_mapping(spec: &str) -> Result<Mapping> {
     })
 }
 
-fn read_mapping(m: &Mapping, limit: Duration) -> Result<i64> {
+fn read_mapping(m: &Mapping, limit: Duration) -> Result<(i64, std::time::SystemTime)> {
     let mut file = fs::File::open(&m.path)?;
-    if !m.path.starts_with("/sys") && !m.path.starts_with("/proc") {
-        ensure!(
-            file.metadata()?.modified()?.elapsed()? <= limit,
-            "mapped sample expired"
-        );
-    }
+    let captured = if !m.path.starts_with("/sys") && !m.path.starts_with("/proc") {
+        let modified = file.metadata()?.modified()?;
+        ensure!(modified.elapsed()? <= limit, "mapped sample expired");
+        modified
+    } else {
+        std::time::SystemTime::now()
+    };
     let mut text = String::new();
     file.read_to_string(&mut text)?;
     let raw: f64 = text
@@ -166,28 +167,50 @@ fn read_mapping(m: &Mapping, limit: Duration) -> Result<i64> {
         m.field.min,
         m.field.max
     );
-    Ok(value)
+    Ok((value, captured))
 }
 
 /// Writes values atomically and removes them once they go stale.
+const OUTBOX_LOCK: &str = ".bridge.lock";
+
 pub(crate) struct Outbox {
+    _lock: fs::File,
     dir: PathBuf,
     stale_after: Duration,
     updated: HashMap<&'static str, Instant>,
 }
 
 impl Outbox {
-    /// Creates the folder and removes any sensor files left by an earlier run,
-    /// so the station never reads a value this bridge did not just write.
-    pub fn new(dir: PathBuf, stale_after: Duration) -> Result<Self> {
-        fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+    fn lock(dir: &Path) -> Result<fs::File> {
+        fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+        let lock = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join(OUTBOX_LOCK))
+            .with_context(|| format!("open bridge lock in {}", dir.display()))?;
+        // Keep the lock file in place so every writer locks the same file.
+        // The open handle stays locked until after Drop clears the sensor files.
+        lock.try_lock()
+            .with_context(|| format!("lock {} for exclusive sensor output", dir.display()))?;
+        Ok(lock)
+    }
+
+    fn start(dir: PathBuf, stale_after: Duration, lock: fs::File) -> Self {
         let outbox = Self {
+            _lock: lock,
             dir,
             stale_after,
             updated: HashMap::new(),
         };
         outbox.clear();
-        Ok(outbox)
+        outbox
+    }
+
+    #[cfg(test)]
+    fn new(dir: PathBuf, stale_after: Duration) -> Result<Self> {
+        let lock = Self::lock(&dir)?;
+        Ok(Self::start(dir, stale_after, lock))
     }
 
     fn clear(&self) {
@@ -197,7 +220,13 @@ impl Outbox {
         }
     }
 
-    pub fn write(&mut self, field: Field, value: i64, now: Instant) -> Result<()> {
+    pub fn write(
+        &mut self,
+        field: Field,
+        value: i64,
+        now: Instant,
+        captured: std::time::SystemTime,
+    ) -> Result<()> {
         let target = self.dir.join(field.file);
         let temp = self.dir.join(format!(".{}.tmp", field.file));
         // Create the temporary file fresh, never through an existing file or a planted
@@ -210,6 +239,7 @@ impl Outbox {
             .with_context(|| format!("create {}", temp.display()))?;
         file.write_all(format!("{value}\n").as_bytes())
             .with_context(|| format!("write {}", temp.display()))?;
+        file.set_modified(captured)?;
         drop(file);
         fs::rename(&temp, &target).with_context(|| format!("replace {}", target.display()))?;
         self.updated.insert(field.file, now);
@@ -262,6 +292,47 @@ pub(crate) struct BridgeArgs {
     pub poll_ms: u64,
 }
 
+/// Check names before opening a recovery log (which can repair a torn line)
+/// or removing old outputs. A symlink can name a future, still missing output.
+fn protect_inputs<'a>(out: &Path, paths: impl Iterator<Item = &'a Path>) -> Result<()> {
+    fs::create_dir_all(out)?;
+    let dir = out.canonicalize()?;
+    let managed = FIELDS
+        .iter()
+        .flat_map(|f| [dir.join(f.file), dir.join(format!(".{}.tmp", f.file))])
+        .chain(std::iter::once(dir.join(OUTBOX_LOCK)))
+        .collect::<Vec<_>>();
+    for source in paths {
+        let mut path = std::path::absolute(source)?;
+        for depth in 0..=40 {
+            let Some(parent) = path.parent() else { break };
+            let parent = match parent.canonicalize() {
+                Ok(p) => p,
+                // A mapped sensor may be installed after the bridge starts.
+                Err(e) if e.kind() == io::ErrorKind::NotFound => break,
+                Err(e) => return Err(e.into()),
+            };
+            let Some(name) = path.file_name() else { break };
+            let candidate = parent.join(name);
+            ensure!(
+                !managed.contains(&candidate),
+                "{} conflicts with a managed sensor output",
+                source.display()
+            );
+            match fs::symlink_metadata(&candidate) {
+                Ok(m) if m.is_symlink() => {
+                    ensure!(depth < 40, "too many links in {}", source.display());
+                    path = parent.join(fs::read_link(&candidate)?);
+                }
+                Ok(_) => break,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => break,
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn run(args: BridgeArgs, stop: &AtomicBool) -> Result<()> {
     let maps = args
         .maps
@@ -273,20 +344,33 @@ pub(crate) fn run(args: BridgeArgs, stop: &AtomicBool) -> Result<()> {
             "give --input (a serial device, a file or - for standard input) or at least one --map"
         );
     }
-    let mut outbox = Outbox::new(args.out.clone(), Duration::from_secs(args.stale_secs))?;
-    eprintln!(
-        "Writing sensor files to {}. Press Ctrl+C to stop.",
-        args.out.display()
-    );
-
-    let mut receiver = match (&args.rec_log, &args.input) {
+    let ack = match (&args.rec_log, &args.input) {
         (None, _) => None,
         (Some(_), None) => bail!("--rec-log needs --input, the CubeSat's serial device"),
         (Some(_), Some(p)) if p == Path::new("-") => {
             bail!("--rec-log needs --input to be the serial device, not standard input")
         }
-        (Some(log), Some(dev)) => Some(RecLog::open(log, dev)?),
+        (Some(_), Some(dev)) => Some(RecLog::open_terminal(dev)?),
     };
+    let sources = args
+        .input
+        .iter()
+        .filter(|p| *p != Path::new("-"))
+        .chain(args.rec_log.iter())
+        .chain(maps.iter().map(|m| &m.path));
+    protect_inputs(&args.out, sources.map(PathBuf::as_path))?;
+    let lock = Outbox::lock(&args.out)?;
+    let mut receiver = args
+        .rec_log
+        .as_ref()
+        .zip(ack)
+        .map(|(log, ack)| RecLog::open_log(log, ack, maps.iter().map(|m| m.path.as_path())))
+        .transpose()?;
+    let mut outbox = Outbox::start(args.out.clone(), Duration::from_secs(args.stale_secs), lock);
+    eprintln!(
+        "Writing sensor files to {}. Press Ctrl+C to stop.",
+        args.out.display()
+    );
     let lines = args.input.map(spawn_reader).transpose()?;
     let poll = Duration::from_millis(args.poll_ms.max(100));
     let mut next_poll = Instant::now();
@@ -297,8 +381,15 @@ pub(crate) fn run(args: BridgeArgs, stop: &AtomicBool) -> Result<()> {
         if !maps.is_empty() && now >= next_poll {
             for m in &maps {
                 match read_mapping(m, outbox.stale_after) {
-                    Ok(v) => {
-                        write_or_warn(&mut outbox, m.field, v, now);
+                    Ok((v, captured)) => {
+                        if let Err(e) = outbox.write(
+                            m.field,
+                            v,
+                            Instant::now() - captured.elapsed().unwrap_or_default(),
+                            captured,
+                        ) {
+                            eprintln!("Could not write {}: {e:#}", m.field.file);
+                        }
                         reported.remove(m.field.key);
                     }
                     Err(e) => {
@@ -312,18 +403,26 @@ pub(crate) fn run(args: BridgeArgs, stop: &AtomicBool) -> Result<()> {
         }
         if let Some(rx) = &lines {
             match rx.recv_timeout(Duration::from_millis(200)) {
-                Ok(Ok(line)) => {
+                Ok(Ok(sample)) => {
+                    let line = sample.line;
                     if let Some(r) = receiver.as_mut()
                         && let Err(e) = r.handle(&line)
                     {
                         eprintln!("Stored reading not acknowledged: {e:#}");
+                    }
+                    // Stored readings above still need durable recording even after a delay.
+                    if sample.arrived.elapsed() > outbox.stale_after {
+                        outbox.expire(Instant::now());
+                        continue;
                     }
                     let (values, problems) = parse_line(&line);
                     for p in problems {
                         eprintln!("Skipped: {p}");
                     }
                     for (f, v) in values {
-                        write_or_warn(&mut outbox, f, v, Instant::now());
+                        if let Err(e) = outbox.write(f, v, sample.arrived, sample.captured) {
+                            eprintln!("Could not write {}: {e:#}", f.file);
+                        }
                     }
                 }
                 Ok(Err(e)) => bail!("input closed: {e}"),
@@ -371,6 +470,11 @@ pub(crate) fn rec_seq(line: &str) -> Option<u32> {
     let mut fields = line.strip_prefix("REC ")?.split(' ').peekable();
     let seq: u32 = int(take(&mut fields, "seq")?)?;
     int::<u32>(take(&mut fields, "t_ms")?)?;
+    if let Some(session) = take(&mut fields, "session")
+        && (session.len() != 16 || !session.bytes().all(|byte| byte.is_ascii_hexdigit()))
+    {
+        return None;
+    }
     if let Some(v) = take(&mut fields, "temp_mc") {
         int::<i32>(v)?;
     }
@@ -384,6 +488,46 @@ pub(crate) fn rec_seq(line: &str) -> Option<u32> {
     fields.next().is_none().then_some(seq)
 }
 
+/// A torn line can stop inside its last key or value. Try completing just that
+/// field and any required fields, then let the normal parser validate the result.
+fn recognizable_rec_tail(tail: &str, has_saved_records: bool) -> bool {
+    const HEADER: &str = "REC seq=";
+    if HEADER.starts_with(tail) {
+        return has_saved_records;
+    }
+    if !tail.starts_with(HEADER) {
+        return false;
+    }
+    let (before, last) = tail.rsplit_once(' ').expect("REC header contains a space");
+    let examples = [
+        "seq=0",
+        "t_ms=0",
+        "session=0000000000000000",
+        "temp_mc=0",
+        "volt_mv=0",
+        "pressure_pa=0",
+        "light_clear=0",
+    ];
+    let mut completions = vec![last.to_owned(), format!("{last}0")];
+    completions.extend(
+        examples
+            .into_iter()
+            .filter(|key| key.starts_with(last))
+            .map(str::to_owned),
+    );
+    if let Some(session) = last.strip_prefix("session=")
+        && session.len() < 16
+        && session.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        completions.push(format!("{last}{}", "0".repeat(16 - session.len())));
+    }
+    completions.iter().any(|field| {
+        ["", " volt_mv=0", " t_ms=0 volt_mv=0"]
+            .iter()
+            .any(|suffix| rec_seq(&format!("{before} {field}{suffix}")).is_some())
+    })
+}
+
 /// Saves stored readings and acknowledges them to the CubeSat (see the module docs).
 pub(crate) struct RecLog<L: Write, A: Write> {
     log: L,
@@ -394,13 +538,61 @@ pub(crate) struct RecLog<L: Write, A: Write> {
 }
 
 impl RecLog<fs::File, fs::File> {
-    fn open(log: &Path, device: &Path) -> Result<Self> {
+    fn open_terminal(device: &Path) -> Result<fs::File> {
+        use std::io::IsTerminal;
+        let ack = fs::OpenOptions::new()
+            .write(true)
+            .open(device)
+            .with_context(|| format!("open {} for writing acknowledgments", device.display()))?;
+        ensure!(ack.is_terminal(), "--rec-log requires a serial terminal");
+        Ok(ack)
+    }
+
+    fn open_log<'a>(
+        log: &Path,
+        ack: fs::File,
+        inputs: impl Iterator<Item = &'a Path>,
+    ) -> Result<Self> {
+        match fs::metadata(log) {
+            Ok(meta) => ensure!(meta.is_file(), "{} is not a regular file", log.display()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| format!("inspect {}", log.display())),
+        }
         let mut file = fs::OpenOptions::new()
             .create(true)
             .read(true)
             .append(true)
             .open(log)
             .with_context(|| format!("open {}", log.display()))?;
+        ensure!(
+            file.metadata()?.is_file(),
+            "{} is not a regular file",
+            log.display()
+        );
+        let log_id = same_file::Handle::from_file(file.try_clone()?)?;
+        for input in inputs {
+            match fs::metadata(input) {
+                Ok(meta) if meta.is_file() => {
+                    let input_id = same_file::Handle::from_path(input)
+                        .with_context(|| format!("inspect mapped input {}", input.display()))?;
+                    ensure!(
+                        input_id != log_id,
+                        "{} also names mapped input {}",
+                        log.display(),
+                        input.display()
+                    );
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    return Err(e)
+                        .with_context(|| format!("inspect mapped input {}", input.display()));
+                }
+            }
+        }
+        // Hold the lock on this open file for recovery and every subsequent append.
+        file.try_lock()
+            .with_context(|| format!("lock {} for exclusive recording", log.display()))?;
         let mut contents = Vec::new();
         file.read_to_end(&mut contents)
             .with_context(|| format!("read {}", log.display()))?;
@@ -408,25 +600,32 @@ impl RecLog<fs::File, fs::File> {
             .iter()
             .rposition(|&byte| byte == b'\n')
             .map_or(0, |i| i + 1);
+        let complete = std::str::from_utf8(&contents[..end])
+            .with_context(|| format!("invalid stored readings in {}", log.display()))?;
+        let mut saved = HashSet::new();
+        for line in complete.lines() {
+            ensure!(
+                rec_seq(line).is_some(),
+                "{} contains a line that is not a stored reading",
+                log.display()
+            );
+            saved.insert(line.to_owned());
+        }
         if end < contents.len() {
-            // The last write did not finish. Keep complete lines and let the board retry.
+            let tail = std::str::from_utf8(&contents[end..])
+                .with_context(|| format!("invalid final line in {}", log.display()))?;
+            ensure!(
+                recognizable_rec_tail(tail, !saved.is_empty()),
+                "{} has an unrecognized final line; no bytes were removed",
+                log.display()
+            );
+            // Keep complete records and let the board retry the interrupted append.
             file.set_len(end as u64).with_context(|| {
                 format!("remove the incomplete final line in {}", log.display())
             })?;
         }
         file.sync_data()
             .with_context(|| format!("sync {}", log.display()))?;
-        let saved = contents[..end]
-            .split(|&byte| byte == b'\n')
-            .filter_map(|line| std::str::from_utf8(line).ok())
-            .map(|line| line.trim_end_matches('\r'))
-            .filter(|line| rec_seq(line).is_some())
-            .map(str::to_string)
-            .collect();
-        let ack = fs::OpenOptions::new()
-            .write(true)
-            .open(device)
-            .with_context(|| format!("open {} for writing acknowledgments", device.display()))?;
         Ok(Self {
             log: file,
             ack,
@@ -462,15 +661,16 @@ impl<L: Write, A: Write> RecLog<L, A> {
     }
 }
 
-fn write_or_warn(outbox: &mut Outbox, field: Field, value: i64, now: Instant) {
-    if let Err(e) = outbox.write(field, value, now) {
-        eprintln!("Could not write {}: {e:#}", field.file);
-    }
+#[derive(Debug)]
+struct InputLine {
+    line: String,
+    arrived: Instant,
+    captured: std::time::SystemTime,
 }
 
 const MAX_LINE: usize = 1024;
 
-fn spawn_reader(path: PathBuf) -> Result<mpsc::Receiver<io::Result<String>>> {
+fn spawn_reader(path: PathBuf) -> Result<mpsc::Receiver<io::Result<InputLine>>> {
     let reader: Box<dyn BufRead + Send> = if path == Path::new("-") {
         Box::new(BufReader::new(io::stdin()))
     } else {
@@ -516,6 +716,11 @@ fn spawn_reader(path: PathBuf) -> Result<mpsc::Receiver<io::Result<String>>> {
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 Err(e) => Err(e),
             };
+            let msg = msg.map(|line| InputLine {
+                line,
+                arrived: Instant::now(),
+                captured: std::time::SystemTime::now(),
+            });
             let end = msg.is_err();
             if tx.send(msg).is_err() || end {
                 return;
@@ -576,6 +781,30 @@ mod tests {
     }
 
     #[test]
+    fn identical_readings_from_distinct_sessions_are_saved() {
+        let mut record = RecLog {
+            log: Vec::new(),
+            ack: Vec::new(),
+            saved: HashSet::new(),
+            sync: |_| Ok(()),
+            append_failed: false,
+        };
+        let first = "REC seq=7 t_ms=700 session=aaaaaaaaaaaaaaaa volt_mv=3300";
+        let second = "REC seq=7 t_ms=700 session=bbbbbbbbbbbbbbbb volt_mv=3300";
+        for line in [first, first, second] {
+            record.handle(line).unwrap();
+        }
+        assert_eq!(
+            String::from_utf8(record.log).unwrap(),
+            format!("{first}\n{second}\n")
+        );
+        assert_eq!(
+            String::from_utf8(record.ack).unwrap(),
+            "RECACK 7\r\n".repeat(3)
+        );
+    }
+
+    #[test]
     fn only_complete_stored_readings_are_acknowledged() {
         for good in [
             "REC seq=7 t_ms=700 volt_mv=3300",
@@ -614,7 +843,7 @@ mod tests {
         .unwrap();
         let rx = spawn_reader(dir.clone()).unwrap();
         assert_eq!(
-            rx.recv().unwrap().unwrap(),
+            rx.recv().unwrap().unwrap().line,
             "REC seq=1 t_ms=100 volt_mv=3300"
         );
         assert!(
@@ -622,6 +851,115 @@ mod tests {
             "the cut-off line ends the input instead"
         );
         fs::remove_file(dir).unwrap();
+    }
+
+    #[test]
+    fn protects_inputs_before_outbox_cleanup() {
+        let root = std::env::temp_dir().join(format!("csc-paths-{}", std::process::id()));
+        let out = root.join("sensors");
+        fs::create_dir_all(&out).unwrap();
+        for f in FIELDS {
+            for target in [out.join(f.file), out.join(format!(".{}.tmp", f.file))] {
+                assert!(protect_inputs(&out, [target.as_path()].into_iter()).is_err());
+                fs::write(&target, b"keep").unwrap();
+                assert!(protect_inputs(&out, [target.as_path()].into_iter()).is_err());
+                assert_eq!(fs::read(&target).unwrap(), b"keep");
+            }
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("sensors", root.join("alias")).unwrap();
+            std::os::unix::fs::symlink("alias/voltage_mv", root.join("records")).unwrap();
+            assert!(protect_inputs(&out, [root.join("records").as_path()].into_iter()).is_err());
+        }
+        assert!(protect_inputs(&out, [out.join("records.csv").as_path()].into_iter()).is_ok());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn recovery_recognizes_each_prefix_of_a_stored_record() {
+        let line = "REC seq=7 t_ms=700 session=1f2e3d4c5b6a7980 temp_mc=-1000 volt_mv=3300 pressure_pa=101325 light_clear=65535";
+        for end in 1..=line.len() {
+            assert!(
+                recognizable_rec_tail(&line[..end], true),
+                "prefix {:?}",
+                &line[..end]
+            );
+        }
+    }
+
+    #[test]
+    fn recovery_preserves_mapped_inputs_and_foreign_files() {
+        let dir = std::env::temp_dir().join(format!("bridge-rec-preserve-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let input = dir.join("input");
+        let link = dir.join("hard-link");
+        let ack = dir.join("ack");
+        let record = b"REC seq=7 t_ms=700 volt_mv=3300";
+        fs::write(&input, record).unwrap();
+        fs::hard_link(&input, &link).unwrap();
+        for path in [&input, &link] {
+            assert!(
+                RecLog::open_log(
+                    path,
+                    fs::File::create(&ack).unwrap(),
+                    [input.as_path()].into_iter()
+                )
+                .is_err()
+            );
+            assert_eq!(fs::read(&input).unwrap(), record);
+        }
+        #[cfg(unix)]
+        {
+            let symlink = dir.join("symbolic-link");
+            std::os::unix::fs::symlink(&input, &symlink).unwrap();
+            assert!(
+                RecLog::open_log(
+                    &symlink,
+                    fs::File::create(&ack).unwrap(),
+                    [input.as_path()].into_iter()
+                )
+                .is_err()
+            );
+            assert_eq!(fs::read(&input).unwrap(), record);
+        }
+        for bytes in [
+            b"unrelated notes".as_slice(),
+            b"foreign header\nREC seq=7",
+            b"REC seq=7 this is an unrelated note",
+            b"REC seq=7 t_ms=700 volt_mv=3300\nunrelated notes",
+        ] {
+            fs::write(&input, bytes).unwrap();
+            assert!(
+                RecLog::open_log(&input, fs::File::create(&ack).unwrap(), std::iter::empty())
+                    .is_err()
+            );
+            assert_eq!(fs::read(&input).unwrap(), bytes);
+        }
+        assert!(
+            RecLog::open_log(&dir, fs::File::create(&ack).unwrap(), std::iter::empty()).is_err()
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_one_receiver_can_open_a_recording_log() {
+        let dir = std::env::temp_dir().join(format!("bridge-rec-lock-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("records.log");
+        let alias = dir.join("alias.log");
+        let ack = dir.join("ack");
+        let open = |path: &Path| {
+            RecLog::open_log(path, fs::File::create(&ack).unwrap(), std::iter::empty())
+        };
+
+        let receiver = open(&log).unwrap();
+        fs::hard_link(&log, &alias).unwrap();
+        assert!(open(&log).is_err());
+        assert!(open(&alias).is_err());
+        drop(receiver);
+        assert!(open(&alias).is_ok());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -636,7 +974,11 @@ mod tests {
         fs::write(&log, format!("{saved}\nREC seq=8 t_ms=800 volt_mv=32")).unwrap();
         fs::write(&ack, "").unwrap();
 
-        let mut receiver = RecLog::open(&log, &ack).unwrap();
+        assert!(RecLog::open_terminal(&ack).is_err());
+        assert!(fs::read_to_string(&log).unwrap().ends_with("volt_mv=32"));
+        assert!(fs::read(&ack).unwrap().is_empty());
+        let writer = fs::OpenOptions::new().write(true).open(&ack).unwrap();
+        let mut receiver = RecLog::open_log(&log, writer, std::iter::empty()).unwrap();
         receiver.handle(saved).unwrap();
         receiver.handle(retry).unwrap();
         assert_eq!(
@@ -717,7 +1059,8 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let mut out = Outbox::new(dir.clone(), Duration::from_millis(50)).unwrap();
         let start = Instant::now();
-        out.write(FIELDS[0], 21500, start).unwrap();
+        out.write(FIELDS[0], 21500, start, std::time::SystemTime::now())
+            .unwrap();
         assert_eq!(
             fs::read_to_string(dir.join("temperature_mc")).unwrap(),
             "21500\n"
@@ -727,7 +1070,7 @@ mod tests {
         let src = dir.join("kpa");
         fs::write(&src, "101.325\n").unwrap();
         let m = parse_mapping(&format!("pressure_pa={}*1000", src.display())).unwrap();
-        assert_eq!(read_mapping(&m, Duration::from_secs(60)).unwrap(), 101325);
+        assert_eq!(read_mapping(&m, Duration::from_secs(60)).unwrap().0, 101325);
 
         assert!(out.expire(start + Duration::from_millis(10)).is_empty());
         assert_eq!(
@@ -751,9 +1094,24 @@ mod tests {
             !dir.join("light_lux").exists(),
             "old value must not look live"
         );
-        out.write(FIELDS[1], 3900, Instant::now()).unwrap();
+        out.write(
+            FIELDS[1],
+            3900,
+            Instant::now(),
+            std::time::SystemTime::now(),
+        )
+        .unwrap();
+        assert!(Outbox::new(dir.join("."), Duration::from_secs(5)).is_err());
+        assert_eq!(
+            fs::read_to_string(dir.join("voltage_mv")).unwrap(),
+            "3900\n"
+        );
+        let separate = Outbox::new(dir.join("other"), Duration::from_secs(5)).unwrap();
+        drop(separate);
         drop(out);
         assert!(!dir.join("voltage_mv").exists());
+        let restarted = Outbox::new(dir.clone(), Duration::from_secs(5)).unwrap();
+        drop(restarted);
         assert!(
             dir.join("notes.txt").exists(),
             "only sensor files are removed"
@@ -774,7 +1132,7 @@ mod tests {
         let rx = spawn_reader(path).unwrap();
         let lines: Vec<_> = rx.iter().collect();
         let ok: Vec<_> = lines.iter().filter_map(|l| l.as_ref().ok()).collect();
-        assert_eq!(ok.last().unwrap().as_str(), "CSC1 temp_mc=21500");
+        assert_eq!(ok.last().unwrap().line.as_str(), "CSC1 temp_mc=21500");
         assert!(lines.last().unwrap().is_err(), "ends with end of input");
         let _ = fs::remove_dir_all(&dir);
     }
@@ -796,6 +1154,7 @@ mod tests {
             .unwrap()
             .iter()
             .filter_map(Result::ok)
+            .map(|sample| sample.line)
             .collect();
         let values: Vec<i64> = ok
             .iter()

@@ -20,6 +20,8 @@ The Rust version of [`../arduino-cubesat`](../arduino-cubesat/arduino-cubesat.in
 
 ## Stored readings
 
+Upgrade the station bridge before flashing this firmware. New records include a boot session field. Older bridges leave these records unacknowledged. The updated bridge accepts both formats, so keep it installed if you roll the firmware back.
+
 Readings taken out of contact are stored (the newest 64) and sent as `REC` lines once a pass starts, up to 16 at a time. A stored reading is deleted only when the receiver says it kept it: send `RECACK <seq>` with the `seq` from the `REC` line, oldest first. Bytes that leave the board over USB can still be lost (the cable pulled, the terminal closed, the last packet held by the computer), so "sent" never counts as "received". Any reading not acknowledged within 10 seconds, or at the next pass, is sent again, so the receiver may see a `REC` line twice: keep one copy and acknowledge both.
 
 By hand, type `RECACK` for each `REC` line in turn. The station does it for you: `cubesat-classroom sensor-bridge --input /dev/ttyACM0 --rec-log run/stored.csv` saves each `REC` line to the file first, then acknowledges it.

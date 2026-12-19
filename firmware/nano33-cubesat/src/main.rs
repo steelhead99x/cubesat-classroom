@@ -36,6 +36,7 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Ticker, Timer, with_timeout};
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
+use embassy_usb::driver::EndpointError;
 use panic_halt as _;
 use static_cell::StaticCell;
 
@@ -209,7 +210,9 @@ async fn main(spawner: Spawner) {
     static OUTBOX: StaticCell<SerialOut<4096>> = StaticCell::new();
     let out = OUTBOX.init(SerialOut::new());
     Timer::after_millis(60).await;
+    let mut rng = embassy_nrf::rng::Rng::new_blocking(p.RNG);
     let mut mission = Mission::boot(CONFIG, present, reset, now_ms(), rbf.is_low(), out);
+    mission.set_record_session(rng.blocking_next_u64());
 
     let mut sense = || LATEST.lock(Cell::get);
     let mut rail = || LATEST.lock(Cell::get).volt_mv;
@@ -217,14 +220,18 @@ async fn main(spawner: Spawner) {
     let mut rx = [0u8; 64];
     loop {
         main_dog.pet();
-        if serial.dtr() {
+        let mut disconnected = !serial.dtr();
+        if !disconnected {
             match select(serial.read_packet(&mut rx), ticker.next()).await {
                 Either::First(Ok(n)) => {
                     for &b in &rx[..n] {
                         mission.receive(b, now_ms(), &mut sense, &mut rail, out);
                     }
                 }
-                Either::First(Err(_)) => ticker.next().await,
+                Either::First(Err(error)) => {
+                    disconnected = error == EndpointError::Disabled;
+                    ticker.next().await;
+                }
                 Either::Second(()) => mission.poll(now_ms(), rbf.is_low(), &mut sense, out),
             }
         } else {
@@ -239,27 +246,22 @@ async fn main(spawner: Spawner) {
 
         // Send what the mission wrote. With no terminal open, drop it, like a satellite
         // talking to an empty sky; stored readings in it stay stored for the next pass.
-        // If only part goes out (a timeout or a USB error), keep the rest: the next send
-        // resumes from that exact byte on the same connection, so a line is never cut and
-        // started again. Sending never retires a stored reading: only the receiver's
+        // Keep a timed-out tail only on the same connection. A new terminal needs
+        // whole lines. Sending never retires a stored reading: only the receiver's
         // `RECACK <seq>` does, because bytes copied to USB may still never reach anyone.
-        if !serial.dtr() {
-            out.clear();
-            mission.undelivered();
-        } else if !out.is_empty() {
+        disconnected |= !serial.dtr();
+        if !disconnected && !out.is_empty() {
             let mut sent = 0;
             let total = out.pending().len();
             while sent < total {
                 let end = (sent + 64).min(total);
-                let ok = matches!(
-                    with_timeout(
-                        Duration::from_millis(50),
-                        serial.write_packet(&out.pending()[sent..end])
-                    )
-                    .await,
-                    Ok(Ok(()))
-                );
-                if !ok {
+                let result = with_timeout(
+                    Duration::from_millis(50),
+                    serial.write_packet(&out.pending()[sent..end]),
+                )
+                .await;
+                disconnected = !serial.dtr() || matches!(result, Ok(Err(EndpointError::Disabled)));
+                if disconnected || !matches!(result, Ok(Ok(()))) {
                     break;
                 }
                 sent = end;
@@ -267,9 +269,15 @@ async fn main(spawner: Spawner) {
             // A full 64-byte packet tells the computer more is coming, so it may hold
             // the line back. An empty packet ends the transfer.
             if sent == total && sent % 64 == 0 {
-                let _ = with_timeout(Duration::from_millis(50), serial.write_packet(&[])).await;
+                let result =
+                    with_timeout(Duration::from_millis(50), serial.write_packet(&[])).await;
+                disconnected = !serial.dtr() || matches!(result, Ok(Err(EndpointError::Disabled)));
             }
             out.sent(sent);
+        }
+        if disconnected {
+            out.clear();
+            mission.undelivered();
         }
     }
 }
