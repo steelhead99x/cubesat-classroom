@@ -170,6 +170,7 @@ async fn payload(
     relay: Link,
     inputs: Option<SensorInputs>,
     mut contact: watch::Receiver<bool>,
+    freshness: Freshness,
 ) -> Result<()> {
     let origin = moq_tokio::origin::spawn();
     let (_broadcast, replies) = publish(&origin, REPLIES)?;
@@ -214,7 +215,7 @@ async fn payload(
                 if command.action == Action::Sensors {
                     readings += 1;
                     let reading = match &inputs {
-                        Some(inputs) => inputs.sample(readings),
+                        Some(inputs) => inputs.sample(readings, freshness),
                         None => Sample::synthetic(readings),
                     };
                     match reading {
@@ -490,6 +491,7 @@ pub(crate) async fn run(port: u16, sensor_dir: Option<PathBuf>) -> Result<()> {
                 light_lux: dir.join("light_lux"),
             }),
             channel,
+            freshness,
         ),
     ));
 

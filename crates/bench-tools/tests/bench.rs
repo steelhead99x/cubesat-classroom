@@ -204,6 +204,13 @@ fn response_and_stub() {
     let out = output(|o| sweep::stub(98e6, 0.66, Some(0.505), o));
     assert!(out.contains("0.66"), "{out}");
 
+    let original = std::fs::read(&dut).unwrap();
+    let alias = path(&d, "alias.csv");
+    std::fs::hard_link(&dut, &alias).unwrap();
+    for dest in [&dut, &reference, &alias] {
+        refused(|o| sweep::response(&reference, &dut, &[], Some(dest), false, o));
+    }
+    assert_eq!(std::fs::read(&dut).unwrap(), original);
     let csv = path(&d, "resp.csv");
     let _ = output(|o| sweep::response(&reference, &dut, &[], Some(&csv), false, o));
     let saved = std::fs::read_to_string(&csv).unwrap();
@@ -471,6 +478,10 @@ fn record_needs_dc_check_and_working_biast() {
     assert!(!ok && !made && err.contains("--dc-checked"), "{err}");
     let (ok, made, err) = record(&["--dc-checked"]);
     assert!(ok && made, "{err}");
+    std::fs::remove_file(format!("{out}.json")).unwrap();
+    tool("rtl_power", "exit 0");
+    let (ok, made, _) = record(&["--dc-checked"]);
+    assert!(!ok && !made && !std::path::Path::new(&format!("{out}.json")).exists());
     tool("rtl_biast", "echo 'usb_claim_interface error' >&2; exit 1");
     let (ok, made, err) = record(&["--dc-checked"]);
     assert!(

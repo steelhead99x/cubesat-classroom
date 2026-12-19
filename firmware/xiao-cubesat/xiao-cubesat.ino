@@ -656,6 +656,8 @@ void setMode(Mode next, const char *why) {
 }
 
 void acquire(unsigned long now) {
+  lineLen = 0;
+  lineTooLong = false;
   inContact = true;
   contactSince = now;
   Serial.print("EVT AOS stored=");
@@ -668,6 +670,9 @@ void acquire(unsigned long now) {
 }
 
 void loseContact(unsigned long now) {
+  lineLen = 0;
+  lineTooLong = false;
+  downlinkActive = false;
   inContact = false;
   contactSince = now;
 }
@@ -973,7 +978,7 @@ void loop() {
   unsigned long now = millis();
   watchDeploySwitch(now);
   readCommands();
-  stepDownlink();
+  now = millis();  // Inputs may have advanced modeSince or contactSince.
   updateLed(now);
 
   static unsigned long lastScreen = 0;
@@ -1010,6 +1015,7 @@ void loop() {
     else if (!inContact && now - contactSince >= orbitDownMs) acquire(now);
   }
 
+  stepDownlink();
   if (now - lastSample >= periodMs) {
     lastSample = now;
     last = takeSample(now);

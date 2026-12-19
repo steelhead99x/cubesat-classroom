@@ -173,8 +173,8 @@ const STORED_BATCH: usize = 16;
 /// How long a sent batch of stored readings waits for the receiver's `RECACK`s before it is
 /// sent again.
 const ACK_WAIT_MS: u32 = 10_000;
-/// The longest REC line, with room to spare.
-const REC_LINE: usize = 128;
+/// One complete downlink line, including the longest CSC1 with all sensors.
+const OUTPUT_LINE: usize = 512;
 const LINE: usize = 72;
 const RECENT: usize = 8;
 /// Brightest reference CAL accepts: full sunlight is about 120 000 lux. The cap also
@@ -193,6 +193,7 @@ struct Frame {
 
 /// The whole spacecraft state.
 pub struct Mission {
+    record_session: Option<u64>,
     config: Config,
     present: Present,
     reset: ResetCause,
@@ -244,7 +245,9 @@ impl Mission {
         inhibit_installed: bool,
         out: &mut impl Write,
     ) -> Self {
+        let out = &mut WholeLines::new(out);
         let mut m = Self {
+            record_session: None,
             config,
             present,
             reset,
@@ -351,6 +354,7 @@ impl Mission {
         sense: &mut impl FnMut() -> Readings,
         out: &mut impl Write,
     ) {
+        let out = &mut WholeLines::new(out);
         self.watch_inhibit(now, inhibit_installed, out);
         match self.mode {
             Mode::Inhibited => {
@@ -452,16 +456,20 @@ impl Mission {
                 let mut text = [0u8; LINE];
                 let len = self.line_len;
                 text[..len].copy_from_slice(&self.line[..len]);
-                self.handle_line(&text[..len], now, sense, rail_mv, out);
+                self.handle_line(&text[..len], now, sense, rail_mv, &mut WholeLines::new(out));
             }
-            self.line_len = 0;
-            self.line_too_long = false;
+            self.discard_command();
         } else if self.line_len < LINE - 1 {
             self.line[self.line_len] = byte;
             self.line_len += 1;
         } else {
             self.line_too_long = true;
         }
+    }
+
+    fn discard_command(&mut self) {
+        self.line_len = 0;
+        self.line_too_long = false;
     }
 
     /// Status light for this moment.
@@ -513,6 +521,10 @@ impl Mission {
         if next == self.mode {
             return;
         }
+        // A command must arrive entirely within a single deployment.
+        if matches!(next, Mode::Inhibited | Mode::Deploying) || self.mode == Mode::Deploying {
+            self.discard_command();
+        }
         self.mode = next;
         self.mode_since = now;
         self.period_ms = if next == Mode::Safe {
@@ -526,6 +538,9 @@ impl Mission {
             self.in_contact = true;
             self.orbit_up_ms = 0;
             self.orbit_down_ms = 0;
+            self.store_head = 0;
+            self.in_flight = 0;
+            self.in_flight_since = now;
             self.store_count = 0;
             self.store_dropped = 0;
         }
@@ -611,12 +626,17 @@ impl Mission {
         }
     }
 
+    /// Set the board's per-boot identifier before it sends stored readings.
+    pub fn set_record_session(&mut self, session: u64) {
+        self.record_session = Some(session);
+    }
+
     /// Write up to [`STORED_BATCH`] stored readings, oldest first, each as one whole REC
     /// line. They stay stored, marked in flight, until the receiver acknowledges each one
     /// with `RECACK <seq>`: text leaving the board is not proof that anyone kept it. A batch
     /// with readings still unacknowledged after [`ACK_WAIT_MS`] is sent again, and
     /// [`Mission::undelivered`] sends it again on the next poll.
-    fn send_stored(&mut self, now: u32, out: &mut impl Write) {
+    fn send_stored(&mut self, now: u32, out: &mut WholeLines<'_, impl Write>) {
         if self.in_flight > 0 {
             if since(now, self.in_flight_since) < ACK_WAIT_MS {
                 return;
@@ -626,8 +646,7 @@ impl Mission {
         let first = self.oldest();
         while self.in_flight < STORED_BATCH.min(self.store_count) {
             let f = self.store[(first + self.in_flight) % STORE];
-            let mut line = LineBuf::new();
-            if rec_line(&f, &mut line).is_err() || out.write_str(line.as_str()).is_err() {
+            if rec_line(&f, self.record_session, out).is_err() {
                 break;
             }
             self.in_flight += 1;
@@ -647,7 +666,8 @@ impl Mission {
             nak(out, id, "RECACK", "use RECACK <seq> from a REC line");
             return;
         };
-        let front = (self.in_flight > 0).then(|| self.store[self.oldest()].seq);
+        let front =
+            (self.store_count > 0 && self.in_flight > 0).then(|| self.store[self.oldest()].seq);
         if front == Some(seq) {
             self.store_count -= 1;
             self.in_flight -= 1;
@@ -659,13 +679,15 @@ impl Mission {
         let _ = write!(out, " stored={}\r\n", self.store_count);
     }
 
-    /// The output was not sent (no terminal open, or a send failed): stored readings in it
-    /// stay stored and go out again on the next poll.
+    /// The terminal disconnected. Drop incomplete input and requeue unacknowledged
+    /// readings. A transient write timeout on the same connection just resumes the send.
     pub fn undelivered(&mut self) {
+        self.discard_command();
         self.in_flight = 0;
     }
 
-    fn acquire(&mut self, now: u32, out: &mut impl Write) {
+    fn acquire(&mut self, now: u32, out: &mut WholeLines<'_, impl Write>) {
+        self.discard_command();
         self.in_contact = true;
         self.in_flight = 0; // a new pass sends anything unacknowledged again
         self.contact_since = now;
@@ -688,6 +710,7 @@ impl Mission {
 
     fn lose_contact(&mut self, now: u32) {
         // Nothing is sent: the satellite is out of range of the ground station.
+        self.discard_command();
         self.in_contact = false;
         self.contact_since = now;
     }
@@ -720,7 +743,7 @@ impl Mission {
         now: u32,
         sense: &mut impl FnMut() -> Readings,
         rail_mv: &mut impl FnMut() -> i32,
-        out: &mut impl Write,
+        out: &mut WholeLines<'_, impl Write>,
     ) {
         let mut upper = [0u8; LINE];
         for (u, b) in upper.iter_mut().zip(raw) {
@@ -977,8 +1000,11 @@ fn write_e5(out: &mut impl Write, v: u64) {
     let _ = write!(out, "{}.{:05}", v / 100_000, v % 100_000);
 }
 
-fn rec_line(f: &Frame, out: &mut impl Write) -> core::fmt::Result {
+fn rec_line(f: &Frame, session: Option<u64>, out: &mut impl Write) -> core::fmt::Result {
     write!(out, "REC seq={} t_ms={}", f.seq, f.t_ms)?;
+    if let Some(session) = session {
+        write!(out, " session={session:016x}")?;
+    }
     if let Some(t) = f.temp_mc {
         write!(out, " temp_mc={t}")?;
     }
@@ -992,34 +1018,41 @@ fn rec_line(f: &Frame, out: &mut impl Write) -> core::fmt::Result {
     out.write_str("\r\n")
 }
 
-/// One REC line, built in full before it is sent.
-struct LineBuf {
-    buf: [u8; REC_LINE],
+/// Formatting can produce many writes for a single reply. Present each complete
+/// line to the serial queue in one write, so a full queue cannot omit fields or
+/// join a partial reading to the next reply.
+struct WholeLines<'a, W> {
+    sink: &'a mut W,
+    buf: [u8; OUTPUT_LINE],
     len: usize,
 }
 
-impl LineBuf {
-    fn new() -> Self {
+impl<'a, W> WholeLines<'a, W> {
+    fn new(sink: &'a mut W) -> Self {
         Self {
-            buf: [0; REC_LINE],
+            sink,
+            buf: [0; OUTPUT_LINE],
             len: 0,
         }
     }
-
-    fn as_str(&self) -> &str {
-        // Only whole &str pieces are ever copied in, so this is always valid UTF-8.
-        core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
-    }
 }
 
-impl Write for LineBuf {
+impl<W: Write> Write for WholeLines<'_, W> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
-        let end = self.len + s.len();
-        if end > REC_LINE {
-            return Err(core::fmt::Error);
+        for part in s.split_inclusive('\n') {
+            let end = self.len.saturating_add(part.len());
+            if end <= OUTPUT_LINE {
+                self.buf[self.len..end].copy_from_slice(part.as_bytes());
+            }
+            // An oversized line stays discarded until its terminator.
+            self.len = end;
+            if part.ends_with('\n') {
+                self.len = 0;
+                let bytes = self.buf.get(..end).ok_or(core::fmt::Error)?;
+                let line = core::str::from_utf8(bytes).map_err(|_| core::fmt::Error)?;
+                self.sink.write_str(line)?;
+            }
         }
-        self.buf[self.len..end].copy_from_slice(s.as_bytes());
-        self.len = end;
         Ok(())
     }
 }

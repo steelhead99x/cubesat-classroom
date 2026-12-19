@@ -47,6 +47,7 @@ default-run = "cubesat-classroom"
 
 [dependencies]
 anyhow = "1"
+same-file = "1"
 axum = "0.8"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 jiff = "1"

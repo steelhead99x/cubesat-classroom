@@ -28,12 +28,12 @@ const parts = [
 ---
 <section id="pedal-lab" class="mt-10" aria-labelledby="pedal-title">
   <h2 id="pedal-title">Satellite pedal trainer</h2>
-  <p class="mt-2 max-w-2xl text-muted">Find a satellite signal with the CSC-R1P receiver. Start with a steady signal on the bench. Then try following a moving satellite. Both activities are simulations. You can do them with the sound off.</p>
+  <p class="mt-2 max-w-2xl text-muted">Can you find a hidden radio signal? This computer simulation works like a radio that listens to satellites. You can play with the sound off. No equipment is needed.</p>
   <div class="console mt-4">
     <header><img src={panelMark} width="44" height="44" alt="" /><strong>CSC-R1P / RECEIVER LAB</strong></header>
     <div class="rig">
       <section class="operating" id="pedal-pass" aria-labelledby="pedal-controls-title">
-        <h3 id="pedal-controls-title">Bench setup</h3>
+        <h3 id="pedal-controls-title">Find the signal</h3>
         <p id="pedal-task" aria-live="polite">{TASKS[0]}</p>
         <div class="tuning" role="group" aria-label="Tune receiver">
           <button type="button" data-down aria-label="Tune down">−</button>
@@ -51,20 +51,21 @@ const parts = [
         <p data-monitor-error class="note" role="status"></p>
 
         <div class="controls">
-          <div class="setting"><label for="pedal-band">BAND</label><select id="pedal-band" data-band><option value="2">2 m</option><option value="70">70 cm</option></select></div>
-          <div class="setting"><label for="pedal-gain">GAIN <small>Input strength</small></label><input id="pedal-gain" data-gain type="range" min="0" max="42" step="1" value="0" aria-valuetext="0 dB" /><output for="pedal-gain" data-gain-label aria-live="off">0 dB (×1)</output></div>
-          <div class="setting"><label for="pedal-level">LEVEL <small>Output volume</small></label><input id="pedal-level" data-volume type="range" min="0" max="100" value="25" aria-valuetext="25%" /><output for="pedal-level" data-level-label aria-live="off">25%</output></div>
+          <div class="setting"><label for="pedal-band">BAND <small>Where to listen</small></label><select id="pedal-band" data-band><option value="2">2 m</option><option value="70">70 cm</option></select></div>
+          <div class="setting"><label for="pedal-gain">GAIN <small>Boost the signal</small></label><input id="pedal-gain" data-gain type="range" min="0" max="42" step="1" value="0" aria-valuetext="0 dB" /><output for="pedal-gain" data-gain-label aria-live="off">0 dB (×1)</output></div>
+          <div class="setting"><label for="pedal-level">LEVEL <small>Speaker volume</small></label><input id="pedal-level" data-volume type="range" min="0" max="100" value="25" aria-valuetext="25%" /><output for="pedal-level" data-level-label aria-live="off">25%</output></div>
         </div>
 
         <div class="bench">
+          <p data-setup-help class="note">TUNE picks a frequency, like choosing a radio station. GAIN makes the wave bigger. LEVEL changes how loud it sounds.</p>
           <div class="actions"><button type="button" data-check aria-describedby="pedal-task">Check setting</button><button type="button" data-reset>Restart</button></div>
           <p data-feedback role="status"></p>
         </div>
 
         <div class="pass" data-pass-panel>
           <h4>Follow a satellite pass</h4>
-          <p class="note">Use − and + to follow the changing frequency. Time runs 20× faster here.</p>
-          <div class="actions"><button type="button" data-pass-start>Start a pass</button><button type="button" data-step aria-pressed="false">TUNE step: 5 kHz</button><button type="button" data-pass-pause hidden>Pause pass</button></div>
+          <p data-pass-help class="note">A moving satellite sounds higher as it comes closer and lower as it moves away. This is called Doppler shift. Press ENGAGE if the light is off. Choose 1 kHz steps, then Start a pass. Follow the + or − hints. The simulation runs 20 times faster than real life.</p>
+          <div class="actions"><button type="button" data-pass-start>Start a pass</button><button type="button" data-step aria-pressed="false">Pass tuning step: 5 kHz</button><button type="button" data-pass-pause hidden>Pause pass</button></div>
           <output data-pass-readout aria-live="off">For your first pass, turn on ENGAGE and choose 1 kHz steps.</output>
           <p data-pass-guide role="status"></p>
           <svg class="sky" viewBox="0 0 400 60" preserveAspectRatio="none" role="img" aria-label="Elevation of the simulated satellite over the pass" hidden><path data-sky-path d="M0 60" fill="none" stroke="#7092b7" vector-effect="non-scaling-stroke"/><circle data-sky-sat cx="-10" cy="60" r="4" fill="#ffd36b"/></svg>
@@ -368,7 +369,7 @@ const parts = [
 </style>
 <script>
   import { TASKS, check as checkStep, clampOffset, frequencyMHz, inputPercent, knobAngle, signal as computeSignal, tuneAngle, GAIN_MAX_DB, TUNE_DEGREES_PER_STEP as TUNE_DEGREES, chain, carrierOffsetKhz, EXPERIMENTS, judge, gainTimes } from '../lib/pedal.mjs';
-  import { makePass, score, passDebrief, STEPS_HZ, PASSBAND_HZ } from '../lib/pass.mjs';
+  import { makePass, score, outputOn, passDebrief, STEPS_HZ, PASSBAND_HZ } from '../lib/pass.mjs';
   import { createPedalAudio } from '../lib/pedal-audio';
 
   const panel = document.querySelector<HTMLElement>('#pedal-lab')!;
@@ -398,7 +399,7 @@ const parts = [
   const SPEED = 20, FRAME_MS = 100;
   let passS: number | null = null, passOffsetHz = 0, stepIndex = 0, passTimer = 0;
   let savedBench: { band: string; gain: string; volume: string; engaged: boolean } | null = null;
-  let passLog: { passS: number; dt: number; inView: boolean; heard: boolean; decoded: boolean; engaged: boolean; dopplerHz: number; tunedOffsetHz: number | null }[] = [];
+  let passLog: { passS: number; dt: number; inView: boolean; heard: boolean; decoded: boolean; engaged: boolean; level: number; dopplerHz: number; tunedOffsetHz: number | null }[] = [];
   const passFrequency = () => (band.value === '2' ? pass.nominalHz : 435_000_000) + passOffsetHz;
   const passStateAt = (s: number) => pass.at(s, { gainDb: Number(gain.value), tunedHz: passFrequency(), bandAllowsCarrier: band.value === '2' });
   // Keep the input waveform stable while learners compare settings.
@@ -407,16 +408,37 @@ const parts = [
   const rotate = (el: Element, deg: number, cx: number, cy: number) => el.setAttribute('transform', `rotate(${deg} ${cx} ${cy})`);
   const write = (el: Element, value: string | null) => { if (el.textContent !== value) el.textContent = value; };
 
+  const hasOutput = () => outputOn({ engaged, level: Number(volume.value) });
+
   function renderPedal(tuned: boolean, fill: number, note: string, frequency: number, clipping: boolean) {
     rotate(get('[data-knob="gain"]'), knobAngle(Number(gain.value), 0, GAIN_MAX_DB), 15.8, 20);
     rotate(get('[data-knob="level"]'), knobAngle(Number(volume.value), 0, 100), 49.8, 20);
     rotate(get('[data-knob="tune"]'), passS === null ? tuneAngle(offset) : (passOffsetHz / 1000) * TUNE_DEGREES, 32.8, 20);
     rotate(get('[data-toggle-bat]'), band.value === '2' ? 0 : 180, 45.75, 87.6);
     get('[data-status-led]').setAttribute('fill', engaged ? '#ff4d3d' : '#3a1412');
-    get('[data-oled-top]').textContent = (band.value === '2' ? '2m ' : '70cm') + (passS === null ? '  SIM  ' : '  PASS ') + (engaged ? 'ON' : 'MUTE');
+    get('[data-oled-top]').textContent = (band.value === '2' ? '2m ' : '70cm') + (passS === null ? '  SIM  ' : '  PASS ') + (hasOutput() ? 'ON' : 'MUTE');
     get('[data-oled-freq]').textContent = frequency.toFixed(3);
     get('[data-oled-bar]').setAttribute('width', String(36.5 * Math.max(0, Math.min(1, fill))));
     get('[data-oled-note]').textContent = clipping ? 'input CLIP' : note + (tuned && band.value === '2' ? '  ISS' : '');
+  }
+
+  function benchHint(tuned: boolean, peak: number) {
+    if (!engaged) return 'ENGAGE turns on the radio output. Audio monitor lets you hear it if you want.';
+    if (!hasOutput()) return 'LEVEL is at zero. Move LEVEL to 25% to see the output wave.';
+    if (stage === 0) return 'The output is on. Press Check setting to continue.';
+    if (band.value !== '2') return 'This signal is on the other band. Choose 2 m.';
+    if (!tuned) return offset < 0 ? 'You are below the signal. Tap + to tune higher.' : 'You went past the signal. Tap − to tune lower.';
+    if (stage === 1) return 'You found the wave at 145.800 MHz! Press Check setting.';
+    if (peak > 1) return 'The wave has flat tips. Lower GAIN to bring the tips back.';
+    if (stage === 2 && !sawClip) return 'Raise GAIN until the display says clipping.';
+    if (stage === 2 && sawClip) {
+      const percent = inputPercent(peak);
+      if (percent < 60) return 'The wave is small. Raise GAIN a little.';
+      if (percent > 95) return 'Almost there. Lower GAIN just a little more.';
+      if (Number(volume.value) < 20 || Number(volume.value) > 40) return 'The input looks good. Move LEVEL to 25%.';
+      return 'The wave fits! Press Check setting to finish.';
+    }
+    return 'GAIN makes the wave bigger. LEVEL changes how loud it sounds.';
   }
 
   function render() {
@@ -438,12 +460,12 @@ const parts = [
       ({ tuned, samples, peak } = signal());
       fill = peak;
       note = 'input ' + inputPercent(peak) + '%';
-      if (stage === 2 && engaged && tuned && peak > 1) sawClip = true;
+      if (stage === 2 && hasOutput() && tuned && peak > 1) sawClip = true;
       frequency = frequencyMHz(band.value, offset);
       input = 'input ' + (peak > 1 ? 'over 100% · clipping' : inputPercent(peak) + '%');
     }
     write(displayFrequency, `${frequency.toFixed(3)} MHz`);
-    write(displayDetail, ` · ${input} · ${engaged ? 'output on' : 'muted'}`);
+    write(displayDetail, ` · ${input} · ${!engaged ? 'muted' : hasOutput() ? 'output on' : 'silent at LEVEL 0%'}`);
     get('[data-wave]').setAttribute('points', samples.map((raw, i) => {
       // Clip at the input, before LEVEL: turning LEVEL down shrinks a clipped wave, it can't unflatten it.
       const sample = Math.max(-1, Math.min(1, raw));
@@ -473,7 +495,15 @@ const parts = [
     renderSpectrum(offsetKhz, peak, state?.inPassband ?? tuned, state?.heard ?? tuned);
     renderChain(chain({ band: band.value, offsetKhz, peak, gainDb: Number(gain.value), level: Number(volume.value), engaged, passbandKhz: PASSBAND_HZ / 1000, noCarrier: !!state && !state.inView, pass: state ?? undefined }));
     if (!state) watchExperiments({ band: band.value, offset, gainDb: Number(gain.value), level: Number(volume.value), engaged, peak, tuned });
-    write(get('#pedal-task'), state ? 'The bench setup is paused during the pass.' : stage === 2 && sawClip ? '3 of 3 · Lower GAIN until the display reads 60–95% input. Set LEVEL to 20–40%, then press Check setting.' : TASKS[stage]);
+    if (!state) {
+      const hint = benchHint(tuned, peak);
+      write(get('[data-setup-help]'), hint);
+      const feedback = get('[data-feedback]');
+      if ((!hasOutput() || feedback.textContent !== 'Setting confirmed.') && feedback.textContent !== hint) write(feedback, '');
+    }
+    get("[data-setup-help]").toggleAttribute("hidden", state !== null);
+    get("[data-pass-help]").toggleAttribute("hidden", state !== null);
+    write(get('#pedal-task'), state ? 'The bench setup is paused during the pass.' : stage === 2 && sawClip ? '3 of 3 · Lower GAIN until input is 60–95%. Try 16 dB. Keep LEVEL at 20–40% and press Check setting.' : TASKS[stage]);
     get('[data-feedback]').toggleAttribute('hidden', state !== null);
     write(get('[data-tune-label]'), state && stepIndex === 1 ? 'TUNE 1k' : 'TUNE');
     renderPedal(tuned, fill, note, frequency, clipping);
@@ -597,7 +627,7 @@ const parts = [
     }
     parts.push(band, `<path d="${line}" fill="none" stroke="#8dffb6" stroke-width="1.5" vector-effect="non-scaling-stroke" />`);
     parts.push(`<path d="${seen.map((s, i) => `${i ? 'L' : 'M'}${x(s.passS).toFixed(1)} ${y(s.dopplerHz).toFixed(1)}`).join('')}" fill="none" stroke="#ffd36b" stroke-width="2" vector-effect="non-scaling-stroke" />`);
-    for (const s of seen) if (!s.heard || !s.engaged) parts.push(`<rect x="${x(s.passS).toFixed(1)}" y="${bottom + 2}" width="${(W / seen.length).toFixed(1)}" height="5" fill="#ef6b6c" />`);
+    for (const s of seen) if (!s.heard || !outputOn(s)) parts.push(`<rect x="${x(s.passS).toFixed(1)}" y="${bottom + 2}" width="${(W / seen.length).toFixed(1)}" height="5" fill="#ef6b6c" />`);
     parts.push(`<text x="4" y="${y(range) + 9}" fill="#9fcbb0" font-size="8">+5 kHz</text><text x="4" y="${y(-range) - 2}" fill="#9fcbb0" font-size="8">−5 kHz</text>`);
     get('[data-pass-chart-body]').innerHTML = parts.join('');
     passChart.hidden = false;
@@ -613,26 +643,28 @@ const parts = [
     const paused = passTimer ? '' : 'Paused · ';
     const rise = state.passS < 0;
     const status = !onBand ? 'not heard: 70 cm blocks the 2 m beacon'
-      : !engaged ? 'muted' : !state.inPassband ? 'not heard: outside the passband'
+      : !engaged ? 'muted' : !hasOutput() ? 'silent at LEVEL 0%' : !state.inPassband ? 'not heard: outside the passband'
       : !state.heard ? 'not heard: weak signal'
       : state.decoded ? 'beacon decoded' : 'carrier heard';
     const tuning = onBand ? ` · ${(state.offsetHz / 1000).toFixed(1)} kHz from your tuning` : '';
-    const snr = engaged && state.inPassband ? ` · SNR ${state.snrDb.toFixed(0)} dB` : '';
+    const snr = hasOutput() && state.inPassband ? ` · SNR ${state.snrDb.toFixed(0)} dB` : '';
     const clip = state.clipping ? ' · input clipping' : '';
     write(passReadout, paused + (state.inView
       ? `Elevation ${state.elevationDeg.toFixed(0)}° · Doppler ${state.dopplerHz >= 0 ? '+' : ''}${(state.dopplerHz / 1000).toFixed(2)} kHz${tuning} · ${status}${snr}`
-      : rise ? `Satellite rises in ${Math.ceil(-state.passS)} s (simulated)${engaged ? '' : ' · muted'}` : 'Satellite has set') + clip);
+      : rise ? `Satellite rises in ${Math.ceil(-state.passS)} s (simulated)${hasOutput() ? '' : ' · muted'}` : 'Satellite has set') + clip);
 
     let guide = '';
     if (!onBand) guide = 'Set BAND to 2 m.';
     else if (!engaged) guide = 'Tap ENGAGE to unmute.';
+    else if (!hasOutput()) guide = 'Raise LEVEL to 25% to hear the beacon.';
     else if (state.clipping) guide = 'Turn GAIN down.';
     else if (rise) guide = 'Prepare for rise. With 1 kHz steps, tune to 145.803 MHz.';
+    else if (state.inView && !state.inPassband && Math.abs(state.offsetHz - Math.round(state.offsetHz / STEPS_HZ[stepIndex]) * STEPS_HZ[stepIndex]) > PASSBAND_HZ) guide = 'Switch Pass tuning step to 1 kHz, then follow TUNE.';
     else if (state.inView && !state.inPassband) guide = `Turn TUNE ${state.offsetHz > 0 ? 'up (+)' : 'down (−)'}.`;
-    else if (state.inView) guide = 'Hold this tuning.';
+    else if (state.inView) guide = 'You found it! Stay here until the signal moves.';
     write(passGuide, guide);
 
-    const oled = state.clipping ? 'input CLIP' : !onBand ? 'BAND 70cm' : !engaged ? 'MUTED' :
+    const oled = state.clipping ? 'input CLIP' : !onBand ? 'BAND 70cm' : !hasOutput() ? 'MUTED' :
       !state.inView ? (rise ? 'WAITING FOR AOS' : 'LOS') : !state.heard ? 'NO CARRIER'
       : `SNR ${state.snrDb.toFixed(0)}dB${state.decoded ? ' BCN' : ''}`;
     write(get('[data-oled-note]'), oled);
@@ -703,7 +735,7 @@ const parts = [
         // Score the midpoint of each in-view interval, including partial intervals near the horizon.
         const sampleTime = (start + end) / 2;
         const st = passStateAt(sampleTime);
-        passLog.push({ passS: sampleTime, dt: end - start, inView: st.inView, heard: st.heard, decoded: st.decoded, engaged, dopplerHz: st.dopplerHz, tunedOffsetHz: band.value === '2' ? passOffsetHz : null });
+        passLog.push({ passS: sampleTime, dt: end - start, inView: st.inView, heard: st.heard, decoded: st.decoded, engaged, level: Number(volume.value), dopplerHz: st.dopplerHz, tunedOffsetHz: band.value === '2' ? passOffsetHz : null });
       }
       if (passS > pass.duration + 5) return stopPass(true);
       render();
@@ -723,21 +755,26 @@ const parts = [
   const setStep = (i: number) => {
     stepIndex = i;
     const label = STEPS_HZ[i] / 1000 + ' kHz';
-    get('[data-step]').textContent = 'TUNE step: ' + label;
+    get('[data-step]').textContent = 'Pass tuning step: ' + label;
     get('[data-step]').setAttribute('aria-pressed', String(i === 1));
-    write(get('[data-tune-label]'), passS !== null && i === 1 ? 'TUNE 1k' : 'TUNE');
+    if (passS !== null) render();
+    else write(get('[data-tune-label]'), 'TUNE');
   };
 
+  // Confirmation belongs to the settings that were checked.
+  panel.addEventListener('input', () => write(get('[data-feedback]'), ''), true);
   function check() {
     if (passS !== null) return;
     const { tuned, peak } = signal();
+    const stageBefore = stage;
     const result = checkStep({ stage, engaged, tuned, sawClip, peak, level: Number(volume.value) });
     stage = result.stage;
-    if (result.feedback) get('[data-feedback]').textContent = result.feedback;
+    get("[data-feedback]").textContent = result.feedback ? (result.stage === stageBefore ? benchHint(tuned, peak) : result.feedback) : "";
     render();
   }
   const engage = () => { engaged = !engaged; render(); if (passS === null && stage === 0 && engaged) check(); };
   const tune = (delta: number) => {
+    write(get('[data-feedback]'), '');
     if (passS !== null) passOffsetHz = Math.max(-20_000, Math.min(20_000, passOffsetHz + delta * STEPS_HZ[stepIndex]));
     else offset = clampOffset(offset + delta);
     render();
@@ -804,9 +841,10 @@ const parts = [
   // The pedal drawing works too: stomp the footswitch, flip the toggle, drag or scroll a knob.
   // Every action also has a labelled control beside the drawing for keyboard and screen readers.
   get('[data-footswitch]').addEventListener('click', engage);
-  get('[data-toggle]').addEventListener('click', () => { band.value = band.value === '2' ? '70' : '2'; render(); });
+  get('[data-toggle]').addEventListener('click', () => { write(get('[data-feedback]'), ''); band.value = band.value === '2' ? '70' : '2'; render(); });
   const nudge = (name: string, steps: number) => {
     if (name === 'tune') return tune(steps);
+    write(get('[data-feedback]'), '');
     const input = name === 'gain' ? gain : volume;
     input.value = String(Number(input.value) + steps * (name === 'gain' ? 1 : 2));
     render();

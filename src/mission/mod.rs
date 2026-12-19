@@ -20,7 +20,7 @@ pub mod proto;
 pub mod sim;
 mod web;
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -194,44 +194,54 @@ enum Craft {
     },
 }
 
+// Allow either LF or CRLF after a full payload. Never buffer an unbounded tail.
+fn read_bench_line(reader: &mut impl BufRead, buf: &mut Vec<u8>) -> std::io::Result<bool> {
+    loop {
+        buf.clear();
+        let n = reader
+            .by_ref()
+            .take(proto::MAX_LINE as u64 + 2)
+            .read_until(b'\n', buf)?;
+        if n == 0 {
+            return Ok(false);
+        }
+        if buf.last() == Some(&b'\n') {
+            buf.pop();
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+        } else if n > proto::MAX_LINE {
+            reader.skip_until(b'\n')?;
+            continue;
+        } else {
+            // The port closed in the middle of a reading or reply.
+            return Ok(false);
+        }
+        if buf.len() <= proto::MAX_LINE && std::str::from_utf8(buf).is_ok() {
+            return Ok(true);
+        }
+    }
+}
+
 impl Craft {
     fn bench(device: &std::path::Path) -> Result<Self> {
-        let read = std::fs::File::open(device).with_context(|| {
-            format!(
-                "open {} (set its speed first: stty -F {} 115200 raw -echo)",
-                device.display(),
-                device.display()
-            )
-        })?;
-        let write = std::fs::OpenOptions::new()
+        let read = std::fs::OpenOptions::new()
+            .read(true)
             .write(true)
             .open(device)
-            .with_context(|| format!("open {} for writing", device.display()))?;
+            .with_context(|| format!("open {} for bench serial I/O", device.display()))?;
+        anyhow::ensure!(read.is_terminal(), "--device requires a serial terminal");
+        // Use the same checked device for commands, including the initial LOS.
+        let write = read.try_clone()?;
         let (tx, rx) = std::sync::mpsc::sync_channel(512);
         std::thread::spawn(move || {
             let mut reader = BufReader::new(read);
             let mut buf = Vec::new();
-            loop {
-                buf.clear();
-                match reader
-                    .by_ref()
-                    .take(proto::MAX_LINE as u64 + 1)
-                    .read_until(b'\n', &mut buf)
-                {
-                    Ok(0) => break,
-                    Ok(_) => {
-                        if buf.len() > proto::MAX_LINE {
-                            // skip the rest of an over-long line
-                            let mut sink = Vec::new();
-                            let _ = reader.read_until(b'\n', &mut sink);
-                            continue;
-                        }
-                        let line = String::from_utf8_lossy(&buf).trim().to_string();
-                        if !line.is_empty() && tx.try_send(line).is_err() {
-                            // the station is behind: drop rather than block the board
-                        }
-                    }
-                    Err(_) => break,
+            while let Ok(true) = read_bench_line(&mut reader, &mut buf) {
+                let line = String::from_utf8_lossy(&buf).trim().to_string();
+                if !line.is_empty() {
+                    // Drop rather than block the board when the station is behind.
+                    let _ = tx.try_send(line);
                 }
             }
             eprintln!("Bench CubeSat serial port closed.");
@@ -409,6 +419,43 @@ async fn report(name: &str, task: impl Future<Output = Result<()>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serial_limit_excludes_terminators_and_preserves_the_next_ack() {
+        for ending in ["\n", "\r\n"] {
+            for size in [511, 512, 513, 100_000] {
+                let input = format!("{}{ending}ACK 43 STATUS{ending}", "x".repeat(size));
+                let mut reader = input.as_bytes();
+                let mut buf = vec![];
+                if size <= proto::MAX_LINE {
+                    assert!(read_bench_line(&mut reader, &mut buf).unwrap());
+                    assert_eq!(buf.len(), size);
+                }
+                assert!(read_bench_line(&mut reader, &mut buf).unwrap());
+                assert_eq!(buf, b"ACK 43 STATUS");
+                assert!(!read_bench_line(&mut reader, &mut buf).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn bench_skips_damaged_rows_and_ignores_a_partial_final_reply() {
+        let mut reader = &b"IMG 0 \xffFD8\r\nACK 5 STATUS\nACK 6 PING"[..];
+        let mut buf = vec![];
+        assert!(read_bench_line(&mut reader, &mut buf).unwrap());
+        assert_eq!(buf, b"ACK 5 STATUS");
+        assert!(!read_bench_line(&mut reader, &mut buf).unwrap());
+    }
+
+    #[test]
+    fn recordings_are_never_opened_as_bench_devices() {
+        let file = std::env::temp_dir().join(format!("mission-replay-{}", std::process::id()));
+        let sample = b"CSC1 seq=71 t_ms=9123 volt_mv=3300";
+        std::fs::write(&file, sample).unwrap();
+        assert!(Craft::bench(&file).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), sample);
+        std::fs::remove_file(file).unwrap();
+    }
 
     #[test]
     fn only_bounded_commands_reach_the_board() {

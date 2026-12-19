@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use anyhow::Result;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
@@ -24,6 +24,7 @@ struct Act {
     role: Role,
     action: String,
     value: Option<f64>,
+    fault_id: Option<u32>,
 }
 
 struct Guard {
@@ -275,7 +276,7 @@ async fn act(State(guard): State<Arc<Guard>>, Json(act): Json<Act>) -> Response 
         return StatusCode::BAD_REQUEST.into_response();
     }
     let mut e = guard.shared.engine();
-    match e.act(act.role, &act.action, act.value) {
+    match e.act(act.role, &act.action, act.value, act.fault_id) {
         Ok(message) => Json(json!({"ok": true, "message": message})).into_response(),
         Err(message) => (
             StatusCode::CONFLICT,
@@ -285,12 +286,18 @@ async fn act(State(guard): State<Arc<Guard>>, Json(act): Json<Act>) -> Response 
     }
 }
 
-async fn photo(State(guard): State<Arc<Guard>>) -> Response {
-    let jpeg = guard.shared.engine().photo.jpeg.clone();
-    if jpeg.is_empty() {
+#[derive(Deserialize)]
+struct PhotoQuery {
+    v: Option<u32>,
+}
+
+async fn photo(State(guard): State<Arc<Guard>>, Query(query): Query<PhotoQuery>) -> Response {
+    let engine = guard.shared.engine();
+    let photo = &engine.photo;
+    if photo.jpeg.is_empty() || query.v.is_some_and(|v| v != photo.version) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    ([(header::CONTENT_TYPE, "image/jpeg")], jpeg).into_response()
+    ([(header::CONTENT_TYPE, "image/jpeg")], photo.jpeg.clone()).into_response()
 }
 
 fn asset(body: &'static str, kind: &'static str) -> impl IntoResponse {

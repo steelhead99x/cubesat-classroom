@@ -304,6 +304,8 @@ void setMode(Mode next, const char *why) {
 }
 
 void acquire(unsigned long now) {
+  lineLen = 0;
+  lineTooLong = false;
   inContact = true;
   contactSince = now;
   Serial.print("EVT AOS stored=");
@@ -316,6 +318,8 @@ void acquire(unsigned long now) {
 }
 
 void loseContact(unsigned long now) {
+  lineLen = 0;
+  lineTooLong = false;
   inContact = false;
   contactSince = now;
   // Nothing is sent now: the satellite is out of range of the ground station.
@@ -473,7 +477,12 @@ void handleLine(char *text) {
     field("gap_s", down);
     Serial.println();
   } else if (strcmp(word, "CAL") == 0) {
-    float lux = arg1 ? atof(arg1) : -1;
+    char *end = nullptr;
+    float lux = arg1 ? strtod(arg1, &end) : -1;
+    if (!arg1 || arg2 || end == arg1 || *end || !isfinite(lux) || lux < 0) {
+      nak(id, "CAL", "expected a non-negative lux number");
+      return;
+    }
     if (lux == 0) {
       luxPerCount = 0;
       ack(id, "CAL");
@@ -577,6 +586,7 @@ void loop() {
   unsigned long now = millis();
   watchInhibit(now);
   readCommands();
+  now = millis();  // Inputs may have advanced modeSince or contactSince.
   updateLight(now);
 
   if (mode == INHIBITED) {

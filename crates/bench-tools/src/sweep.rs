@@ -321,12 +321,7 @@ fn on_path(program: &str) -> bool {
     })
 }
 
-/// Run rtl_power and save a labelled sweep.
-///
-/// # Errors
-/// If no band or range was given, rtl_power is missing or fails, or the
-/// label file cannot be written.
-pub fn record(r: &Record, out: &mut impl Write) -> Result<(), Fail> {
+fn record_range(r: &Record) -> Result<(f64, f64, f64), Fail> {
     let (lo, hi, step) = match &r.band {
         Some(name) => band(name).ok_or_else(|| Fail(format!("unknown band {name}")))?,
         None => match (r.start, r.stop) {
@@ -334,6 +329,23 @@ pub fn record(r: &Record, out: &mut impl Write) -> Result<(), Fail> {
             _ => return fail("record needs --band, or --start and --stop"),
         },
     };
+    if ![lo, hi, step]
+        .iter()
+        .all(|v| v.is_finite() && *v >= 1.0 && *v < i64::MAX as f64)
+        || lo as i64 >= hi as i64
+    {
+        return fail("use positive start, stop and step in Hz with start below stop");
+    }
+    Ok((lo, hi, step))
+}
+
+/// Run rtl_power and save a labelled sweep.
+///
+/// # Errors
+/// If no band or range was given, rtl_power is missing or fails, or the
+/// label file cannot be written.
+pub fn record(r: &Record, out: &mut impl Write) -> Result<(), Fail> {
+    let (lo, hi, step) = record_range(r)?;
     if !on_path("rtl_power") {
         return fail("rtl_power not found: install the RTL-SDR Blog drivers (see bench/README.md)");
     }
@@ -384,24 +396,46 @@ pub fn record(r: &Record, out: &mut impl Write) -> Result<(), Fail> {
     if r.ppm != 0 {
         args.extend(["-p".into(), r.ppm.to_string()]);
     }
-    args.push(r.out.clone());
-    eprintln!("rtl_power {}", args.join(" "));
-    let status = Command::new("rtl_power").args(&args).status()?;
-    if !status.success() {
-        return fail(format!("rtl_power exited with {status}"));
+    let sidecar_path = format!("{}.json", r.out);
+    if std::path::Path::new(&r.out).try_exists()?
+        || std::path::Path::new(&sidecar_path).try_exists()?
+    {
+        return fail("capture or label already exists, choose a new --out path");
     }
-    let info = json!({
-        "label": r.label,
-        "evidence": r.evidence,
-        "band": r.band.clone().unwrap_or_else(|| "custom".into()),
-        "start_hz": lo, "stop_hz": hi, "bin_hz": step,
-        "gain_db": r.gain, "seconds": r.seconds, "ppm": r.ppm,
-        "receiver": r.receiver,
-        "dc_checked": true,
-        "utc": utc_now(),
-        "levels": "relative dB from the dongle, not dBm",
-    });
-    write_json(&format!("{}.json", r.out), &info)?;
+    // Stage beside the destination so publication cannot replace an existing file.
+    let stage = format!("{}.{}.partial", r.out, std::process::id());
+    std::fs::create_dir(&stage)?;
+    let capture = format!("{stage}/capture.csv");
+    let label = format!("{stage}/label.json");
+    let result = (|| -> Result<(), Fail> {
+        args.push(capture.clone());
+        eprintln!("rtl_power {}", args.join(" "));
+        let status = Command::new("rtl_power").args(&args).status()?;
+        if !status.success() {
+            return fail(format!("rtl_power exited with {status}"));
+        }
+        let info = json!({
+            "label": r.label,
+            "evidence": r.evidence,
+            "band": r.band.clone().unwrap_or_else(|| "custom".into()),
+            "start_hz": lo, "stop_hz": hi, "bin_hz": step,
+            "gain_db": r.gain, "seconds": r.seconds, "ppm": r.ppm,
+            "receiver": r.receiver,
+            "dc_checked": true,
+            "utc": utc_now(),
+            "levels": "relative dB from the dongle, not dBm",
+        });
+        load(&capture)?;
+        write_json(&label, &info)?;
+        std::fs::hard_link(&capture, &r.out)?;
+        if let Err(error) = std::fs::hard_link(&label, &sidecar_path) {
+            std::fs::remove_file(&r.out)?;
+            return Err(error.into());
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&stage);
+    result?;
     writeln!(out, "saved {} and {}.json", r.out, r.out)?;
     Ok(())
 }
@@ -524,12 +558,26 @@ pub fn response(
         .iter()
         .map(|&(fr, r, d)| Ok((fr, finite_difference(d - r)?)))
         .collect::<Result<_, Fail>>()?;
+    let half_bin = [reference, dut]
+        .iter()
+        .filter_map(|path| sidecar(path).get("bin_hz")?.as_f64())
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .reduce(f64::min)
+        .unwrap_or(0.0)
+        / 2.0;
+    for &f in at {
+        if !f.is_finite() || (nearest(&resp, f).0 - f).abs() > half_bin {
+            return fail(format!("no shared sweep bin covers {f} Hz"));
+        }
+    }
     if let Some(path) = csv_out {
         let mut text = csv_line(&["freq_mhz".into(), "response_db".into()]);
         for (fr, g) in &resp {
             text.push_str(&csv_line(&[format!("{:.4}", fr / 1e6), format!("{g:.2}")]));
         }
-        std::fs::write(path, text).map_err(|e| Fail(format!("{path}: {e}")))?;
+        std::fs::File::create_new(path)
+            .and_then(|mut file| file.write_all(text.as_bytes()))
+            .map_err(|e| Fail(format!("{path}: {e}")))?;
         writeln!(out, "saved {path}")?;
     }
     let best = max_by(&resp, |p| p.1);
@@ -547,8 +595,13 @@ pub fn response(
         low.0 / 1e6
     )?;
     for &f in at {
-        let (_, g) = nearest(&resp, f);
-        writeln!(out, "  at {:8.3} MHz: {g:+.1} dB", f / 1e6)?;
+        let (center, g) = nearest(&resp, f);
+        writeln!(
+            out,
+            "  at {:8.3} MHz: {g:+.1} dB (bin {:.6} MHz)",
+            f / 1e6,
+            center / 1e6
+        )?;
     }
     let mut gains: Vec<f64> = resp.iter().map(|p| p.1).collect();
     gains.sort_by(f64::total_cmp);

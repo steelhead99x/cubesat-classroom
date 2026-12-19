@@ -112,8 +112,15 @@ impl Bench {
 
     fn send(&mut self, line: &str) -> String {
         let start = self.out.len();
+        self.feed(line.as_bytes());
+        self.feed(b"\n");
+        self.receiver_reads();
+        self.out[start..].to_string()
+    }
+
+    fn feed(&mut self, bytes: &[u8]) {
         let rail = self.rail;
-        for b in line.bytes().chain(*b"\n") {
+        for &b in bytes {
             self.m.receive(
                 b,
                 self.now,
@@ -122,8 +129,6 @@ impl Bench {
                 &mut self.out,
             );
         }
-        self.receiver_reads();
-        self.out[start..].to_string()
     }
 
     fn take_output(&mut self) -> String {
@@ -353,7 +358,7 @@ fn a_reading_is_retired_only_when_its_whole_line_was_taken() {
         sent: String::new(),
     };
     for _ in 0..100 {
-        b.m.send_stored(b.now, &mut link);
+        b.m.send_stored(b.now, &mut WholeLines::new(&mut link));
         link.flush(&mut b.m, b.now);
     }
     let recs = link.sent.lines().filter(|l| l.starts_with("REC ")).count();
@@ -544,6 +549,125 @@ fn a_link_that_drops_during_a_full_final_packet_loses_nothing() {
     assert!(full, "the last packet is a full 64 bytes");
     assert_eq!(at_drop, before, "nothing retired by the drop");
     assert_eq!(kept.len(), before, "every stored reading arrives: {kept:?}");
+}
+
+#[test]
+fn a_partial_command_cannot_cross_a_deployment_boundary() {
+    let mut b = Bench::new(Timing::Bench, false);
+    b.deploy();
+    b.feed(b"RA");
+    b.jumper = true;
+    b.run(100);
+    b.deploy();
+    assert!(b.send("TE 60").starts_with("NAK - TE "));
+    assert!(b.send("STATUS").contains("rate_ms=1000 "));
+    assert!(b.send("RATE 5").starts_with("ACK - RATE rate_ms=5000"));
+}
+
+#[test]
+fn partial_commands_never_cross_a_usb_or_orbit_gap() {
+    let mut b = Bench::new(Timing::Bench, false);
+    b.deploy();
+    b.feed(b"RA");
+    b.m.undelivered();
+    assert!(b.send("TE 60").starts_with("NAK - TE "));
+    b.feed(&[b'X'; LINE + 1]);
+    b.m.undelivered();
+    assert!(b.send("PING").starts_with("ACK - PING "));
+    for start_in_contact in [true, false] {
+        b.send("ORBIT 10 10");
+        if start_in_contact {
+            b.feed(b"RA");
+        }
+        b.run(10_010);
+        assert!(!b.m.in_contact());
+        if !start_in_contact {
+            b.feed(b"RA");
+        }
+        b.run(10_010);
+        assert!(b.m.in_contact());
+        assert!(b.send("TE 60").starts_with("NAK - TE "));
+        assert!(b.send("STATUS").contains("rate_ms=1000 "));
+    }
+    b.feed(b"RA");
+    assert!(b.send("TE 5").starts_with("ACK - RATE rate_ms=5000"));
+}
+
+#[test]
+fn every_usb_queue_boundary_preserves_complete_telemetry_and_status() {
+    let mut b = Bench::new(Timing::Bench, false);
+    b.deploy();
+    for status in [false, true] {
+        let mut expected = String::new();
+        if status {
+            b.m.status(Some(71), b.now, &mut expected);
+        } else {
+            b.m.send_live(&reading(3300), &mut expected);
+        }
+        assert!(expected.ends_with("\r\n"));
+        for room in 0..=expected.len() {
+            let mut queue = SerialOut::<OUTPUT_LINE>::new();
+            let prefix = "x".repeat(OUTPUT_LINE - room);
+            queue.write_str(&prefix).unwrap();
+            let mut lines = WholeLines::new(&mut queue);
+            if status {
+                b.m.status(Some(71), b.now, &mut lines);
+            } else {
+                b.m.send_live(&reading(3300), &mut lines);
+            }
+            let tail = queue.pending().strip_prefix(prefix.as_bytes()).unwrap();
+            if room == expected.len() {
+                assert_eq!(tail, expected.as_bytes());
+            } else {
+                assert!(tail.is_empty(), "partial line with {room} bytes free");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_oversized_output_line_does_not_spill_into_the_next_reply() {
+    let mut host = String::new();
+    let mut lines = WholeLines::new(&mut host);
+    lines.write_str(&"a".repeat(OUTPUT_LINE - 2)).unwrap();
+    lines.write_str("\r\n").unwrap();
+    lines.write_str(&"b".repeat(OUTPUT_LINE - 1)).unwrap();
+    assert!(lines.write_str("\r\n").is_err());
+    lines.write_str("ACK 7 PING\r\n").unwrap();
+    assert_eq!(
+        host,
+        format!("{}\r\nACK 7 PING\r\n", "a".repeat(OUTPUT_LINE - 2))
+    );
+}
+
+#[test]
+fn a_backlogged_usb_queue_keeps_only_whole_live_readings_and_replies() {
+    let mut b = Bench::new(Timing::Bench, false);
+    b.deploy();
+    let mut link = SerialOut::<4096>::new();
+    for _ in 0..30 {
+        b.now += 1000;
+        b.m.poll(b.now, false, &mut || reading(3300), &mut link);
+    }
+    let backlog = core::str::from_utf8(link.pending()).unwrap();
+    let live: Vec<_> = backlog
+        .lines()
+        .filter(|row| row.starts_with("CSC1 "))
+        .collect();
+    assert!(!live.is_empty() && live.len() < 30);
+    assert!(live.iter().all(|row| row.ends_with("light_b=70")));
+    assert!(backlog.ends_with("\r\n"));
+    let len = link.pending().len();
+    for byte in b"7 STATUS\n" {
+        b.m.receive(*byte, b.now, &mut || reading(3300), &mut || 3300, &mut link);
+    }
+    assert_eq!(link.pending().len(), len);
+    link.sent(len);
+    b.now += 1000;
+    b.m.poll(b.now, false, &mut || reading(3300), &mut link);
+    let resumed = core::str::from_utf8(link.pending()).unwrap();
+    assert!(resumed.starts_with("CSC1 "));
+    assert!(resumed.ends_with("light_b=70\r\n"));
 }
 
 #[test]
@@ -744,4 +868,24 @@ fn power_on_reset_is_quiet() {
     );
     assert!(out.contains("# bench: reset=power_on\r\n"));
     assert!(!out.contains("hardware restarted it"));
+}
+
+#[test]
+fn delayed_ack_after_redeployment_does_not_revive_a_batch() {
+    for count in [63, 64] {
+        let mut b = Bench::new(Timing::Bench, false);
+        b.deploy();
+        b.acks = false;
+        b.send("LOS");
+        b.run(count * 1000);
+        assert_eq!(b.m.stored(), count as usize);
+        let first = rec_seqs(&b.send("AOS"))[0];
+        b.jumper = true;
+        b.run(100);
+        b.deploy();
+        b.send(&format!("RECACK {first}"));
+        b.run(100);
+        assert_eq!(b.m.stored(), 0);
+        assert!(rec_seqs(&b.take_output()).is_empty());
+    }
 }

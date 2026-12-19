@@ -202,7 +202,9 @@ pub fn run(log: &str, output: &str, out: &mut impl Write) -> Result<bool, Fail> 
         );
     };
     let rebuilt = rebuild(header, chunks)?;
-    std::fs::write(output, &rebuilt.image).map_err(|e| Fail(format!("{output}: {e}")))?;
+    std::fs::File::create_new(output)
+        .and_then(|mut file| file.write_all(&rebuilt.image))
+        .map_err(|e| Fail(format!("{output}: {e}")))?;
     let n = header.get("n").map_or("?", String::as_str);
     writeln!(
         out,

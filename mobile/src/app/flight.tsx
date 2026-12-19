@@ -18,7 +18,7 @@ export default function Flight() {
   const { level } = useCrew();
   const [index, setIndex] = useState(0);
   const phase = phases[index];
-  const top = Math.max(...bars.filter(b => b.t >= phase.start && b.t <= phase.end).map(b => b.height), altitudeAt(phase.start), altitudeAt(phase.end));
+  const top = Math.max(flight.apogeeS >= phase.start && flight.apogeeS <= phase.end ? flight.apogeeM : 0, ...bars.filter(b => b.t >= phase.start && b.t <= phase.end).map(b => b.height), altitudeAt(phase.start), altitudeAt(phase.end));
 
   return (
     <Screen title="The research flight" summary="About 70 minutes from take-off to landing. The part in space lasts a few minutes.">

@@ -8,7 +8,7 @@ use std::io::Write;
 
 use serde_json::json;
 
-use crate::util::{Fail, csv_line, csv_rows, fail, field, mean, sidecar, utc_now, write_json};
+use crate::util::{Fail, csv_line, csv_rows, fail, field, mean, sidecar, utc_now};
 
 /// INA226 shunt-voltage register LSB, volts.
 pub const SHUNT_LSB_V: f64 = 2.5e-6;
@@ -106,8 +106,12 @@ pub fn record(r: &Record, out: &mut impl Write) -> Result<(), Fail> {
             return fail("--shunt must be a finite, positive resistance in ohms");
         }
         let mut port = port::open(&r.port).map_err(|e| Fail(format!("{}: {e}", r.port)))?;
+        let label_path = format!("{}.json", r.out);
+        if std::path::Path::new(&label_path).exists() {
+            return fail("label already exists");
+        }
         let mut file =
-            std::fs::File::create(&r.out).map_err(|e| Fail(format!("{}: {e}", r.out)))?;
+            std::fs::File::create_new(&r.out).map_err(|e| Fail(format!("{}: {e}", r.out)))?;
         file.write_all(
             csv_line(&[
                 "t_ms".into(),
@@ -152,12 +156,19 @@ pub fn record(r: &Record, out: &mut impl Write) -> Result<(), Fail> {
                 }
             }
         }
+        if n == 0 {
+            drop(file);
+            std::fs::remove_file(&r.out)?;
+            return fail("no readings received");
+        }
+        file.sync_all()?;
         let info = json!({
             "label": r.label, "evidence": "hardware bench", "meter": "INA226",
             "shunt_ohm": r.shunt, "minutes": r.minutes,
             "utc": utc_now(),
         });
-        write_json(&format!("{}.json", r.out), &info)?;
+        let mut label_file = std::fs::File::create_new(label_path)?;
+        writeln!(label_file, "{info:#}")?;
         writeln!(out, "saved {n} readings to {}", r.out)?;
         Ok(())
     }
@@ -186,6 +197,7 @@ pub fn load(path: &str, volts: Option<f64>) -> Result<Vec<(f64, f64)>, Fail> {
     let num = |row: &Vec<String>, i: usize| -> Result<f64, Fail> {
         row.get(i)
             .and_then(|v| v.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite())
             .ok_or_else(|| Fail(format!("{path}: unreadable row {}", row.join(","))))
     };
     let mut out = Vec::with_capacity(body.len());
@@ -194,7 +206,7 @@ pub fn load(path: &str, volts: Option<f64>) -> Result<Vec<(f64, f64)>, Fail> {
             out.push((num(row, t)? / 1e3, num(row, p)?));
         }
     } else if let (Some(t), Some(c)) = (col("Timestamp(ms)"), col("Current(uA)")) {
-        let Some(volts) = volts.filter(|v| *v != 0.0) else {
+        let Some(volts) = volts.filter(|v| v.is_finite() && *v > 0.0) else {
             return fail(format!(
                 "{path}: a PPK2 export has no voltage; pass --volts"
             ));
@@ -284,6 +296,11 @@ pub fn summary(
         for w in pts.windows(2) {
             let ((t0, p0), (t1, p1)) = (w[0], w[1]);
             let dt = t1 - t0;
+            if dt < 0.0 {
+                return fail(format!(
+                    "{p}: timestamp moved backwards, split the capture at the reset"
+                ));
+            }
             if dt > 0.0 && dt <= 1.0 {
                 e_mj += f64::midpoint(p0, p1) * dt;
                 dur += dt;

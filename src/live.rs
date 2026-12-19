@@ -85,16 +85,16 @@ pub(crate) struct FeedArgs {
     /// be rewritten for every reading (as `sensor-bridge` does): its modification time is the
     /// capture time, and a file older than 5 s pauses publishing. Values under /sys and /proc
     /// are read live instead.
-    #[arg(long)]
+    #[arg(long, requires_all = ["voltage_mv", "light_lux"])]
     temperature_mc: Option<std::path::PathBuf>,
     /// Millivolt file.
-    #[arg(long)]
+    #[arg(long, requires_all = ["temperature_mc", "light_lux"])]
     voltage_mv: Option<std::path::PathBuf>,
     /// Lux file.
-    #[arg(long)]
+    #[arg(long, requires_all = ["temperature_mc", "voltage_mv"])]
     light_lux: Option<std::path::PathBuf>,
     /// Optional pascal file. A missing read leaves pressure empty; it does not stop telemetry.
-    #[arg(long)]
+    #[arg(long, requires_all = ["temperature_mc", "voltage_mv", "light_lux"])]
     pressure_pa: Option<std::path::PathBuf>,
 }
 
@@ -514,7 +514,11 @@ fn read_sample(args: &FeedArgs, sequence: u64, now: u64) -> Result<Telemetry> {
         args.voltage_mv.as_ref(),
         args.light_lux.as_ref(),
     ) else {
-        if args.temperature_mc.is_some() || args.voltage_mv.is_some() || args.light_lux.is_some() {
+        if args.pressure_pa.is_some()
+            || args.temperature_mc.is_some()
+            || args.voltage_mv.is_some()
+            || args.light_lux.is_some()
+        {
             bail!("pass --temperature-mc, --voltage-mv, and --light-lux together");
         }
         return Ok(Telemetry::synthetic(sequence, now, service, station));
@@ -524,9 +528,13 @@ fn read_sample(args: &FeedArgs, sequence: u64, now: u64) -> Result<Telemetry> {
     let (temperature_mc, t_at) = read_fresh_integer::<i32>(temperature, now)?;
     let (voltage_mv, v_at) = read_fresh_integer::<u32>(voltage, now)?;
     let (light_lux, l_at) = read_fresh_integer(light, now)?;
+    let mut captured = t_at.min(v_at).min(l_at);
     let pressure = match &args.pressure_pa {
         Some(path) => match read_fresh_integer::<u32>(path, now) {
-            Ok((value, _)) => Some(value),
+            Ok((value, at)) => {
+                captured = captured.min(at);
+                Some(value)
+            }
             Err(err) => {
                 eprintln!("Pressure file skipped: {err:#}");
                 None
@@ -534,8 +542,6 @@ fn read_sample(args: &FeedArgs, sequence: u64, now: u64) -> Result<Telemetry> {
         },
         None => None,
     };
-    // The reading is only as fresh as its oldest required value.
-    let captured = t_at.min(v_at).min(l_at);
     encodable(Telemetry::from_sensors(
         sequence,
         captured,
@@ -574,6 +580,17 @@ pub(crate) fn read_fresh_integer<T: std::str::FromStr>(
 where
     T::Err: std::error::Error + Send + Sync + 'static,
 {
+    read_integer_with_freshness(path, now, super::Freshness::DEFAULT)
+}
+
+pub(crate) fn read_integer_with_freshness<T: std::str::FromStr>(
+    path: &std::path::Path,
+    now: u64,
+    freshness: super::Freshness,
+) -> Result<(T, u64)>
+where
+    T::Err: std::error::Error + Send + Sync + 'static,
+{
     // Kernel pseudo-files (hwmon, IIO) produce a new value on every read, but their
     // modification time never changes, so the read itself is the capture time.
     if is_live_pseudo_file(path) {
@@ -583,7 +600,7 @@ where
     // atomically (write a temp file, then rename) swaps the directory entry, but this handle
     // stays on the file it opened, so the value can never be paired with another write's time.
     let file = std::fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
-    fresh_integer_from(file, path, now)
+    fresh_integer_from(file, path, now, freshness)
 }
 
 /// The value and modification time of one open sensor file, with the freshness checks.
@@ -591,6 +608,7 @@ fn fresh_integer_from<T: std::str::FromStr>(
     mut file: std::fs::File,
     path: &std::path::Path,
     now: u64,
+    freshness: super::Freshness,
 ) -> Result<(T, u64)>
 where
     T::Err: std::error::Error + Send + Sync + 'static,
@@ -606,14 +624,14 @@ where
             .as_millis(),
     )?;
     if let Some(age) = now.checked_sub(at) {
-        if u128::from(age) > super::MAX_AGE.as_millis() {
+        if u128::from(age) > freshness.max_age.as_millis() {
             bail!(
                 "{} is stale: last written {age} ms ago (limit {} ms)",
                 path.display(),
-                super::MAX_AGE.as_millis()
+                freshness.max_age.as_millis()
             );
         }
-    } else if u128::from(at - now) > super::MAX_CLOCK_SKEW.as_millis() {
+    } else if u128::from(at - now) > freshness.max_clock_skew.as_millis() {
         bail!(
             "{} is dated {} ms in the future; check the clock",
             path.display(),
@@ -852,6 +870,39 @@ fn station_id(service: Service, text: Option<&str>) -> Result<Option<StationId>>
 mod tests {
     use super::*;
 
+    #[test]
+    fn sensor_files_require_a_complete_baseline() {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct Args {
+            #[command(flatten)]
+            _feed: FeedArgs,
+        }
+        let parse = |extra: &[&str]| {
+            Args::try_parse_from(
+                ["feed", "--relay", "moqt://localhost:4443"]
+                    .into_iter()
+                    .chain(extra.iter().copied()),
+            )
+        };
+        assert!(parse(&[]).is_ok());
+        assert!(parse(&["--pressure-pa", "p"]).is_err());
+        assert!(parse(&["--voltage-mv", "v"]).is_err());
+        assert!(
+            parse(&[
+                "--temperature-mc",
+                "t",
+                "--voltage-mv",
+                "v",
+                "--light-lux",
+                "l",
+                "--pressure-pa",
+                "p"
+            ])
+            .is_ok()
+        );
+    }
+
     fn sensor_file(name: &str, value: &str, age: Duration, ahead: bool) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("cubesat-live-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -881,7 +932,8 @@ mod tests {
         std::fs::write(&next, "2222\n").unwrap();
         std::fs::rename(&next, &path).unwrap();
         let now = unix_ms().unwrap();
-        let (value, at): (u32, u64) = fresh_integer_from(file, &path, now).unwrap();
+        let (value, at): (u32, u64) =
+            fresh_integer_from(file, &path, now, crate::Freshness::DEFAULT).unwrap();
         assert_eq!(value, 1111);
         assert!(
             at.abs_diff(old_at) < 250,

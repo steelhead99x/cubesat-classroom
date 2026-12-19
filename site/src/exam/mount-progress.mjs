@@ -1,10 +1,10 @@
 import { readinessNote, subStats } from './exam.mjs';
 import {
   emptyProgress,
-  loadProgress,
+  progressStore,
   parseProgress,
-  saveProgress,
-  togglePlan,
+  MAX_IMPORT_CHARS,
+  setPlanDay,
 } from './progress.mjs';
 
 function levelById(catalog, id) {
@@ -24,19 +24,13 @@ function statsLine(stats) {
   return `${stats.known} last answered right, ${stats.missed} missed, ${stats.unseen} not seen.`;
 }
 
-function remember(progress) {
-  try {
-    saveProgress(localStorage, progress);
-    return '';
-  } catch {
-    return 'Could not save in this browser.';
-  }
-}
-
 export function mountProgress(catalog) {
-  let progress = loadProgress(localStorage);
+  const store = progressStore();
+  let progress = store.read();
   const note = document.querySelector('[data-save-note]');
   const showNote = text => { if (note) note.textContent = text; };
+
+  showNote(store.warning);
 
   const paint = () => {
     for (const node of document.querySelectorAll('[data-level-stats]')) {
@@ -63,14 +57,14 @@ export function mountProgress(catalog) {
 
   for (const box of document.querySelectorAll('[data-plan-day]')) {
     box.addEventListener('change', () => {
-      progress = togglePlan(progress, box.dataset.planDay);
-      showNote(remember(progress));
+      progress = store.write(setPlanDay(store.read(), box.dataset.planDay, box.checked));
+      showNote(store.warning);
       paint();
     });
   }
 
   document.querySelector('[data-export]')?.addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(loadProgress(localStorage), null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(store.read(), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -85,8 +79,11 @@ export function mountProgress(catalog) {
     file.value = '';
     if (!picked) return;
     try {
-      progress = parseProgress(await picked.text());
-      showNote(remember(progress) || 'Imported. This browser now uses that file.');
+      if (picked.size > MAX_IMPORT_CHARS) throw new Error('That file is too large to import.');
+      const imported = parseProgress(await picked.text());
+      if (!window.confirm('Replace all exam progress on this browser with the selected file?')) return;
+      progress = store.write(imported, { replace: true });
+      showNote(store.warning || 'Imported. This browser now uses that file.');
       paint();
     } catch (error) {
       showNote(error instanceof Error ? error.message : 'That file is not exam progress.');
@@ -105,8 +102,8 @@ export function mountProgress(catalog) {
     reset?.removeAttribute('hidden');
   });
   document.querySelector('[data-reset-yes]')?.addEventListener('click', () => {
-    progress = emptyProgress();
-    showNote(remember(progress) || 'Progress erased from this browser.');
+    progress = store.write(emptyProgress(), { replace: true });
+    showNote(store.warning || 'Progress erased from this browser.');
     confirm?.setAttribute('hidden', '');
     reset?.removeAttribute('hidden');
     paint();

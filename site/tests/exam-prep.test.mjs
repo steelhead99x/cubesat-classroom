@@ -7,7 +7,7 @@ import { FIGURE_FILES, figureCaption } from '../src/exam/figures.mjs';
 import { PLAN } from '../src/exam/plan.mjs';
 import { examPrepPaths } from '../src/exam/paths.mjs';
 import { parsePool } from '../src/exam/parse-pool.mjs';
-import { STORAGE_KEY, emptyProgress, normalizeProgress, parseProgress, recordAnswer, recordExam } from '../src/exam/progress.mjs';
+import { STORAGE_KEY, emptyProgress, normalizeProgress, parseProgress, recordAnswer, recordExam, progressStore, setDraft, setPlanDay } from '../src/exam/progress.mjs';
 import { mediaOrderFromParts, paragraphsFromDocumentXml } from '../scripts/import-exam-pools.mjs';
 
 const pools = {};
@@ -276,4 +276,49 @@ test('published exam-prep copy avoids the banned words', async () => {
     });
   }
   assert.deepEqual(bad, []);
+});
+
+test('version 1 drafts migrate and another level can start and finish independently', () => {
+  const original = { level: 'technician', ids: ['T1A01'], answers: { T1A01: 2 }, cursor: 0 };
+  const old = parseProgress(JSON.stringify({ version: 1, questions: {}, exams: [], plan: {}, draft: original }));
+  const next = setDraft(old, { level: 'general', ids: ['G1A01'], answers: {}, cursor: 0 });
+  assert.deepEqual(next.drafts.technician, original);
+  assert.equal(next.drafts.general.level, 'general');
+  const at = Date.now();
+  const scored = recordExam(next, { level: 'general', total: 35, correct: 28, at });
+  const restored = parseProgress(JSON.stringify(scored));
+  assert.deepEqual(restored.drafts, { technician: original });
+  assert.equal(restored.exams[0].at, at);
+  assert.throws(() => parseProgress('{"version":1}'), /not exam progress/);
+  assert.throws(() => parseProgress('{"version":1,"questions":{},"plan":{},"exams":{}}'), /not exam progress/);
+});
+
+test('a blocked storage getter or failed write keeps the answers in memory', () => {
+  const blocked = () => { throw new Error('storage unavailable'); };
+  for (const get of [blocked, () => ({ getItem: () => null, setItem: blocked })]) {
+    const store = progressStore(get);
+    store.write(recordAnswer(store.read(), 'T1A01', true));
+    assert.match(store.warning, /only while this page is open/);
+    assert.equal(store.read().questions.T1A01.correct, 1);
+  }
+});
+
+test('an unreadable or newer record is preserved until explicit replacement', () => {
+  for (const read of [() => { throw new Error('read failed'); }, () => '{"version":2}', () => '{"version":1}']) {
+    let writes = 0;
+    const store = progressStore(() => ({ getItem: read, setItem() { writes++; } }));
+    store.write(recordAnswer(store.read(), 'G1A02', true));
+    assert.equal(writes, 0);
+    assert.equal(store.read().questions.G1A02.correct, 1);
+    assert.match(store.warning, /only while this page is open/);
+    store.write(emptyProgress(), { replace: true });
+    assert.equal(writes, 1);
+  }
+});
+
+test('two tabs checking the same study day leave it checked', () => {
+  const done = setPlanDay(emptyProgress(), '1', true);
+  const again = setPlanDay(done, '1', true);
+  assert.deepEqual(again.plan, { 1: true });
+  assert.deepEqual(setPlanDay(again, '1', false).plan, {});
 });
