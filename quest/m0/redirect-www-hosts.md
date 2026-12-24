@@ -13,4 +13,4 @@ A request to `www.cubesatclass.org` (and www of the hub and redirect domains) re
 ### How to check
 
 - [ ] `www.cubesatclass.org` is not left unredirected on the branch that introduced the check (merged in pull request 21).
-- [ ] `quest check` from the repository root still passes.
+- [ ] `bpq check` from the repository root still passes.

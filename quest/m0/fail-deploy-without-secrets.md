@@ -15,7 +15,7 @@ The Deploy Worker workflow exits non-zero when `CLOUDFLARE_API_TOKEN` or `CLOUDF
 
 - [ ] The missing-secrets step contains `exit 1`.
 - [ ] The workflow does not trigger on `pull_request`.
-- [ ] `quest check` from the repository root still passes.
+- [ ] `bpq check` from the repository root still passes.
 
 ## Required
 
