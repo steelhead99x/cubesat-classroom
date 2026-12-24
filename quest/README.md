@@ -62,7 +62,7 @@ After a class tries a quest, tell us which steps they finished, which instructio
 
 ### Flight work
 
-The ISS hardware work is listed in review priority. Start the provider inquiry and the rail slice review in parallel. The numbered lists show the recommended order for review. Quest dependencies control what is ready to start. Run `quest unblocked` to see ready work and `quest check` to validate the board. See the [contribution guide](../CONTRIBUTING.md).
+The ISS hardware work is listed in review priority. Start the provider inquiry and the rail slice review in parallel. The numbered lists show the recommended order for review. Quest dependencies control what is ready to start. Run `bpq unblocked` to see ready work and `bpq check` to validate the board. See the [contribution guide](../CONTRIBUTING.md).
 
 ### M0 · Start now
 

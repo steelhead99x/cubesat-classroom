@@ -24,13 +24,13 @@ impl Mesh {
         let triangles = tris
             .chunks(3)
             .map(|t| {
-                [
-                    usize::try_from(t[0]).unwrap(),
-                    usize::try_from(t[1]).unwrap(),
-                    usize::try_from(t[2]).unwrap(),
-                ]
+                Ok([
+                    usize::try_from(t[0]).map_err(|e| format!("{name}: triangle index {e}"))?,
+                    usize::try_from(t[1]).map_err(|e| format!("{name}: triangle index {e}"))?,
+                    usize::try_from(t[2]).map_err(|e| format!("{name}: triangle index {e}"))?,
+                ])
             })
-            .collect();
+            .collect::<Result<Vec<_>, String>>()?;
         Ok(Self {
             vertices,
             triangles,
@@ -145,7 +145,13 @@ impl Mesh {
         let n = text.len().min(80);
         header[..n].copy_from_slice(&text.as_bytes()[..n]);
         out.write_all(&header)?;
-        out.write_all(&u32::try_from(self.triangles.len()).unwrap().to_le_bytes())?;
+        let count = u32::try_from(self.triangles.len()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "STL supports at most u32::MAX triangles",
+            )
+        })?;
+        out.write_all(&count.to_le_bytes())?;
         for t in &self.triangles {
             let (a, b, d) = (
                 self.vertices[t[0]],
