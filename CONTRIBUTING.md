@@ -4,7 +4,7 @@ Setup, tests, the Rust tools and what works today are in the [developer guide](d
 
 A useful contribution is something another crew can repeat. A wiring note from a radio volunteer, a corrected worksheet from a teacher, a failed test with clear evidence, or a small software change can each be a quest.
 
-1. Pick a task under [quest/](quest/README.md). If you have the [Quest CLI](https://github.com/moq-dev/quest) installed, run `quest check` and `quest unblocked` from the repository root. The Markdown files also work on their own.
+1. Pick a task under [quest/](quest/README.md). If you have [Bitprairie Quest](https://github.com/steelhead99x/bitprairie-quest) (`bpq`) installed, run `bpq check` and `bpq unblocked` from the repository root. The Markdown files also work on their own.
 2. Run the exercise or inspect the evidence. Keep measurement units, a date, the hardware or simulation source, and enough steps to reproduce your result.
 3. Ask a reviewer to repeat the run or explain the evidence back to you. A teacher reviews classroom instructions. A licensed radio volunteer reviews over-the-air and station-operating details. A maintainer reviews the change before it is included.
 4. Open one pull request per contribution in the public GitHub repository, or, if you work on GitLab.com or Codeberg, open an issue linking to your branch or attach a patch from `git format-patch`. A maintainer brings it into the main repository with your name kept on the commit. Use the exact Quest branch with `quest start <path>` if you have permission to claim directly. Volunteers using a fork can offer their results or proposed change for maintainer review.
