@@ -48,3 +48,5 @@ The people you help are learners 13 and up, and the teachers, guardians and amat
 - Suborbital flight preparation: [docs/suborbital-flight-plan.md](docs/suborbital-flight-plan.md); the timeline model is `Profile` in [src/flight.rs](src/flight.rs).
 - First quest without hardware: [quest/m0/repeat-the-station-lesson.md](quest/m0/repeat-the-station-lesson.md).
 - Forks and new missions: [docs/fork-guide.md](docs/fork-guide.md). Site settings are at the top of [site/src/hubs.mjs](site/src/hubs.mjs).
+
+Quests: before any work, run `bpq context` and follow it, unless this session already holds its rules. `bpq` is [Bitprairie Quest](https://github.com/steelhead99x/bitprairie-quest), not the `quest` command.

@@ -131,5 +131,5 @@ echo "=== Mobile app ==="
 )
 
 echo "=== Quest check ==="
-command -v quest >/dev/null 2>&1 || { echo "error: quest binary not found (set QUEST_BIN or install quest 0.23.1)" >&2; exit 1; }
-quest --root . check
+command -v bpq >/dev/null 2>&1 || { echo "error: bpq binary not found" >&2; exit 1; }
+bpq --root . check

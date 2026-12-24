@@ -40,4 +40,4 @@ Open the address. Request a simulated sensor reading, write down its number and 
 
 Open the [quest log](https://github.com/steelhead99x/cubesat-classroom/tree/main/quest). Read **Goal**, **Plan**, and **Required** if present. Do the task and ask a person to review your evidence. Teachers piloting M0 can share what worked, where students got stuck, and one change. Use a team nickname in public notes.
 
-The Markdown format comes from [moq-dev/quest](https://github.com/moq-dev/quest), which grew out of MoQ. The CLI is optional. If installed, `quest unblocked` lists ready tasks and `quest check` validates the log.
+The Markdown format comes from [Bitprairie Quest](https://github.com/steelhead99x/bitprairie-quest). The CLI is optional. If installed, `bpq unblocked` lists ready tasks and `bpq check` validates the log.
