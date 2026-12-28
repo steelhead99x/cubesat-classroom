@@ -2,19 +2,19 @@ export const levels = [
   {
     id: 'beginner',
     name: 'Beginner',
-    who: '13 and up and new to satellites, or anyone new',
+    who: 'Follow one step at a time with hints.',
     intro: 'A ground station is a computer on Earth that talks to a satellite. You ask a question, wait, and read the answer. Plain words, hints along the way.',
   },
   {
     id: 'intermediate',
     name: 'Intermediate',
-    who: 'Middle and high school, or new radio operators',
+    who: 'Compare readings and measure delays.',
     intro: 'Requests and replies take time, data can arrive incomplete, and old data can mislead you. You will record timing, units and sequence numbers.',
   },
   {
     id: 'professional',
-    name: 'Professional',
-    who: 'Advanced students, mentors and engineers',
+    name: 'Advanced',
+    who: 'Inspect the data and test how the system works.',
     intro: 'See the station the way its software does: MoQ broadcasts and tracks, groups and frames, the raw telemetry.v1 JSON and round-trip times.',
   },
 ] as const;

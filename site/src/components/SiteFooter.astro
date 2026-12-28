@@ -16,7 +16,12 @@ const columns = [
     title: 'Project sites',
     links: [
       // cubesat.app is already listed under Community.
-      ...(showHubs ? hubs.filter(hub => !moreNav.some(g => g.items.some(i => i.href === homeFor(hub)))).map(hub => ({ label: hub.name, href: homeFor(hub) })) : []),
+      ...(showHubs ? hubs
+        .filter(hub => !moreNav.some(g => g.items.some(i => i.href === homeFor(hub))))
+        .map(hub => ({
+          label: hub.slug === 'lessons' ? 'Teaching guides' : hub.name,
+          href: homeFor(hub),
+        })) : []),
       { label: 'Mission briefing', href: missionBriefing },
       { label: 'GitHub', href: repo },
     ],
@@ -52,9 +57,14 @@ const columns = [
   .site-footer { padding-bottom: env(safe-area-inset-bottom, 0px); }
   .footer-intro { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem 1.15rem; }
   .footer-name { color: #fff; font-size: 1.25rem; font-weight: 750; }
-  .cols { display: grid; gap: 1.2rem 2rem; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
+  .cols { display: grid; gap: 1.5rem clamp(.75rem, 3vw, 2rem); grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); overflow-wrap: anywhere; }
+  /* Stack whole link groups to balance the two columns on phones. */
+  @media (max-width: 38rem) {
+    .cols { display: block; columns: 8rem 2; }
+    .cols > div { break-inside: avoid; padding-bottom: 1.25rem; }
+  }
   .cols ul { list-style: none; margin: .35rem 0 0; padding: 0; }
-  .col-title { margin: 0; font: 600 .875rem var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: rgb(255 255 255 / .6); }
+  .col-title { margin: 0; font: 600 .8125rem/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--color-sky); }
   .cols a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; font-weight: 600; color: #fff; text-decoration: underline; text-decoration-color: rgb(255 255 255 / .35); text-underline-offset: 4px; }
   .cols a:hover { text-decoration-color: #fff; }
   .foot-row { font: .875rem/1.5 var(--font-mono); letter-spacing: .01em; }

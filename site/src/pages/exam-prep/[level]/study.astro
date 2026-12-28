@@ -15,7 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   path={`/exam-prep/${level.id}/study/`}
   kicker={`${level.name} · pool ${level.pool}`}
   heading={`${level.name} flashcards`}
-  lede="Unseen cards come first, then ones you missed. The answer shows after you pick."
+  lede="Choose an answer. A missed card comes back once at the end."
   current="study"
   level={level.id}
   compact
@@ -27,17 +27,23 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     data-base={base}
   >
     <div class="tool-bar">
-      <label>Subelement
-        <select data-sub>
-          <option value="">All subelements</option>
+      <label>Topic
+        <select data-sub disabled>
+          <option value="">All topics</option>
           {level.subelements.map(sub => <option value={sub.id}>{sub.id} · {sub.title}</option>)}
         </select>
       </label>
-      <p data-counts>Loading cards.</p>
+      <label>Cards to study
+        <select data-mode disabled>
+          <option value="">All cards</option>
+          <option value="all">Missed flashcards</option>
+          <option value="last">Missed on my last exam</option>
+        </select>
+      </label>
     </div>
-    <p class="hint">Keys 1 to 4 answer. N is next. Scores stay saved. Your place in the deck does not.</p>
-    <p class="banner" data-banner hidden></p>
+    <p data-counts role="status">Loading cards…</p>
     <div class="q-card" data-card></div>
+    <p class="hint" data-study-help hidden>On a card, use keys 1–4 to answer and N to continue. This browser remembers your answers, but the deck reshuffles each time.</p>
     <noscript><p>Without the page script, use the <a href={`${base}/exam-prep/${level.id}/read/`}>reading list</a>.</p></noscript>
   </div>
 </ExamPrepLayout>

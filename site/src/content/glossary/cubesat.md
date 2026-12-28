@@ -1,7 +1,7 @@
 ---
 term: "CubeSat"
 slug: "cubesat"
-summary: "A small satellite built from standard 10 cm cube-shaped units."
+summary: "A small satellite built in standard sizes called units."
 category: "Spacecraft"
 aliases: ["nanosatellite", "smallsat", "cube satellite"]
 related: ["1u", "cubesat-design-specification", "deployer", "payload", "satellite-bus", "bench-cubesat"]
@@ -10,6 +10,6 @@ sources: [{"label": "NASA: What are SmallSats and CubeSats?", "url": "https://ww
 deck: ["build-step-by-step", "where-its-going", "the-ask"]
 ---
 
-A CubeSat is a small satellite built to a shared standard size. The basic unit, called **1U**, is a cube about 10 cm on each side; bigger CubeSats join units together (2U, 3U, 6U and so on).
+A CubeSat is a small satellite. Our classroom model is one unit, or [1U](../1u/). It measures **10 × 10 × 11.35 cm** including the rails. Larger CubeSats combine units to make room for more equipment.
 
-Because every CubeSat has the same outside shape, it can ride to space in a standard [deployer](../deployer/) alongside other satellites. That makes launches cheaper, so schools, universities and small teams can fly real spacecraft. The standard was created by Cal Poly and Stanford in 1999 and is kept up to date as the [CubeSat Design Specification](../cubesat-design-specification/).
+The standard sizes help teams choose a [deployer](../deployer/) that fits. A deployer holds the satellite during launch and releases it in space. The [CubeSat Design Specification](../cubesat-design-specification/) gives the dimensions and other requirements.

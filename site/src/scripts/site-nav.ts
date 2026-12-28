@@ -11,16 +11,15 @@ export function initSiteNav() {
     const narrow = matchMedia(NARROW);
     toggle.hidden = false;
 
-    const focusables = () => [toggle, ...panel.querySelectorAll<HTMLElement>('a[href], button:not([hidden])')].filter(el => el.offsetParent !== null);
+    const firstLink = panel.querySelector('a');
     const setMenu = (open: boolean, focusBack = false) => {
       toggle.setAttribute('aria-expanded', String(open));
       toggle.querySelector('span:last-child')!.textContent = open ? 'Close' : 'Menu';
       if (open) panel.dataset.open = 'true'; else delete panel.dataset.open;
-      if (open) focusables()[1]?.focus();
+      if (open) firstLink?.focus();
       else if (focusBack) toggle.focus();
     };
     toggle.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'));
-    narrow.addEventListener('change', () => setMenu(false));
 
     // "More" dropdowns on wide screens.
     const drops = [...header.querySelectorAll<HTMLElement>('[data-dropdown]')];
@@ -46,6 +45,27 @@ export function initSiteNav() {
         if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
       });
     }
+    // CSS can hide a focused link before the media query fires. Handle either
+    // event first, moving focus only if its control disappeared.
+    let wasNarrow = narrow.matches;
+    const resize = (active: Element | null) => {
+      if (wasNarrow === narrow.matches) return;
+      wasNarrow = narrow.matches;
+      const inDrop = drops.find(dd => dd.contains(active));
+      setMenu(false);
+      for (const dd of drops) setDrop(dd, false);
+      if (narrow.matches && panel.contains(active)) toggle.focus();
+      else if (!narrow.matches && inDrop) inDrop.querySelector<HTMLButtonElement>('.dd-toggle')?.focus();
+      else if (!narrow.matches && (active === toggle || active?.matches('.quick'))) firstLink?.focus();
+    };
+    narrow.addEventListener('change', () => resize(document.activeElement));
+    header.addEventListener('focusout', e => {
+      if (!e.relatedTarget && e.target instanceof Element) resize(e.target);
+    });
+    // The navigation expands in the page. Let Tab continue into the content.
+    document.addEventListener('focusin', e => {
+      if (panel.dataset.open && !header.contains(e.target as Node)) setMenu(false);
+    });
     document.addEventListener('click', e => {
       for (const dd of drops) if (dd.dataset.open && !dd.contains(e.target as Node)) setDrop(dd, false);
       if (panel.dataset.open && !header.contains(e.target as Node)) setMenu(false);
@@ -57,12 +77,6 @@ export function initSiteNav() {
         if (dd) { setDrop(dd, false, true); return; }
         if (panel.dataset.open) { e.preventDefault(); setMenu(false, true); }
         return;
-      }
-      // Keep Tab inside the open narrow-screen menu.
-      if (e.key === 'Tab' && panel.dataset.open && narrow.matches) {
-        const f = focusables(), first = f[0], last = f[f.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }
     });
     // Same-page links (#demo, #labs) close the menu.

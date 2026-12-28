@@ -15,21 +15,22 @@ const sections = [
   description="What to arrange before a US amateur radio exam session: an FCC Registration Number, the ARRL VEC fee, and where to find a session."
   path="/exam-prep/exam-day/"
   heading="Exam day"
-  lede="Get an FRN before you register for a session. Fees below are copied from the FCC and ARRL pages linked here."
+  lede="Check the session listing for ID, fees and registration steps. Ask a trusted adult for help with personal information."
   current="exam-day"
 >
   <ReferenceNav items={sections} />
 
   <section aria-labelledby="frn">
     <h2 id="frn">FCC Registration Number</h2>
-    <p>The exam team needs your FCC Registration Number, the FRN. Get it in the FCC CORES system before exam day: <a href="https://apps.fcc.gov/cores/userLogin.do">apps.fcc.gov/cores/userLogin.do</a>.</p>
-    <p>The license application fee, when there is one, is paid later in CORES. It is not collected by the exam team.</p>
+    <p>Find your FCC Registration Number (FRN) in <a href="https://apps.fcc.gov/cores/userLogin.do">FCC CORES</a> before you register for an exam. Share it only with the exam team or the FCC. You can practice here without one.</p>
+
   </section>
 
   <section aria-labelledby="fees">
     <h2 id="fees">Fees</h2>
-    <p>ARRL VEC charges $15 for 2026 and 2027. In 2026, a candidate under 18 pays $5. One fee covers one try at each element in that session. Fail an element and take it again, and you pay again. Other teams set their own fees. Read the listing. Source: <a href="https://www.arrl.org/arrl-vec-exam-fees">ARRL VEC exam fees</a>.</p>
-    <p>The FCC charges $35 for a new amateur license, a renewal, or a new vanity call sign. Pay the FCC in CORES, not the exam team. An upgrade of a license you already hold has no FCC fee. After you pass, pay within 10 days or the application is dismissed. Ask the exam team to send it again. You do not retake the exam. Sources: <a href="https://www.fcc.gov/personal-service-and-amateur-application-fees">FCC fee table</a> (effective 23 May 2025) and <a href="https://www.arrl.org/fcc-application-fee">ARRL’s note on the FCC fee</a>.</p>
+    <p><strong>Exam fee.</strong> The <a href="https://www.arrl.org/arrl-vec-exam-fees">ARRL exam fee</a> is $15 for 2026 and 2027. In 2026, candidates under 18 pay $5. The fee covers one attempt at each exam in a session. Retakes cost extra. Other exam teams may charge different fees.</p>
+    <p><strong>License fee.</strong> The FCC charges $35 for a new amateur license. A license class upgrade alone is free. Pay the FCC directly in CORES. The exam team does not collect this payment.</p>
+    <p><strong>Payment deadline.</strong> When a fee applies, pay within 10 calendar days of the date the FCC issues your application file number. Check the <a href="https://www.fcc.gov/personal-service-and-amateur-application-fees">FCC fee table</a> and <a href="https://www.arrl.org/fcc-application-fee">ARRL payment instructions</a>.</p>
   </section>
 
   <section aria-labelledby="sessions">
@@ -41,6 +42,6 @@ const sections = [
   <section aria-labelledby="practice">
     <h2 id="practice">What a practice exam is</h2>
     <p>A score on this site is not the license exam and does not grant a license. Until you hold the license, do not transmit on the amateur bands. Follow a licensed operator.</p>
-    <p>The question list and the 7-day reading order are on <a href={`${base}/exam-prep/`}>exam prep</a>.</p>
+    <p><a href={`${base}/exam-prep/`}>Choose a practice exam</a> or follow the <a href={`${base}/exam-prep/plan/`}>7-day plan</a>.</p>
   </section>
 </ExamPrepLayout>

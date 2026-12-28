@@ -2,13 +2,14 @@
 // nothing cut off, every disabled control says why, and viewport-fit=cover for notched phones.
 // Uses the built site:  npm run build && node --test tests/mobile-site.test.mjs
 // Skips when dist/ or Chrome is missing, so `npm test` still runs on a fresh checkout.
+import { examPrepPaths } from '../src/exam/paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { serveDist, findChrome } from './mobile/serve.mjs';
 
-const pages = ['/', '/games/', '/quests/', '/quests/first-contact/', '/wiki/', '/wiki/cubesat/', '/wiki/lora/', '/hardware/',
+const pages = [...examPrepPaths(), '/', '/games/', '/quests/', '/quests/first-contact/', '/wiki/', '/wiki/cubesat/', '/wiki/lora/', '/hardware/',
   '/volunteer/', '/plans/', '/support/', '/privacy/', '/terms/', '/open-source/', '/mission/', '/patches/', '/hub/station/', '/rockoon/workbook/'];
 const built = existsSync(fileURLToPath(new URL('../dist/index.html', import.meta.url)));
 const chrome = findChrome();
@@ -27,6 +28,8 @@ test('content pages are clean on a phone', { skip: !built || !chrome ? 'needs np
       const tab = await context.newPage();
       for (const page of pages) {
         await tab.goto(origin + page, { waitUntil: 'load' });
+        if (page.endsWith('/exam/')) await tab.locator('[data-start]:enabled').waitFor();
+        if (page.endsWith('/study/')) await tab.locator('[data-sub]:enabled').waitFor();
         const r = await tab.evaluate(`(${check})('body')`);
         const at = `${label} ${page}`;
         if (r.overflowX > 1) problems.push(`${at}: scrolls sideways by ${r.overflowX}px`);

@@ -1,8 +1,8 @@
-import { h, clear } from './dom.mjs';
-import { buildExam, indexPool, readinessNote, scoreExam } from './exam.mjs';
+import { h, clear, showPoolError, appendBreakdown } from './dom.mjs';
+import { LETTERS, buildExam, indexPool, readinessNote, scoreExam } from './exam.mjs';
 import { appendReview, poolFigure } from './figure-dom.mjs';
 import { loadPool } from './load-pool.mjs';
-import { clearDraft, progressStore, recordExam, setDraft } from './progress.mjs';
+import { STORAGE_KEY, clearDraft, progressStore, recordExam, setDraft } from './progress.mjs';
 
 export async function mountExam(root) {
   const level = root.dataset.level;
@@ -19,7 +19,7 @@ export async function mountExam(root) {
   try {
     pool = await loadPool(level);
   } catch {
-    setup?.append(h('p', { text: 'The questions did not load. Reload the page.' }));
+    showPoolError(root);
     return;
   }
   const { byId } = indexPool(pool);
@@ -32,13 +32,12 @@ export async function mountExam(root) {
 
   // The stored draft is normalized, with keys in question order. Compare
   // just this level so work in another level or on the study plan can coexist.
-  function currentDraft() {
+  function currentDraft(focus = true) {
     const latest = store.read();
     if (JSON.stringify(latest.drafts[level]) !== JSON.stringify(progress.drafts[level])) {
       session = null;
-      showSetup();
+      showSetup(focus);
       if (note) note.textContent = 'This exam changed in another tab. The latest saved progress is shown.';
-      setup.querySelector('[data-continue]:not([hidden]), [data-start]')?.focus();
       return false;
     }
     progress = latest;
@@ -54,9 +53,10 @@ export async function mountExam(root) {
     return draft.ids.every(id => byId.has(id));
   }
 
-  function showSetup() {
+  function showSetup(focus = false) {
     progress = store.read();
     setup.hidden = false;
+    setup.querySelector('[data-save-help]').hidden = !!store.warning;
     run.hidden = true;
     result.hidden = true;
     const restart = setup.querySelector('[data-restart]');
@@ -79,16 +79,23 @@ export async function mountExam(root) {
       startBtn.classList.toggle('primary', !draft);
       startBtn.classList.toggle('quiet', !!draft);
     }
+    if (focus) (draft ? cont : startBtn)?.focus();
+  }
+
+  function move(nextCursor) {
+    if (!currentDraft()) return;
+    session.cursor = nextCursor;
+    persist(setDraft(progress, session));
+    renderQuestion();
   }
 
   function renderQuestion() {
-    const exam = questions();
-    const question = exam[session.cursor];
+    const question = byId.get(session.ids[session.cursor]);
     clear(run);
-    const position = h('p', { class: 'q-meta', text: `Question ${session.cursor + 1} of ${exam.length}. ${Object.keys(session.answers).length} answered.` });
-    const heading = h('h2', { id: 'exam-question', tabindex: '-1', text: question.prompt });
-    const form = h('form', { class: 'choices' });
-    const set = h('fieldset');
+    const progressText = () => `Question ${session.cursor + 1} of ${session.ids.length}. ${Object.keys(session.answers).length} answered.`;
+    const position = h('p', { id: 'exam-position', class: 'q-meta', text: progressText() });
+    const heading = h('h2', { id: 'exam-question', 'aria-describedby': 'exam-position', tabindex: '-1', text: question.prompt });
+    const set = h('fieldset', { class: 'choices', 'aria-labelledby': 'exam-question' });
     const legend = h('legend', { class: 'sr-only', text: 'Choose an answer' });
     set.append(legend);
     question.choices.forEach((choice, index) => {
@@ -98,56 +105,69 @@ export async function mountExam(root) {
         if (!currentDraft()) return;
         session.answers[question.id] = index;
         persist(setDraft(progress, session));
-        // A new answer changes the number of blanks in the submit warning.
-        run.querySelector('[data-confirm]')?.remove();
-        run.querySelector('[data-confirm-go]')?.remove();
-        position.textContent = `Question ${session.cursor + 1} of ${exam.length}. ${Object.keys(session.answers).length} answered.`;
+        // The review reflects the answers at the time it was opened.
+        run.querySelector('[data-review]')?.remove();
+        position.textContent = progressText();
       });
       const label = h('label', { class: 'choice' });
-      label.append(input, h('span', { class: 'letter', text: 'ABCD'[index] }), h('span', { text: choice }));
+      label.append(input, h('span', { class: 'letter', text: LETTERS[index] }), h('span', { text: choice }));
       set.append(label);
     });
-    form.append(set);
-    form.addEventListener('submit', event => event.preventDefault());
     run.append(position, heading);
     const fig = poolFigure(question, base);
     if (fig) run.append(fig);
     const nav = h('div', { class: 'exam-nav-buttons' });
-    const move = (nextCursor) => {
-      if (!currentDraft()) return;
-      session.cursor = nextCursor;
-      persist(setDraft(progress, session));
-      renderQuestion();
-    };
     if (session.cursor > 0) {
       const back = h('button', { type: 'button', class: 'button quiet', text: 'Back' });
       back.addEventListener('click', () => move(session.cursor - 1));
       nav.append(back);
     }
-    const next = h('button', {
-      type: 'button',
-      class: 'button primary',
-      text: session.cursor + 1 < exam.length ? 'Next' : 'Review and submit',
+    const last = session.cursor + 1 === session.ids.length;
+    if (!last) {
+      const next = h('button', { type: 'button', class: 'button primary', text: 'Next' });
+      next.addEventListener('click', () => move(session.cursor + 1));
+      nav.append(next);
+    }
+    const review = h('button', {
+      type: 'button', class: last ? 'button primary' : 'button quiet', text: 'Review answers',
     });
-    next.addEventListener('click', () => {
-      if (session.cursor + 1 < exam.length) move(session.cursor + 1);
-      else confirmSubmit();
-    });
-    nav.append(next);
-    run.append(form, nav, h('p', { class: 'hint', text: 'Keys 1 to 4 pick an answer. N is next.' }));
+    review.addEventListener('click', reviewAnswers);
+    nav.append(review);
+    const hint = last ? 'N opens review.' : 'N goes to the next question.';
+    run.append(set, nav, h('p', { class: 'hint', text: `Keys 1–4 choose an answer. ${hint}` }));
     heading.focus();
   }
 
-  function confirmSubmit() {
+  function reviewAnswers() {
+    if (!currentDraft()) return;
+    const existing = run.querySelector('[data-confirm]');
+    if (existing) return existing.focus();
     const exam = questions();
     const blank = exam.filter(question => session.answers[question.id] == null).length;
-    if (!blank) { finish(); return; }
-    if (run.querySelector('[data-confirm]')) return;
-    const note = h('p', { class: 'verdict', 'data-confirm': 'true', text: `${blank} unanswered. Unanswered questions count as wrong.` });
-    const go = h('button', { type: 'button', class: 'button primary', 'data-confirm-go': 'true', text: 'Submit anyway' });
-    go.addEventListener('click', finish);
-    run.append(note, go);
-    go.focus();
+    const panel = h('div', { class: 'q-run', 'data-review': 'true' });
+    const message = h('p', {
+      id: 'review-note', class: 'verdict', 'data-confirm': 'true', tabindex: '-1',
+      text: blank
+        ? `${blank} unanswered. Blank answers count as wrong.`
+        : `${exam.length} answered. You can still change your answers before submitting.`,
+    });
+    const select = h('select');
+    exam.forEach((question, i) => {
+      const answer = LETTERS[session.answers[question.id]] ?? 'Blank';
+      select.add(new Option(`Question ${i + 1} · ${answer}`, String(i)));
+    });
+    if (blank) select.selectedIndex = exam.findIndex(question => session.answers[question.id] == null);
+    const picker = h('label', { text: 'Check an answer' }, [select]);
+    const jump = h('button', { type: 'button', class: 'button quiet', text: 'Go to question' });
+    jump.addEventListener('click', () => move(select.selectedIndex));
+    const submit = h('button', {
+      type: 'button', class: 'button primary', 'data-confirm-go': 'true',
+      'aria-describedby': 'review-note', text: blank ? 'Submit anyway' : 'Submit exam',
+    });
+    submit.addEventListener('click', finish);
+    panel.append(message, h('div', { class: 'tool-bar' }, [picker, jump, submit]));
+    run.append(panel);
+    message.focus();
   }
 
   function finish() {
@@ -163,27 +183,11 @@ export async function mountExam(root) {
     const lead = score.passed
       ? `${score.correct} of ${score.total}. This practice exam met the pass mark of ${pool.passing}.`
       : `${score.correct} of ${score.total}. This practice exam is under the pass mark of ${pool.passing}.`;
-    result.append(h('h2', { tabindex: '-1', text: 'Practice exam result' }), h('p', { class: 'score-line', text: lead }), h('p', { text: readinessNote(progress.exams, pool) }));
-    const table = h('table', { class: 'breakdown' });
-    const caption = h('caption', { text: 'By subelement' });
-    table.append(caption);
-    const head = h('tr');
-    for (const label of ['Subelement', 'Right', 'Total']) {
-      head.append(h('th', { scope: 'col', text: label }));
+    result.append(h('h2', { tabindex: '-1', text: 'Practice exam result' }), h('p', { class: 'score-line', text: lead }));
+    if (progress.exams.filter(exam => exam.level === pool.id).length > 1) {
+      result.append(h('p', { text: readinessNote(progress.exams, pool) }));
     }
-    table.append(h('thead', {}, [head]));
-    const body = h('tbody');
-    for (const sub of pool.subelements) {
-      const row = score.bySub[sub.id];
-      if (!row?.total) continue;
-      body.append(h('tr', {}, [
-        h('th', { scope: 'row', text: `${sub.id} ${sub.title}` }),
-        h('td', { text: String(row.correct) }),
-        h('td', { text: String(row.total) }),
-      ]));
-    }
-    table.append(body);
-    result.append(table);
+    appendBreakdown(result, pool, score);
     if (score.missed.length) {
       if (store.warning) {
         result.append(h('p', { text: 'Review the questions below before leaving this page. This browser could not save your results.' }));
@@ -202,7 +206,7 @@ export async function mountExam(root) {
       result.append(h('p', { text: 'Nothing missed on this practice exam.' }));
     }
     const again = h('button', { type: 'button', class: 'button quiet', text: 'Start another' });
-    again.addEventListener('click', () => { result.hidden = true; showSetup(); });
+    again.addEventListener('click', () => showSetup(true));
     result.append(again);
     result.querySelector('h2')?.focus();
   }
@@ -227,7 +231,7 @@ export async function mountExam(root) {
       const ask = setup.querySelector('[data-restart]');
       if (ask) {
         ask.hidden = false;
-        ask.querySelector('[data-restart-yes]')?.focus();
+        ask.querySelector('[data-restart-cancel]')?.focus();
       }
       return;
     }
@@ -244,26 +248,32 @@ export async function mountExam(root) {
   setup.querySelector('[data-continue]')?.addEventListener('click', () => {
     progress = store.read();
     if (usableDraft(progress.drafts[level])) start(progress.drafts[level]);
-    else showSetup();
+    else showSetup(true);
   });
 
-  document.addEventListener('keydown', event => {
+  run.addEventListener('keydown', event => {
     if (!session || run.hidden || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.target instanceof HTMLElement && event.target.closest('textarea, select, input:not([type="radio"])')) return;
-    if (event.key >= '1' && event.key <= '4' && !run.querySelector('[data-confirm]')) {
+    if (event.target instanceof HTMLElement && event.target.closest('[data-review]')) return;
+    if (/^[1-4]$/.test(event.key)) {
       const input = run.querySelector(`input[value="${Number(event.key) - 1}"]`);
-      if (input instanceof HTMLInputElement) {
-        input.checked = true;
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      }
+      input?.click();
       event.preventDefault();
     } else if (event.key === 'n' || event.key === 'N') {
       event.preventDefault();
-      const confirm = run.querySelector('[data-confirm-go]');
-      if (confirm instanceof HTMLElement) confirm.click();
-      else run.querySelector('.exam-nav-buttons .button.primary')?.click();
+      if (session.cursor + 1 < session.ids.length) move(session.cursor + 1);
+      else reviewAnswers();
     }
   });
 
+  function refreshDraft() {
+    // Ignore writes to other levels and never pull focus out of the page menu.
+    currentDraft(root.contains(document.activeElement));
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === STORAGE_KEY || event.key === null) refreshDraft();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) refreshDraft();
+  });
   showSetup();
 }

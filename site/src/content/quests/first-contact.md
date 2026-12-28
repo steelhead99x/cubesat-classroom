@@ -2,14 +2,14 @@
 title: Make first contact
 patch: First contact
 order: 1
-summary: "Ask the practice CubeSat for three readings."
+summary: "Find the temperature, voltage and light in a single reply."
 minutes: 5
 skill: Measurement and units
 beginner:
   steps:
     - "Press **Ask for a reading**."
-    - "Write down temperature, battery voltage and light. Copy the units."
-  check: "Three readings with units."
+    - "Find the temperature (°C), voltage (V) and light (lx). Say each number with its unit or write it down."
+  check: "Can you point to all three numbers and name their units?"
   discuss: "What does °C tell you that the number alone cannot?"
 intermediate:
   steps:

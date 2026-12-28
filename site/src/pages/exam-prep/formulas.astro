@@ -14,29 +14,31 @@ const sections = [
 ---
 <ExamPrepLayout
   title="Formulas | CubeSat Classroom"
-  description="Short memory aids for the arithmetic on the US amateur radio written exams. Original notes, not a textbook chapter."
+  description="Radio formulas and worked examples for current, power, wavelength, antennas and circuits."
   path="/exam-prep/formulas/"
   heading="Formulas"
-  lede="A few relationships cover most of the arithmetic. Our notes, not the NCVEC pool."
+  lede="Find the quantity you need, check the units, then try the example."
   current="formulas"
 >
   <ReferenceNav items={sections} />
 
   <section aria-labelledby="ohms">
     <h2 id="ohms">Ohm’s law and power</h2>
-    <p>The pools use E for voltage, I for current, and R for resistance. Put voltage on top. Current or resistance goes underneath.</p>
+    <p>For a resistor, use voltage in volts (E), current in amperes (I) and resistance in ohms (R).</p>
     <ul>
-      <li>E = I × R</li>
-      <li>I = E / R</li>
-      <li>R = E / I</li>
-      <li>Power in watts is P = E × I. The same power is I² × R or E² / R.</li>
+      <li><strong>Voltage</strong> · E = I × R</li>
+      <li><strong>Current</strong> · I = E / R</li>
+      <li><strong>Resistance</strong> · R = E / I</li>
+      <li><strong>Power in watts</strong> · P = E × I = I² × R = E² / R</li>
     </ul>
-    <p>Check: 90 volts and 3 amperes is 30 ohms, because 90 / 3 = 30. Series resistors add. Two equal resistors in parallel are half of one. Capacitors do the opposite: parallel capacitors add, series capacitors get smaller.</p>
+    <p><strong>Example.</strong> A resistor has 90 volts across it and carries 3 amperes. Divide 90 by 3 to get 30 ohms.</p>
+    <p>Resistances add in series. Two identical resistors in parallel have half the resistance of one. Capacitances add in parallel. Two identical capacitors in series have half the capacitance of one.</p>
   </section>
 
   <section aria-labelledby="prefixes">
     <h2 id="prefixes">Prefixes and decibels</h2>
-    <p>Move by thousands. Kilo is × 1,000. Milli is ÷ 1,000. Mega is × 1,000,000. Micro is ÷ 1,000,000. Pico is ÷ 1,000,000,000,000. A microfarad is 1,000,000 picofarads.</p>
+    <p>One megahertz (MHz) is 1,000 kilohertz (kHz), or 1,000,000 hertz (Hz). Notice the capital M. A lowercase m means milli, or one thousandth.</p>
+    <p>One microfarad (µF) is one millionth of a farad. It equals 1,000,000 picofarads (pF).</p>
     <p>3 dB is about twice the power. 10 dB is ten times the power. Minus means the power went down. From 5 watts to 10 watts is about 3 dB. From 20 watts to 200 watts is 10 dB. From 12 watts to 3 watts is two halvings, about −6 dB.</p>
   </section>
 
@@ -48,11 +50,16 @@ const sections = [
 
   <section aria-labelledby="reactance">
     <h2 id="reactance">Reactance, resonance, and time</h2>
-    <p>Inductive reactance rises with frequency: X<sub>L</sub> = 2 π f L. Capacitive reactance falls: X<sub>C</sub> = 1 / (2 π f C). At resonance those two are equal, and the frequency is 1 / (2 π times the square root of L × C).</p>
-    <p>In an inductor, voltage leads current. In a capacitor, current leads voltage.</p>
-    <p>One time constant is R × C, or L / R. In that time a charging capacitor reaches about 63% of the supply voltage. Two equal resistors in parallel halve the resistance. Two equal capacitors in parallel double the capacitance. Half a megohm times 440 microfarads is 220 seconds.</p>
-    <p>An unprocessed single-sideband voice signal has a peak-to-average power ratio of about 2.5 to 1. An 8-bit converter can encode 256 levels.</p>
-    <p>Extra questions E9G06 and E9G07 use this Smith chart.</p>
+    <p>Use frequency (f) in hertz, inductance (L) in henries and capacitance (C) in farads. Reactance is measured in ohms.</p>
+    <ul>
+      <li>Inductive reactance rises with frequency. X<sub>L</sub> = 2πfL</li>
+      <li>Capacitive reactance falls with frequency. X<sub>C</sub> = 1 / (2πfC)</li>
+      <li>At resonance in an ideal LC circuit, these values are equal. The resonant frequency is 1 / (2π√(LC)).</li>
+    </ul>
+    <p>In an ideal inductor, voltage leads current. In an ideal capacitor, current leads voltage.</p>
+    <p>The time constant in seconds is R × C for an RC circuit or L / R for an RL circuit. Use ohms for R.</p>
+    <p><strong>Example.</strong> With 500,000 ohms and 440 microfarads, 500,000 × 0.00044 = 220 seconds. After that time, a capacitor charging from zero reaches about 63% of the supply voltage.</p>
+    <p>Use this Smith chart for Extra questions <a href={`${base}/exam-prep/extra/read/#E9G06`}>E9G06</a> and <a href={`${base}/exam-prep/extra/read/#E9G07`}>E9G07</a>.</p>
     <PoolFigure id="E9-3" base={base} />
   </section>
 </ExamPrepLayout>

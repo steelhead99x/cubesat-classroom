@@ -10,8 +10,10 @@ export function poolFigure(question, base) {
   const size = FIGURE_SIZE[question.figure];
   const fig = h('figure', { class: 'pool-figure' });
   fig.append(
-    h('img', { src, alt: caption, decoding: 'async', width: size?.[0], height: size?.[1] }),
-    h('figcaption', { text: caption, 'aria-hidden': 'true' }),
+    h('a', { href: src, target: '_blank', rel: 'noopener', 'aria-label': `Enlarge ${caption} in a new tab` }, [
+      h('img', { src, alt: caption, decoding: 'async', width: size?.[0], height: size?.[1] }),
+    ]),
+    h('figcaption', { text: `${caption} · Open full size in a new tab`, 'aria-hidden': 'true' }),
   );
   return fig;
 }

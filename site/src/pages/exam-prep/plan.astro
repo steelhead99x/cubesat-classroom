@@ -12,10 +12,16 @@ const subOf = (levelId: string, subId: string) => levelOf(levelId)?.subelements.
   description="A seven-day reading order for the Technician, General, and Extra written exams, plus a day for practice exams."
   path="/exam-prep/plan/"
   heading="7-day plan"
-  lede="A reading order for all three written exams in one week. Check off a day in this browser when you finish it."
+  lede="Pick the days for your license. Work at your own pace and check off each day as you finish."
   current="plan"
 >
-  <p>Day 1 also includes getting an FCC Registration Number. The steps for that are on the <a href={`${base}/exam-prep/exam-day/`}>exam day</a> page. Formulas you will meet are on the <a href={`${base}/exam-prep/formulas/`}>formulas</a> page.</p>
+  <nav class="plan-nav" aria-label="Study days">
+    {PLAN.map(day => <a href={`#day-${day.id}`} data-day-link={day.id}>Day {day.id}</a>)}
+  </nav>
+  <div>
+    <p data-plan-count role="status"></p>
+    <p data-save-note class="hint" role="status"></p>
+  </div>
   <div class="day-grid">
     {PLAN.map(day => {
       const study = day.level && day.subelements.length
@@ -25,7 +31,7 @@ const subOf = (levelId: string, subId: string) => levelOf(levelId)?.subelements.
         <article class="day" id={`day-${day.id}`}>
           <p class="meta">Day {day.id}</p>
           <h2>{day.title}</h2>
-          <p>{day.note}</p>
+          <p>{day.note} {day.id === '1' && <a href={`${base}/exam-prep/exam-day/#frn`}>See registration steps</a>}</p>
           {day.subelements.length > 0 && (
             <ul>
               {day.subelements.map(id => {
@@ -44,14 +50,14 @@ const subOf = (levelId: string, subId: string) => levelOf(levelId)?.subelements.
             </ul>
           )}
           <div class="actions">
-            {study && <a class="button primary" href={study}>Study this day</a>}
-            <label class="day-check"><input type="checkbox" data-plan-day={day.id}> Mark day {day.id} done</label>
+            {study && <a class="button primary" href={study}>Day {day.id} flashcards</a>}
+            <label class="day-check" hidden><input type="checkbox" data-plan-day={day.id}> Mark day {day.id} done</label>
           </div>
         </article>
       );
     })}
   </div>
-  <p data-save-note class="hint" aria-live="polite"></p>
+
 </ExamPrepLayout>
 
 <script>

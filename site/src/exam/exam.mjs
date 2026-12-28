@@ -163,10 +163,10 @@ export function readinessNote(exams, pool) {
   const last = result.recent[result.recent.length - 1];
   const lead = result.count === 1
     ? `Your last practice exam was ${last.correct} of ${last.total}.`
-    : `Your last ${result.count} practice exams averaged ${Math.round(result.average * 100)}%.`;
+    : `Your last ${result.count} practice exams averaged ${(result.average * 100).toFixed(1)}%.`;
   const sample = result.count === 1 ? ' One exam is a small sample.' : '';
   if (result.band === 'under') return `${lead} That is under the pass mark of ${mark}.${sample}`;
-  if (result.band === 'pass') return `${lead} That meets the pass mark of ${mark}. 88% leaves more room on exam day.${sample}`;
+  if (result.band === 'pass') return `${lead} That meets the pass mark of ${mark}. The optional study goal is 88%.${sample}`;
   return `${lead} That is at or above the 88% target.${sample}`;
 }
 

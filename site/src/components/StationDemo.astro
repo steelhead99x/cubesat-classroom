@@ -24,7 +24,7 @@ const { heading = true, anchor = "demo" } = Astro.props;
     </div>
 
     <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-      <div class="flex flex-col gap-5 p-5 sm:p-6">
+      <div class="station-controls min-w-0 flex flex-col gap-4 p-4 sm:p-6">
         <ol class="grid grid-cols-[auto_1fr_auto_1fr_auto] items-center gap-2 text-center text-xs font-bold text-blue-100" aria-label="Signal path">
           <li class="flex flex-col items-center gap-1.5">
             <svg class="size-9 text-sky" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 13v8m-4 0h8M8.5 9.5a5 5 0 0 1 7 0M5.5 6.5a9 9 0 0 1 13 0"/></svg>
@@ -42,7 +42,7 @@ const { heading = true, anchor = "demo" } = Astro.props;
           </li>
         </ol>
 
-        <div class="flex flex-wrap gap-2.5">
+        <div class="station-actions flex flex-wrap gap-2.5">
           <button data-action="sensors" type="button" aria-describedby="demo-link-status" class="min-h-11 rounded-sm bg-white px-4 py-2.5 font-semibold text-night hover:bg-[#e4e6f7] aria-disabled:cursor-not-allowed aria-disabled:opacity-45">
             <span data-show="beginner">Ask for a reading</span><span data-show="intermediate professional">Get sensor reading</span>
           </button>
@@ -51,14 +51,23 @@ const { heading = true, anchor = "demo" } = Astro.props;
           </button>
           <button data-contact type="button" class="min-h-11 rounded-sm border-2 border-white/70 px-4 py-2 font-semibold text-white hover:border-white hover:bg-white/10">Pause contact</button>
         </div>
-
-        <dl class="grid grid-cols-3 gap-2">
-          <div class="min-w-0 border border-white/15 bg-deep/50 p-3"><dt class="t-label text-[.75rem] text-white/70">Temperature</dt><dd data-temp class="mt-1.5 font-mono text-lg font-semibold tabular-nums break-words sm:text-2xl">--</dd></div>
-          <div class="min-w-0 border border-white/15 bg-deep/50 p-3"><dt class="t-label text-[.75rem] text-white/70"><span data-show="beginner">Battery</span><span data-show="intermediate professional">Bus voltage</span></dt><dd data-volt class="mt-1.5 font-mono text-lg font-semibold tabular-nums break-words sm:text-2xl">--</dd></div>
-          <div class="min-w-0 border border-white/15 bg-deep/50 p-3"><dt class="t-label text-[.75rem] text-white/70">Light</dt><dd data-light class="mt-1.5 font-mono text-lg font-semibold tabular-nums break-words sm:text-2xl">--</dd></div>
+        <p data-burst-status class="burst-status" hidden></p>
+        <dl class="instruments">
+          <div class="min-w-0 border border-white/15 bg-deep/50 p-3"><dt class="text-sm font-semibold text-blue-100">Temperature</dt><dd data-temp class="mt-1.5 font-mono text-lg font-semibold tabular-nums break-words sm:text-2xl">--</dd></div>
+          <div class="min-w-0 border border-white/15 bg-deep/50 p-3"><dt class="text-sm font-semibold text-blue-100"><span data-show="beginner">Voltage</span><span data-show="intermediate professional">Bus voltage</span></dt><dd data-volt class="mt-1.5 font-mono text-lg font-semibold tabular-nums break-words sm:text-2xl">--</dd></div>
+          <div class="min-w-0 border border-white/15 bg-deep/50 p-3"><dt class="text-sm font-semibold text-blue-100">Light</dt><dd data-light class="mt-1.5 font-mono text-lg font-semibold tabular-nums break-words sm:text-2xl">--</dd></div>
         </dl>
         <p data-fresh class="-mt-2 text-sm text-blue-100/80">No reading yet.</p>
 
+        <p data-observation class="observation" role="status">A sensor is a measuring tool. Look for °C to find the temperature.</p>
+        <details class="unit-guide">
+          <summary>What do the units mean?</summary>
+          <ul>
+            <li><strong>°C</strong> means degrees Celsius. A higher number means warmer.</li>
+            <li><strong>V</strong> means volts. This tells you the voltage powering the electronics, not how much battery life is left.</li>
+            <li><strong>lx</strong> means lux. More light on the sensor gives a higher number.</li>
+          </ul>
+        </details>
         <details data-show="professional" class="border border-white/15 bg-deep/60 p-3 text-sm">
           <summary class="cursor-pointer font-bold text-blue-100">Raw telemetry (last reply)</summary>
           <pre data-raw class="mt-2 overflow-x-auto font-mono text-xs leading-relaxed text-mint">No sample yet.</pre>
@@ -66,21 +75,44 @@ const { heading = true, anchor = "demo" } = Astro.props;
 
       </div>
 
-      <div class="flex flex-col gap-4 border-t border-white/10 bg-navy p-5 sm:p-6 lg:border-t-0 lg:border-l">
+      <div class="min-w-0 flex flex-col gap-4 border-t border-white/10 bg-navy p-5 sm:p-6 lg:border-t-0 lg:border-l">
         <figure class="m-0">
-          <canvas data-screen width="320" height="240" class="block aspect-[4/3] w-full border border-white/15 bg-deep" role="img" aria-label="Test camera: waiting"></canvas>
+          <canvas data-screen width="320" height="240" class="camera block aspect-[4/3] w-full border border-white/15 bg-deep" role="img" aria-label="Test camera: waiting"></canvas>
           <figcaption data-frames class="mt-2 text-sm text-blue-100/80">0 of 8 frames</figcaption>
         </figure>
         <div class="min-h-0">
           <p class="font-display text-base font-bold text-white">Mission log</p>
-          <ol data-log class="mt-2 space-y-1.5 text-sm text-blue-100/90" aria-live="polite">
-            <li class="text-blue-100/60">Station ready.</li>
+          <ol data-log class="mt-2 space-y-1.5 text-sm text-blue-100/90" tabindex="0" aria-label="Latest replies first" aria-live="polite">
+            <li class="text-blue-100/60">Station ready. New messages appear here.</li>
           </ol>
         </div>
       </div>
     </div>
   </div>
 </section>
+
+<style>
+  .station-controls { container-type: inline-size; }
+  .instruments { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; }
+  .instruments > div { border-radius:.4rem; }
+  .instruments dd { font-size:clamp(1rem,4.4cqi,1.45rem); white-space:nowrap; }
+  .observation { background:#18385b; border-left:3px solid var(--color-mint); padding:.75rem .9rem; line-height:1.5; }
+  .unit-guide summary { cursor:pointer; font-weight:650; color:#bddbff; padding-block:.65rem; min-height:2.75rem; }
+  .unit-guide li { margin-bottom:.5rem; font-size:.94rem; }
+  .burst-status { font-weight: 650; color:var(--color-mint); }
+  @media(min-width: 64rem) { .burst-status { display:none; } }
+  .camera { max-width:24rem; margin-inline:auto; border-radius:.4rem; }
+  [data-frames] { text-align:center; }
+  [data-log] { overflow-anchor:none; max-height:12rem; overflow:auto; overflow-wrap:anywhere; padding:.25rem; }
+  @container (max-width: 23rem) {
+    .instruments { grid-template-columns:1fr; gap:.2rem; }
+    .instruments > div { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; padding:.45rem .7rem; }
+    .instruments dd { margin:0; }
+    .station-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; }
+    .station-actions button { padding:.5rem .25rem; font-size:.92rem; }
+    .station-actions [data-action="sensors"] { grid-column:1/-1; }
+  }
+</style>
 
 <script>
   import { earn } from '../patches';
@@ -108,7 +140,10 @@ const { heading = true, anchor = "demo" } = Astro.props;
     let online = true;
     let busy = false;
     let sample: { sequence: number; captured_unix_ms: number; source: string; temperature_c: number; bus_voltage_v: number; light_lux: number } | null = null;
+    let capturedAt = 0;
+    let sampleGeneration = 0;
     let frames = 0;
+    const observation = $<HTMLElement>('[data-observation]');
     let lossTried = false;
     let generation = 0; // bumped on every contact change so pending waits end early
     let requestId = Date.now();
@@ -127,7 +162,10 @@ const { heading = true, anchor = "demo" } = Astro.props;
       item.textContent = lvl === 'beginner' ? text.beginner : `${stamp()}  ${text[lvl]}`;
       if (lvl !== 'beginner') item.className = 'font-mono text-xs';
       if (quiet) item.classList.add('text-blue-100/60');
+      const offset = log.scrollTop;
+      const height = log.scrollHeight;
       log.prepend(item);
+      if (offset > 0) log.scrollTop = offset + log.scrollHeight - height;
       while (log.children.length > 14) log.lastElementChild?.remove();
     }
 
@@ -162,12 +200,24 @@ const { heading = true, anchor = "demo" } = Astro.props;
     }
 
     function drawIdle(text: string) {
-      ctx.fillStyle = '#00005c';
+      canvas.setAttribute('aria-label', text);
+      ctx.fillStyle = '#091a31';
       ctx.fillRect(0, 0, 320, 240);
-      ctx.fillStyle = '#9fb7d9';
+      ctx.strokeStyle = '#36516f';
+      ctx.lineWidth = 1;
+      for (let x = 16; x < 320; x += 24) {
+        for (let y = 12; y < 240; y += 24) ctx.strokeRect(x, y, 1, 1);
+      }
+      ctx.strokeStyle = '#91bde9';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(140, 78, 40, 27);
+      ctx.beginPath();
+      ctx.arc(160, 91, 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#c6ddf7';
       ctx.font = '700 15px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(text, 160, 124);
+      ctx.fillText(text, 160, 138);
     }
 
     function render() {
@@ -182,18 +232,18 @@ const { heading = true, anchor = "demo" } = Astro.props;
         ? 'Contact paused'
         : busy ? 'Waiting for a reply' : 'Connected to the practice CubeSat';
       if (sample) {
-        const age = Date.now() - sample.captured_unix_ms;
+        const age = Math.floor(performance.now() - capturedAt);
         $('[data-temp]').textContent = `${sample.temperature_c.toFixed(1)} °C`;
         $('[data-volt]').textContent = `${sample.bus_voltage_v.toFixed(3)} V`;
         $('[data-light]').textContent = `${sample.light_lux} lx`;
-        const fresh = online && age <= MAX_AGE_MS;
+        const fresh = online && sampleGeneration === generation && age <= MAX_AGE_MS;
         const seconds = Math.floor(age / 1000);
         const text = level() === 'beginner'
           ? (fresh ? `Fresh: this reading is ${seconds} s old.` : `Historical: this reading is ${seconds} s old.${online ? ' Ask again for a fresh one.' : ''}`)
           : `${fresh ? 'Fresh' : 'Historical'}, captured ${level() === 'professional' ? age + ' ms' : seconds + ' s'} ago`;
         if (wasFresh !== null && wasFresh !== fresh) {
           const message = fresh ? 'Fresh reading received.' : online ? 'Reading is more than 5 seconds old.' : 'Contact paused. Last reading is historical.';
-          note({ beginner: message, intermediate: message, professional: fresh ? 'sample age <= MAX_AGE (5000 ms): fresh' : `sample age > MAX_AGE (5000 ms): historical${online ? '' : ' (contact paused)'}` });
+          note({ beginner: message, intermediate: message, professional: !online ? 'contact=false: last sample is historical' : fresh ? 'sample age <= 5000 ms: fresh' : 'sample age > 5000 ms: historical' });
         }
         wasFresh = fresh;
         const line = $('[data-fresh]');
@@ -221,7 +271,7 @@ const { heading = true, anchor = "demo" } = Astro.props;
     }
 
     const noReply: Record<Level, string> = {
-      beginner: 'No answer. The satellite could not hear us. Try again when contact is on.',
+      beginner: 'No answer. Contact broke before the reply arrived. Try again when contact is on.',
       intermediate: 'No complete reply. Check contact and try again.',
       professional: 'timeout: no group on exchange.v1 for this request id',
     };
@@ -231,11 +281,22 @@ const { heading = true, anchor = "demo" } = Astro.props;
       const id = ++requestId;
       const sent = performance.now();
       note({ beginner: 'You asked the satellite for a reading.', intermediate: 'Command sent: read sensors', professional: `PUB classroom/commands  {"id":${id},"issued_ms":${Date.now()},"action":"sensors"}` });
-      const ok = (await leg()) && (await leg());
-      if (ok) {
-        // The demo's sequence follows the clock (seconds), like the station's
-        // `simulate` command. The installed classroom path counts requests instead.
-        sample = synthetic(Math.floor(Date.now() / 1000));
+      // Capture when the request reaches the simulated satellite. Only
+      // publish it if the reply makes it back, including its travel time.
+      $('[data-burst-status]').setAttribute('hidden', '');
+      const reached = await leg();
+      const captured = performance.now();
+      const reading = reached ? synthetic(Math.floor(Date.now() / 1000)) : null;
+      if (reading && (await leg())) {
+        const previous = sample;
+        sample = reading;
+        capturedAt = captured;
+        sampleGeneration = generation;
+        const difference = previous ? sample.temperature_c - previous.temperature_c : 0;
+        observation.textContent = !previous
+          ? `The sensor reads ${sample.temperature_c.toFixed(1)} °C. Ask again in a few seconds. Will it be warmer or cooler?`
+          : difference === 0 ? 'The temperature stayed the same. Did the light change?'
+          : `The sensor is ${Math.abs(difference).toFixed(1)} °C ${difference > 0 ? 'warmer' : 'cooler'} than your last reading (${previous.temperature_c.toFixed(1)} °C).`;
         const rtt = Math.round(performance.now() - sent);
         const reply = { id, sample, error: null };
         const bytes = JSON.stringify(reply).length;
@@ -248,6 +309,7 @@ const { heading = true, anchor = "demo" } = Astro.props;
         earn('first-contact');
         if (lossTried) earn('lose-the-signal');
       } else {
+        observation.textContent = online ? "The reply was interrupted. Ask again." : "Restore contact to ask again.";
         note(noReply);
       }
       busy = false; render();
@@ -255,12 +317,18 @@ const { heading = true, anchor = "demo" } = Astro.props;
 
     async function requestVideo() {
       busy = true; frames = 0; render();
+      observation.textContent = 'The camera sends eight test pictures. Watch the white square move.';
       const id = ++requestId;
       note({ beginner: 'You asked the camera for pictures.', intermediate: 'Command sent: start test camera', professional: `PUB classroom/commands  {"id":${id},"issued_ms":${Date.now()},"action":"video"}` });
+      const progress = $<HTMLElement>('[data-burst-status]');
+      progress.hidden = false;
+      progress.textContent = 'Waiting for the first picture…';
       drawIdle('Waiting for the first frame');
       $('[data-frames]').textContent = `0 of ${FRAME_COUNT} frames`;
       if (!(await leg())) {
         note(noReply);
+        observation.textContent = 'No pictures arrived. Restore contact if needed, then try again.';
+        progress.textContent = 'No pictures received.';
         drawIdle('No reply from the camera');
         canvas.setAttribute('aria-label', 'Test camera: no reply');
         busy = false; render(); return;
@@ -277,14 +345,18 @@ const { heading = true, anchor = "demo" } = Astro.props;
         sizes.push(size);
         total += size;
         frames = frame + 1;
+        progress.textContent = `${frames} of ${FRAME_COUNT} pictures received`;
         $('[data-frames]').textContent = `${frames} of ${FRAME_COUNT} frames`;
       }
       const seconds = (performance.now() - burstStart) / 1000;
+      observation.textContent = frames === FRAME_COUNT
+        ? 'All eight pictures arrived. Try again and pause contact halfway through.'
+        : `Only ${frames} of ${FRAME_COUNT} pictures arrived. Restore contact if needed and try again.`;
       if (frames === FRAME_COUNT) {
         note({
           beginner: 'All 8 pictures made it down.',
-          intermediate: `Received all 8 frames in ${seconds.toFixed(1)} s, one every 0.5 s.`,
-          professional: `reply id ${id}, group ${g} complete: 8 JPEG frames of ~${sizes.join(', ')} B (browser-encoded estimate), ${total} B total, ${Math.round((total * 8) / 1000 / seconds)} kbit/s`,
+          intermediate: `Received all 8 frames in ${seconds.toFixed(1)} s, target spacing 0.5 s.`,
+          professional: `reply id ${id}, group ${g} complete: 8 JPEG frames of ~${sizes.join(', ')} B (browser-encoded estimate), ${total} B total in ${seconds.toFixed(3)} s, ${Math.round((total * 8) / 1000 / seconds)} kbit/s`,
         });
         earn('bring-back-a-picture');
         if (lossTried) earn('lose-the-signal');
@@ -305,19 +377,20 @@ const { heading = true, anchor = "demo" } = Astro.props;
     videoBtn.addEventListener('click', guard(requestVideo));
     contactBtn.addEventListener('click', () => {
       online = !online;
+      observation.textContent = online ? 'Contact is back. Ask for another reading.' : 'Contact paused. Restore contact to get new readings.';
       generation++;
       if (online) {
         note(busy
           ? { beginner: 'Contact is back. Wait a moment, then try again.', intermediate: 'Contact restored. Waiting for the pending request to end.', professional: 'bridge session reconnecting; pending request will time out' }
           : { beginner: 'Contact is back. Try again.', intermediate: 'Contact restored. Try a new request.', professional: 'bridge session up' });
       } else {
-        note({ beginner: 'Contact paused. The satellite is out of sight.', intermediate: 'Contact paused. The last readings are historical.', professional: 'bridge session closed (contact=false)' });
+        note({ beginner: 'Contact paused. No new data can arrive.', intermediate: 'Contact paused. The last readings are historical.', professional: 'bridge session closed (contact=false)' });
       }
       render();
     });
 
     document.addEventListener('levelchange', render);
-    drawIdle('Camera is waiting');
+    drawIdle('Test camera ready');
     render();
     setInterval(() => { if (!document.hidden) render(); }, 500);
   }

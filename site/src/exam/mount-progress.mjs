@@ -1,5 +1,7 @@
+import { appendBreakdown } from './dom.mjs';
 import { readinessNote, subStats } from './exam.mjs';
 import {
+  STORAGE_KEY,
   emptyProgress,
   progressStore,
   parseProgress,
@@ -19,9 +21,9 @@ function idsFor(level, subId) {
 }
 
 function statsLine(stats) {
-  if (!stats.total) return '';
-  if (!stats.known && !stats.missed) return 'No answers yet.';
-  return `${stats.known} last answered right, ${stats.missed} missed, ${stats.unseen} not seen.`;
+  const tried = stats.known + stats.missed;
+  if (!tried) return '';
+  return `Flashcards tried: ${tried} of ${stats.total} · ${stats.missed} to review`;
 }
 
 export function mountProgress(catalog) {
@@ -30,6 +32,7 @@ export function mountProgress(catalog) {
   const note = document.querySelector('[data-save-note]');
   const showNote = text => { if (note) note.textContent = text; };
 
+  document.querySelector('[data-exam-progress]')?.removeAttribute('hidden');
   showNote(store.warning);
 
   const paint = () => {
@@ -37,23 +40,58 @@ export function mountProgress(catalog) {
       const level = levelById(catalog, node.dataset.levelStats);
       node.textContent = statsLine(subStats(idsFor(level), progress));
     }
+    for (const node of document.querySelectorAll('[data-score]')) {
+      const last = progress.exams.findLast(exam => exam.level === node.dataset.score);
+      node.textContent = last ? `Last exam: ${last.correct} of ${last.total} correct` : '';
+    }
+    for (const node of document.querySelectorAll('[data-draft]')) {
+      const level = levelById(catalog, node.dataset.draft);
+      const draft = progress.drafts[level.id];
+      const resume = draft?.ids.length === level.examQuestions;
+      node.textContent = resume ? `In progress: ${Object.keys(draft.answers).length} of ${draft.ids.length} answered` : '';
+      const label = document.querySelector(`[data-exam-label="${level.id}"]`);
+      if (label) label.textContent = resume ? 'Resume exam' : 'Practice exam';
+    }
     for (const node of document.querySelectorAll('[data-sub-stats]')) {
       const level = levelById(catalog, node.dataset.level);
       node.textContent = statsLine(subStats(idsFor(level, node.dataset.subStats), progress));
     }
     for (const node of document.querySelectorAll('[data-readiness]')) {
       const level = levelById(catalog, node.dataset.readiness);
-      node.textContent = level ? readinessNote(progress.exams, level) : '';
+      node.textContent = progress.exams.filter(exam => exam.level === level?.id).length > 1
+        ? readinessNote(progress.exams, level) : '';
     }
     for (const node of document.querySelectorAll('[data-last-exam]')) {
       paintLast(node, levelById(catalog, node.dataset.lastExam), progress);
     }
-    for (const box of document.querySelectorAll('[data-plan-day]')) {
+    const days = document.querySelectorAll('[data-plan-day]');
+    for (const box of days) {
+      box.closest('label').hidden = false;
       box.checked = progress.plan[box.dataset.planDay] === true;
     }
+    for (const link of document.querySelectorAll('[data-day-link]')) {
+      const id = link.dataset.dayLink;
+      const done = progress.plan[id] === true;
+      link.textContent = `Day ${id}${done ? ' ✓' : ''}`;
+      link.setAttribute('aria-label', `Day ${id}${done ? ', complete' : ''}`);
+    }
+    const count = document.querySelector('[data-plan-count]');
+    if (count) count.textContent = `${Object.keys(progress.plan).length} of ${days.length} days complete`;
   };
 
   paint();
+
+  const refresh = () => {
+    progress = store.read();
+    showNote(store.warning);
+    paint();
+  };
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) refresh();
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === STORAGE_KEY || event.key === null) refresh();
+  });
 
   for (const box of document.querySelectorAll('[data-plan-day]')) {
     box.addEventListener('change', () => {
@@ -81,7 +119,14 @@ export function mountProgress(catalog) {
     try {
       if (picked.size > MAX_IMPORT_CHARS) throw new Error('That file is too large to import.');
       const imported = parseProgress(await picked.text());
-      if (!window.confirm('Replace all exam progress on this browser with the selected file?')) return;
+      const summary = [
+        `${Object.keys(imported.questions).length} flashcard records`,
+        `${imported.exams.length} completed exams`,
+        `${Object.keys(imported.drafts).length} unfinished exams`,
+        `${Object.keys(imported.plan).length} days checked`,
+      ].join(', ');
+      if (!window.confirm(`Replace all exam progress in this browser? The file contains ${summary}.`)) return;
+      closeReset();
       progress = store.write(imported, { replace: true });
       showNote(store.warning || 'Imported. This browser now uses that file.');
       paint();
@@ -95,17 +140,22 @@ export function mountProgress(catalog) {
   reset?.addEventListener('click', () => {
     confirm?.removeAttribute('hidden');
     reset.setAttribute('hidden', '');
-    document.querySelector('[data-reset-yes]')?.focus();
+    document.querySelector('[data-reset-cancel]')?.focus();
   });
-  document.querySelector('[data-reset-cancel]')?.addEventListener('click', () => {
-    confirm?.setAttribute('hidden', '');
-    reset?.removeAttribute('hidden');
+  function closeReset() {
+    if (!confirm || confirm.hidden) return;
+    confirm.hidden = true;
+    reset.hidden = false;
+    reset.focus();
+  }
+  confirm?.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeReset();
   });
+  document.querySelector('[data-reset-cancel]')?.addEventListener('click', closeReset);
   document.querySelector('[data-reset-yes]')?.addEventListener('click', () => {
     progress = store.write(emptyProgress(), { replace: true });
     showNote(store.warning || 'Progress erased from this browser.');
-    confirm?.setAttribute('hidden', '');
-    reset?.removeAttribute('hidden');
+    closeReset();
     paint();
   });
 }
@@ -113,49 +163,19 @@ export function mountProgress(catalog) {
 function paintLast(node, level, progress) {
   node.replaceChildren();
   if (!level) return;
-  const exam = [...progress.exams].reverse().find(item => item.level === level.id);
+  const exam = progress.exams.findLast(item => item.level === level.id);
   if (!exam) {
-    node.append('No practice exam saved for this level yet.');
+    node.parentElement.hidden = true;
     return;
   }
+  node.parentElement.hidden = false;
   const passed = exam.correct >= level.passing;
   const lead = document.createElement('p');
   lead.textContent = passed
-    ? `Last practice exam: ${exam.correct} of ${exam.total}. That met the pass mark of ${level.passing}.`
-    : `Last practice exam: ${exam.correct} of ${exam.total}. That was under the pass mark of ${level.passing}.`;
+    ? `${exam.correct} of ${exam.total}. That met the pass mark of ${level.passing}.`
+    : `${exam.correct} of ${exam.total}. That was under the pass mark of ${level.passing}.`;
   node.append(lead);
-  const table = document.createElement('table');
-  table.className = 'breakdown';
-  const caption = document.createElement('caption');
-  caption.textContent = 'Last practice exam by subelement';
-  table.append(caption);
-  const head = document.createElement('tr');
-  for (const label of ['Subelement', 'Right', 'Total']) {
-    const cell = document.createElement('th');
-    cell.textContent = label;
-    cell.scope = 'col';
-    head.append(cell);
-  }
-  const thead = document.createElement('thead');
-  thead.append(head);
-  table.append(thead);
-  const body = document.createElement('tbody');
-  for (const sub of level.subelements) {
-    const row = exam.bySub?.[sub.id];
-    if (!row) continue;
-    const tr = document.createElement('tr');
-    const name = document.createElement('th');
-    name.scope = 'row';
-    name.textContent = `${sub.id} ${sub.title}`;
-    const correct = document.createElement('td');
-    correct.textContent = String(row.correct);
-    const total = document.createElement('td');
-    total.textContent = String(row.total);
-    tr.append(name, correct, total);
-    body.append(tr);
-  }
-  table.append(body);
-  node.append(table);
+  appendBreakdown(node, level, exam);
   if (exam.missed?.length) {
     const link = document.createElement('a');
     link.href = `study/?misses=last`;

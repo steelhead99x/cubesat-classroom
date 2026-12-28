@@ -12,8 +12,8 @@ export const general = [
     id: 'what-is-cubesat',
     question: 'What is a CubeSat?',
     answers: {
-      beginner: 'A CubeSat is a tiny satellite, about the size of a box of tissues. Students and scientists build them to test ideas in space. The model you can print on this site is the same size: 10 cm on each side.',
-      intermediate: 'A CubeSat is a small satellite built from standard 10 cm cubes called units, or "U". A 1U CubeSat weighs about a kilogram or two. Many carry a sensor, a radio and a battery, and talk to ground stations when they pass overhead.',
+      beginner: "A CubeSat is a small satellite. Our printed model is 10 cm wide and 10 cm deep. It is a little taller than it is wide. Try drawing its base on paper with a ruler.",
+      intermediate: "CubeSats come in standard sizes. One unit, called 1U, measures 10 × 10 × 11.35 cm including the rails. A larger CubeSat can fit more instruments.",
       professional: 'A CubeSat follows a standard form factor: 1U is 10 × 10 × 11.35 cm, and larger buses stack units. Most fly in low Earth orbit, deploy from a standard dispenser, and need a mission integrator, frequency coordination and a licensed operator. This project uses 1U as the classroom bench size.',
     },
   },
@@ -21,7 +21,7 @@ export const general = [
     id: 'what-is-ground-station',
     question: 'What does a ground station do?',
     answers: {
-      beginner: 'A ground station is the satellite\'s friend on Earth. It sends questions up, like "what is your temperature?", and listens for the answers coming back down.',
+      beginner: "A ground station uses a radio and an antenna on Earth to listen to a satellite. In this simulation, you can also ask the satellite for a reading.",
       intermediate: 'A ground station sends commands to a satellite and receives its data, called telemetry. It can only talk while the satellite is above the horizon, so it has to be ready when the pass begins.',
       professional: 'Here the ground station publishes commands on `classroom/commands`, subscribes to replies on `classroom/payload`, and checks each sample\'s age and request id. A flight station adds pass prediction, antenna pointing, licensed operation and an audit trail.',
     },
@@ -30,8 +30,8 @@ export const general = [
     id: 'why-pause',
     question: 'What happens when contact is lost?',
     answers: {
-      beginner: 'When contact is lost, nothing new can come down. The station keeps the last reading, marks it as historical, and waits. When contact comes back, you ask again.',
-      intermediate: 'Messages already in flight can be lost, so a picture burst may arrive incomplete. The station marks it incomplete instead of pretending it is whole, and old readings become historical after 5 seconds.',
+      beginner: "When contact stops, the last reading stays on the screen. Historical means it came from earlier. Restore contact and ask again to get a new reading.",
+      intermediate: "Pausing contact makes the last reading historical right away. Even with contact, a reading becomes historical after five seconds in this simulator. A picture sequence can stop partway through.",
       professional: 'Pausing contact closes the bridge session between the relays. In-flight groups stall and are marked incomplete; commands older than 5 s are rejected and recent request ids are deduplicated, so a delayed command cannot run twice after recovery.',
     },
   },
@@ -39,8 +39,8 @@ export const general = [
     id: 'real-or-simulated',
     question: 'How do I know if data is real or simulated?',
     answers: {
-      beginner: 'Look for the label. Everything on this site and in the games says "desk simulation", which means a computer made it up to practise with. Real data from a radio says "received RF".',
-      intermediate: 'Every reading carries a label: desk simulation, hardware bench, received RF, or a flight type such as balloon flight. Copy the label into your crew log with the number. A simulated number written down as measured is a mistake, even if it looks right.',
+      beginner: "The practice station makes its own numbers and pictures. A reading from a real sensor or radio needs a source label. If you cannot find one, ask before using the number.",
+      intermediate: "Look for the source. Desk simulation means a computer made the data. Hardware bench means a device was tested on the ground. Received RF means a radio picked up a signal. Record the source alongside each reading.",
       professional: 'Provenance is a field in every snapshot (`provenance` in the `stats` track, `source` in sensor samples), and readers must show it next to the value. The station never upgrades a label: `receiver-sim` always publishes `desk-simulation`, and `receiver-bridge` publishes `received-rf` or `hardware-bench`, whichever the operator sets with `--label`.',
     },
   },
@@ -48,8 +48,8 @@ export const general = [
     id: 'what-is-doppler',
     question: 'Why does a satellite\'s frequency change?',
     answers: {
-      beginner: 'When something that makes waves moves toward you, the waves bunch up, and when it moves away they spread out. You hear it when a siren goes past. A satellite\'s radio does the same, so you have to keep turning the tuning knob.',
-      intermediate: 'It is the Doppler shift. A satellite in low orbit moves at about 7.7 km/s. On 145.8 MHz that moves the signal up to about 3.4 kHz high as it comes toward you and 3.4 kHz low as it leaves. The shift is zero at the highest point of the pass.',
+      beginner: "When a satellite comes closer, its radio waves arrive closer together. When it moves away, they arrive farther apart. The receiver has to follow that change, just as a passing siren changes pitch.",
+      intermediate: "The receiver sees a higher frequency as the satellite approaches and a lower one as it moves away. This is the Doppler shift. In the practice pass the shift is zero at closest approach. The satellite is still moving, but its distance from you is briefly neither increasing nor decreasing.",
       professional: 'Δf ≈ −f · (dr/dt) / c, where dr/dt is the range rate. It peaks near rise and set, crosses zero at closest approach, and scales with frequency, so 70 cm shifts about three times more than 2 m. `receiver-sim --track-doppler` retunes each second, which is what a tracking station does from the predicted orbit.',
     },
   },

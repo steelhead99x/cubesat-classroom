@@ -32,9 +32,12 @@ const ld = {
   </header>
   <div class="shell space-y-9 py-8 sm:py-10">
     <div class="reference-search space-y-4">
-      <div class="max-w-xl">
+      <div class="max-w-xl" data-wiki-search hidden>
         <label for="wiki-filter" class="font-bold">Search the glossary</label>
-        <input id="wiki-filter" type="search" autocomplete="off" spellcheck="false" placeholder="Try LoRa, orbit or Part 97" class="wiki-search mt-2" aria-describedby="wiki-count" />
+        <div class="wiki-query mt-2">
+          <input id="wiki-filter" type="search" autocomplete="off" spellcheck="false" placeholder="Try LoRa, orbit or Part 97" class="wiki-search" aria-describedby="wiki-count" />
+          <button type="button" class="button quiet" id="wiki-clear">Clear<span class="sr-only"> search</span></button>
+        </div>
         <p id="wiki-count" class="mt-2 text-sm text-muted" role="status" aria-live="polite">{entries.length} terms</p>
       </div>
       <nav aria-label="Jump to letter" class="reference-letters flex flex-wrap gap-1 font-mono text-sm">
@@ -59,7 +62,7 @@ const ld = {
         </section>
       ))}
     </div>
-    <p id="wiki-empty" class="text-muted" hidden>No terms match. <a class="text-accent underline underline-offset-4" href={`${repo}/issues/new?title=${encodeURIComponent('Glossary: add a term')}`}>Suggest a term</a>.</p>
+    <p id="wiki-empty" class="text-muted" hidden>No terms match. Try a shorter word or clear the search. <a class="text-accent underline underline-offset-4" href={`${repo}/issues/new?title=${encodeURIComponent('Glossary: add a term')}`}>Suggest a term</a>.</p>
 
     <section id="contribute" class="border-t border-line pt-8" aria-labelledby="contribute-title">
       <h2 id="contribute-title">How to contribute</h2>
@@ -72,12 +75,14 @@ const ld = {
 <script>
   // Filter the list as you type. Without JavaScript the full list still shows.
   const input = document.getElementById('wiki-filter') as HTMLInputElement | null;
+  const clear = document.querySelector<HTMLButtonElement>('#wiki-clear');
   const count = document.getElementById('wiki-count');
   const empty = document.getElementById('wiki-empty');
   const items = [...document.querySelectorAll<HTMLElement>('[data-entry]')];
   const groups = [...document.querySelectorAll<HTMLElement>('[data-letter-group]')];
   const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   function apply() {
+    if (clear) clear.hidden = !input?.value;
     const words = fold(input?.value ?? '').split(/\s+/).filter(Boolean);
     let shown = 0;
     for (const item of items) {
@@ -98,12 +103,31 @@ const ld = {
   if (input) {
     const q = new URLSearchParams(location.search).get('q');
     if (q) input.value = q;
-    input.addEventListener('input', apply);
+    const update = () => {
+      // Remove a stale deep-link query without putting typed searches in the URL.
+      const url = new URL(location.href);
+      if (url.searchParams.has('q')) {
+        url.searchParams.delete('q');
+        history.replaceState(history.state, '', url);
+      }
+      apply();
+    };
+    clear?.addEventListener('click', () => {
+      input.value = '';
+      update();
+      input.focus();
+    });
+    input.addEventListener('input', update);
+    input.closest('[data-wiki-search]')?.removeAttribute('hidden');
     apply();
   }
 </script>
 
 <style>
+  .wiki-query { display: flex; gap: .55rem; flex-wrap: wrap; }
+  .wiki-query input { min-width: 0; flex: 1 1 10rem; }
+  .wiki-query button { padding-inline: .85rem; }
+  .wiki-query button[hidden] { display: none; }
   .reference-hero { padding-block: clamp(1.7rem, 4vw, 3rem); background: #182743; color: #f6f7fc; border-bottom: 3px solid #b42f43; }
   .reference-hero .lede { color: #d7e1f4; margin-top: .65rem; }
   .reference-search { padding: clamp(.9rem, 3vw, 1.35rem); border: 1px solid var(--color-line); border-radius: .6rem; background: var(--color-ground); }

@@ -9,8 +9,8 @@ const { describe = false } = Astro.props;
 ---
 <div class="level-picker">
   <fieldset>
-    <legend class="text-sm font-bold text-ink">Pick your level</legend>
-    <div class="mt-2 inline-flex flex-wrap gap-1 rounded-sm border border-line bg-white p-1">
+    <legend class="text-sm font-bold text-ink">Choose how much detail to see</legend>
+    <div class="level-options mt-2 rounded-sm border border-line bg-white p-1">
       {levels.map(level => (
         <label class="cursor-pointer">
           <input class="peer sr-only" type="radio" name="level" value={level.id} checked={level.id === 'beginner'}>
@@ -24,6 +24,11 @@ const { describe = false } = Astro.props;
   ))}
 </div>
 
+<style>
+  .level-options { display: flex; width: fit-content; max-width: 100%; flex-wrap: wrap; gap: .15rem; }
+  label { flex: 1 0 auto; }
+  .level-options span { padding-inline: clamp(.32rem, 1.1vw, .8rem); font-size: clamp(.8rem, 2vw, .9rem); }
+</style>
 <script>
   // One level for the whole site, remembered for this visitor only.
   const KEY = 'cubesat.level';

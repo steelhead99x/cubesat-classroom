@@ -17,7 +17,7 @@ const revA = `${repo}/blob/main/hardware/sdr-receiver/README.md`;
 // (board outline x 60–180 mm, y 50–128 mm): left = (x − 60) / 120, top = (y − 50) / 78.
 const parts = [
   { n: 1, left: 1.8, top: 66.7, name: 'Antenna in (SMA, J3)', job: 'The satellite signal comes in here. On the pedal this is the SMA jack on the right side, and the antenna sits up on a mast, joined by a coax cable.', terms: [['amateur-satellite-band', '2 m and 70 cm bands']] },
-  { n: 2, left: 21.8, top: 64.2, name: 'Low-noise amplifier (PGA-103+, U5)', job: 'Makes the very faint signal stronger before anything else can add noise.', terms: [] },
+  { n: 2, left: 21.8, top: 64.2, name: 'Low-noise amplifier (PGA-103+, U5)', job: 'Strengthens the incoming signal while adding very little noise.', terms: [] },
   { n: 3, left: 45.3, top: 66.7, name: 'Band filters and switches (two PE4259, U6 and U7)', job: 'The BAND toggle flips these switches to pick the 2 m or the 70 cm filter. The filters block strong signals outside the band, like FM radio stations.', terms: [['amateur-satellite-band', 'amateur satellite bands']] },
   { n: 4, left: 78.0, top: 65.4, name: 'I/Q demodulator (LTC5584, U8)', job: 'Mixes the radio signal down to two slow signals, I and Q, that the ADC can read.', terms: [] },
   { n: 5, left: 88.4, top: 62.5, name: 'Synthesizer (ADF4351, U11) and 25 MHz TCXO', job: 'Makes the tuning frequency. Turning TUNE changes it in 5 kHz steps.', terms: [] },
@@ -28,7 +28,7 @@ const parts = [
 ---
 <section id="pedal-lab" class="mt-10" aria-labelledby="pedal-title">
   <h2 id="pedal-title">Satellite pedal trainer</h2>
-  <p class="mt-2 max-w-2xl text-muted">Can you find a hidden radio signal? This computer simulation works like a radio that listens to satellites. You can play with the sound off. No equipment is needed.</p>
+  <p class="mt-2 max-w-2xl text-muted">Find a simulated radio signal. Press ENGAGE to turn on the output. Use − and + to tune, then watch the meter. You can leave the sound off.</p>
   <div class="console mt-4">
     <header><img src={panelMark} width="44" height="44" alt="" /><strong>CSC-R1P / RECEIVER LAB</strong></header>
     <div class="rig">
@@ -64,7 +64,7 @@ const parts = [
 
         <div class="pass" data-pass-panel>
           <h4>Follow a satellite pass</h4>
-          <p data-pass-help class="note">A moving satellite sounds higher as it comes closer and lower as it moves away. This is called Doppler shift. Press ENGAGE if the light is off. Choose 1 kHz steps, then Start a pass. Follow the + or − hints. The simulation runs 20 times faster than real life.</p>
+          <p data-pass-help class="note">The radio frequency rises as the satellite approaches and falls as it moves away. This is called Doppler shift. Press ENGAGE if the light is off. Choose 1 kHz steps, then Start a pass. Follow the + or − hints. The simulation runs 20 times faster than real life.</p>
           <div class="actions"><button type="button" data-pass-start>Start a pass</button><button type="button" data-step aria-pressed="false">Pass tuning step: 5 kHz</button><button type="button" data-pass-pause hidden>Pause pass</button></div>
           <output data-pass-readout aria-live="off">For your first pass, turn on ENGAGE and choose 1 kHz steps.</output>
           <p data-pass-guide role="status"></p>
@@ -419,7 +419,7 @@ const parts = [
     get('[data-oled-top]').textContent = (band.value === '2' ? '2m ' : '70cm') + (passS === null ? '  SIM  ' : '  PASS ') + (hasOutput() ? 'ON' : 'MUTE');
     get('[data-oled-freq]').textContent = frequency.toFixed(3);
     get('[data-oled-bar]').setAttribute('width', String(36.5 * Math.max(0, Math.min(1, fill))));
-    get('[data-oled-note]').textContent = clipping ? 'input CLIP' : note + (tuned && band.value === '2' ? '  ISS' : '');
+    get('[data-oled-note]').textContent = clipping ? 'input CLIP' : note + (tuned && band.value === '2' ? '  SIM' : '');
   }
 
   function benchHint(tuned: boolean, peak: number) {

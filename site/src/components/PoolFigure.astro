@@ -14,7 +14,9 @@ const size = FIGURE_SIZE[id as keyof typeof FIGURE_SIZE];
 ---
 {size && (
   <figure class="pool-figure">
-    <img src={figureUrl(base, id)} alt={caption} width={size[0]} height={size[1]} loading={lazy ? 'lazy' : 'eager'} decoding="async" />
-    <figcaption aria-hidden="true">{caption}</figcaption>
+    <a href={figureUrl(base, id)} target="_blank" rel="noopener" aria-label={`Enlarge ${caption} in a new tab`}>
+      <img src={figureUrl(base, id)} alt={caption} width={size[0]} height={size[1]} loading={lazy ? 'lazy' : 'eager'} decoding="async" />
+    </a>
+    <figcaption aria-hidden="true">{caption} · Open full size in a new tab</figcaption>
   </figure>
 )}
