@@ -22,24 +22,24 @@ const when = (iso: string) => {
   description="Where the Technician, General, and Extra questions come from: the NCVEC public-domain question pools, with pool versions and withdrawn questions."
   path="/exam-prep/sources/"
   heading="Sources"
-  lede="The questions are the NCVEC pools, released into the public domain. This site does not add study-guide explanations."
+  lede="Check which questions and diagrams are included for your exam date."
   current="sources"
 >
   <ReferenceNav items={sections} />
 
   <section aria-labelledby="pools">
     <h2 id="pools">Question pools</h2>
-    <p>{catalog.credit} The files below are the releases this site imported. A newer pool replaces them by running <code>node scripts/import-exam-pools.mjs</code> in <code>site/</code>.</p>
+    <p>{catalog.credit} Check the <a href="https://www.arrl.org/question-pools">ARRL question pool schedule</a> if your exam is near a changeover.</p>
     {catalog.levels.map(level => (
       <article>
         <h3>{level.name} · Element {level.element}</h3>
         <p>Pool {level.pool}, effective {when(level.effective)} through {when(level.expires)}. {level.release}. {level.questionCount} questions in use. The exam draws {level.examQuestions}, one from each group.</p>
         <ul>
-          <li><a href={level.sourcePage}>NCVEC release page</a></li>
-          <li><a href={level.sourceUrl}>Word file used for the import</a></li>
-          <li><a href={level.sourcePdf}>PDF of the same release</a></li>
+          <li><a href={level.sourcePage}>{level.name} release page</a></li>
+          <li><a href={level.sourceUrl}>Word file<span class="sr-only"> for {level.name}</span></a></li>
+          <li><a href={level.sourcePdf}>PDF file<span class="sr-only"> for {level.name}</span></a></li>
         </ul>
-        <p class="meta">SHA-256 {level.sourceSha256}</p>
+        <details class="group"><summary>Verify the Word file</summary><p class="meta">SHA-256 {level.sourceSha256}</p></details>
       </article>
     ))}
   </section>
@@ -56,17 +56,19 @@ const when = (iso: string) => {
 
   <section aria-labelledby="withdrawn">
     <h2 id="withdrawn">Withdrawn questions</h2>
-    <p>The current errata marks these questions deleted. They are not in the flashcards, the reading lists, or the practice exams. The other questions in those groups were not renumbered.</p>
+    <p>The study tools skip these questions. Other questions keep their original numbers.</p>
     <ul>
       {catalog.levels.map(level => (
         <li>{level.name}: {level.withdrawn.length ? level.withdrawn.join(', ') : 'none in this release'}</li>
       ))}
     </ul>
-    <p>General G1A04 and G1C09 were withdrawn on 4 February 2026. Extra E4D05 was withdrawn the same day. Earlier errata also withdrew General G1C08, G1C10, G1E09, G6B09, G8C01, G9C06, and G9D13, and Extra E2A13, E6D07, and E9E10. Those stay out too.</p>
   </section>
 
   <section aria-labelledby="pass">
     <h2 id="pass">Pass mark</h2>
-    <p>The syllabus in each pool sets the exam length: 35 questions for Technician and General, 50 for Extra. The volunteer-examiner pass mark is 74%. 26 is the lowest whole score that reaches 74% of 35. 37 is 74% of 50. The 88% line on the practice pages is a study target, not a rule.</p>
+    <p>To pass, you need at least {catalog.passFraction * 100}% correct. The {catalog.targetFraction * 100}% goal in your practice results is optional.</p>
+    <ul>
+      {catalog.levels.map(level => <li><strong>{level.name}</strong> · {level.passing} of {level.examQuestions} correct</li>)}
+    </ul>
   </section>
 </ExamPrepLayout>

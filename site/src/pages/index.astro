@@ -10,7 +10,7 @@ import StationDemo from '../components/StationDemo.astro';
 import MissionFanout from '../components/MissionFanout.astro';
 import ProposalCard from '../components/ProposalCard.astro';
 import QuickStart from '../components/QuickStart.astro';
-import assembled from '../../../hardware/amsat-cubesatsim/render-assembled.png';
+import sky from '../assets/missions/games-deck.webp';
 import exploded from '../../../hardware/amsat-cubesatsim/render-exploded.png';
 import { icon } from '../games/icons.mjs';
 import { missionBriefing, repo } from '../hubs.mjs';
@@ -20,12 +20,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const lessons = (await getCollection('quests')).sort((a, b) => a.data.order - b.data.order).slice(0, 5);
 const minutes = lessons.reduce((sum, lesson) => sum + lesson.data.minutes, 0);
 const activities = [
-  { name: 'Lessons', href: '/quests/', icon: 'check', text: 'Follow short exercises in the simulator, games and receiver trainer.' },
-  { name: 'Games', href: '/games/', icon: 'trophy', text: 'Track a pass, read a beacon or compare scores with your crew.' },
-  { name: 'Missions', href: '/missions/', icon: 'satellite', text: 'Catch a drifting signal, manage power or bring back a picture.' },
+  { name: 'Lessons', href: '/quests/', icon: 'check', text: 'Ask for a reading and learn what the numbers mean.' },
+  { name: 'Games', href: '/games/', icon: 'trophy', text: 'Follow a satellite across the sky or keep its battery charged.' },
+  { name: 'Missions', href: '/missions/', icon: 'satellite', text: 'Tune a radio or bring back a picture of Earth.' },
 ];
 const labs = [
-  { name: 'Ground station', text: 'Run the Rust station locally and follow commands and data through two relays.', href: '#start', action: 'Install the station' },
+  { name: 'Ground station', text: 'Set up a ground station on your computer with an adult.', href: '#start', action: 'See setup instructions' },
   { name: 'Balloon lab', text: 'Log pressure and temperature. Compare your readings with recorded flight data.', href: repo + '/blob/main/docs/balloon-lab.md', action: 'Open the lab' },
   { name: 'Printable CubeSat', text: 'Explore the AMSAT CubeSatSim frame and the classroom payload plate.', href: base + '/hardware/', action: 'Find the print files' },
 ];
@@ -36,33 +36,28 @@ const practice = {
 };
 ---
 <Base
-  title="CubeSat Classroom | Satellite operations for ages 13 and up"
+  title="CubeSat Classroom | Practice with a satellite simulator"
   description="Try a satellite ground station in your browser. Explore free classroom lessons, games, the Rust station and AMSAT CubeSatSim-based hardware."
   canonical={siteOrigin + '/'}
 >
   <SiteHeader slot="header" home={base + '/'} />
 
   <section class="briefing home-hero" aria-labelledby="home-title">
+    <Image class="sky-art" src={sky} alt="" widths={[640, 960, 1440, 1920]} sizes="100vw" loading="eager" fetchpriority="high" />
     <div class="shell hero-grid">
       <div class="hero-copy">
-        <h1 id="home-title">Run a ground station in your classroom.</h1>
-        <p class="lede mt-5">Read a CubeSat’s sensors, receive a picture, and see what happens when the signal drops.</p>
-        <div class="mt-7 flex flex-wrap gap-3">
+        <h1 id="home-title">Talk to a satellite</h1>
+        <p class="lede mt-4">A CubeSat is a small satellite. Use a practice radio station on Earth to ask how warm its sensor is.</p>
+        <div class="hero-actions">
           <a class="button launch" href="#demo">Try the simulator <span class="arrow" aria-hidden="true">→</span></a>
-          <a class="button ghost" href={base + '/quests/first-contact/'}>Start the first lesson</a>
+          <a class="button ghost" href={base + '/quests/first-contact/'}>First lesson · {lessons.find(lesson => lesson.id === "first-contact")!.data.minutes} min</a>
         </div>
-        <p class="hero-note mt-5">For learners 13 and up. No account or equipment needed.</p>
+        <p class="hero-note">This simulation runs in your browser. No sign-in or radio needed.</p>
       </div>
-      <figure class="hero-model">
-        <div class="model-image">
-          <Image src={assembled} alt="Assembled 1U classroom model showing the printed CubeSatSim frame and blue payload plate" widths={[360, 540, 720]} sizes="(min-width: 900px) 28rem, (min-width: 540px) 25rem, 90vw" format="webp" loading="eager" fetchpriority="high" />
-        </div>
-        <figcaption><span>Classroom CubeSat</span><span>AMSAT CubeSatSim frame</span></figcaption>
-      </figure>
     </div>
   </section>
 
-  <section id="play-and-learn" class="shell activity-section py-10 sm:py-14" aria-labelledby="activity-title">
+  <section id="play-and-learn" class="shell activity-section py-7 sm:py-10" aria-labelledby="activity-title">
     <h2 id="activity-title">Choose an activity</h2>
     <ul class="activity-grid mt-5">
       {activities.map(activity => (
@@ -81,7 +76,7 @@ const practice = {
     <div class="home-section-grid">
       <div>
         <h2 id="lessons-title">Your first five lessons</h2>
-        <p class="mt-3 max-w-sm text-muted">Learn the ground station in about {minutes} minutes. Use paper and pencil to track your progress.</p>
+        <p class="mt-3 max-w-sm text-muted">Learn the ground station in about {minutes} minutes. Pick any lesson to see its steps.</p>
         <a class="tap mt-3 text-accent" href={base + '/quests/'}>See all lessons</a>
       </div>
       <ol class="lesson-outline">
@@ -95,7 +90,7 @@ const practice = {
       <header class="demo-header">
         <div>
           <h2 id="simulator-title">Ground station simulator</h2>
-          <p>Read sensors and take pictures in your browser.</p>
+          <p>Press the reading button. How warm is the sensor?</p>
         </div>
         <nav class="demo-nav" aria-label="Practice shortcuts">
           <a href="#station-controls"><span set:html={icon('dish', 18)} />Station controls</a>
@@ -104,7 +99,7 @@ const practice = {
         </nav>
       </header>
       <details class="practice-note">
-        <summary>Practice steps and levels</summary>
+        <summary>Change level or see the steps</summary>
         <div class="practice-body">
           <LevelPicker />
           <div>
@@ -145,7 +140,7 @@ const practice = {
     <div class="shell grid gap-5 py-10 sm:py-14 lg:grid-cols-3">
       <section id="teachers" class="home-resource" aria-labelledby="teacher-title">
         <h2 id="teacher-title">Teach a lesson</h2>
-        <p>Start with a five-minute ground station exercise.</p>
+        <p>Pair up. One person asks for a reading while the other reads it aloud. Then switch roles.</p>
         <ul>
           <li><a class="tap text-accent" href={repo + '/blob/main/output/pdf/cubesat-classroom-quick-start.pdf'}>Print the one-page guide</a></li>
           <li><a class="tap text-accent" href={repo + '/blob/main/docs/demo-run-sheet.md'}>Open the demo run sheet</a></li>
@@ -157,7 +152,7 @@ const practice = {
         <p>View a practice station, predict satellite passes and see the source of each reading.</p>
         <ul>
           <li><a class="tap text-accent" href="https://cubesat.app/">Open cubesat.app</a></li>
-          <li><a class="tap text-accent" href="https://cubesat.app/#learn">Browse the radio lessons</a></li>
+          <li><a class="tap text-accent" href="https://cubesat.app/learn/">Browse the radio lessons</a></li>
         </ul>
       </section>
       <section id="fork" class="home-resource" aria-labelledby="fork-title">
@@ -187,18 +182,24 @@ const practice = {
 </Base>
 
 <style>
-  .home-hero { border-bottom-width: 3px; }
-  .hero-grid { display: grid; align-items: center; gap: clamp(1.8rem, 5vw, 5rem); padding-block: clamp(2.25rem, 7vw, 5.75rem); }
-  .hero-copy, .hero-model { min-width: 0; }
-  .hero-note { color: #c9d3e5; font-size: .9rem; }
-  .hero-model { display: grid; width: min(100%, 27rem); margin: 0; justify-self: center; border: 1px solid #ffffff35; border-radius: var(--surface-radius); overflow: hidden; background: #112744; }
-  .model-image { display: grid; place-items: center; padding: .65rem; background-image:
-    repeating-linear-gradient(0deg, #a7c5f51a 0 1px, transparent 1px 28px),
-    repeating-linear-gradient(90deg, #a7c5f51a 0 1px, transparent 1px 28px),
-    radial-gradient(ellipse at 50% 36%, #34547d, transparent 73%); }
-  .model-image img { width: min(100%, 22rem); aspect-ratio: 1; height: auto; object-fit: contain; }
-  .hero-model figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem 1rem; padding: .75rem 1rem; border-top: 1px solid #ffffff35; color: #c9d3e5; font: .75rem/1.45 var(--font-mono); }
-  .hero-model figcaption span:first-child { color: #fff; font-weight: 600; }
+  .home-hero { isolation: isolate; background: #081624; }
+  .sky-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 48%; z-index: -2; }
+  .home-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg,#071625 0%,#071625df 32%,transparent 75%); }
+  .hero-grid { padding-block: clamp(3rem,6.3vw,6.2rem); }
+  .hero-copy { max-width: min(51%,38rem); }
+  .hero-copy h1 { max-width: 11ch; font-size: clamp(3rem,6vw,5.6rem); line-height: 1; letter-spacing: -.045em; }
+  .hero-copy .lede { max-width: 39ch; line-height: 1.48; }
+  .hero-actions { display:flex; flex-wrap:wrap; gap:.7rem; margin-block:1.45rem 1rem; }
+  .hero-note { color:#d0deec; font-size:.94rem; max-width: 38ch; }
+  @media(max-width: 48rem) {
+    .sky-art { height: clamp(12rem,44vw,18rem); object-position: 90% center; }
+    .home-hero::before { background: linear-gradient(0deg,#081624 0%,#081624 calc(100% - clamp(12rem,44vw,18rem)),transparent calc(100% - 6rem)); }
+    .hero-grid { padding-block:clamp(10rem,38vw,15rem) 1.6rem; }
+    .hero-copy { max-width: 34rem; }
+    .hero-copy h1 { max-width: none; font-size: clamp(2.25rem,9vw,3.5rem); }
+    .hero-actions { margin-block:1rem; }
+    .hero-actions a { flex:1 1 auto; justify-content:center; }
+  }
   .activity-grid { display: grid; gap: 1rem; }
   .activity-section .activity { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .8rem; height: 100%; padding: 1rem; text-decoration: none; color: var(--color-ink); border: 1px solid var(--color-line); border-radius: var(--surface-radius); background: var(--color-paper); }
   .activity:hover { border-color: var(--color-accent); background: var(--color-mist); }
@@ -227,13 +228,9 @@ const practice = {
   .home-resource h2 { font-size: 1.35rem; }
   .home-resource p { margin: .55rem 0 .25rem; color: var(--color-muted); }
   @media (min-width: 52rem) {
-    .hero-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
+
     .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .home-section-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
-  }
-  @media (max-width: 32rem) {
-    .hero-model { justify-self: start; width: min(100%, 19rem); }
-    .model-image img { width: min(100%, 15rem); }
   }
   @media (max-width: 28rem) {
     .demo-nav a span { display: none; }

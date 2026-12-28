@@ -1,5 +1,6 @@
 ---
 import '@fontsource-variable/inter';
+import textFont from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
@@ -36,6 +37,7 @@ const social = image ?? siteOrigin + preview.src.replace(base, '');
     <meta name="description" content={description}>
     {robots && <meta name="robots" content={robots}>}
     <meta name="theme-color" content="#102441">
+    <link rel="preload" href={textFont} as="font" type="font/woff2" crossorigin="anonymous">
     <link rel="icon" href={base + '/favicon.ico'} sizes="any">
     <link rel="icon" type="image/svg+xml" href={base + '/' + mark}>
     <link rel="apple-touch-icon" href={base + '/apple-touch-icon.png'}>

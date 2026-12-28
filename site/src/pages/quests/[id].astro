@@ -63,11 +63,11 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
       <div class="lesson-layout">
         <article id="lesson-steps" class="lesson-workspace space-y-6" tabindex="-1" aria-label="Lesson instructions">
           <div class="lesson-ways" role="group" aria-label="How to do this lesson">
-            <button type="button" data-way="click" aria-pressed="true">Click through</button>
-            <button type="button" data-way="si" aria-pressed="false">Use a tutor</button>
+            <button type="button" data-way="click" aria-pressed="true">Follow the steps</button>
+            <button type="button" data-way="si" aria-pressed="false">Tutor setup</button>
           </div>
           <div data-way-panel="click" class="space-y-6">
-            <p class="text-sm text-muted">Use paper and pencil for your notes. Tick each step or press <strong class="text-ink">Done, next step</strong>. Progress stays in this browser. Use your crew nickname on shared notes.</p>
+            <p class="text-sm text-muted">Try each step, then tick its box. Check your work at the end. <span data-save-note>Progress stays in this browser.</span></p>
             {levels.map(level => {
               const data = quest.data[level.id];
               return (
@@ -85,11 +85,11 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
             <span class="shrink-0"><Patch id={quest.id} name={quest.data.title} label={quest.data.patch} size={96} /></span>
             <div>
               <p class="text-sm font-bold text-ink">Mission patch: {quest.data.patch}</p>
-              <p class="mt-1 text-sm text-muted"><span data-patch-note>Mark the lesson done to earn it.</span> Your patches are saved only in this browser. <a class="font-bold text-ink underline underline-offset-4" href={`${base}/patches/#${quest.id}`}>Print this patch</a></p>
+              <p class="mt-1 text-sm text-muted"><span data-patch-note>Collect a patch for trying the activity.</span> Patches are separate from lesson steps. <a class="font-bold text-ink underline underline-offset-4" href={`${base}/patches/#${quest.id}`}>Print this patch</a></p>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-3">
-            <button type="button" data-complete={quest.id} class="button quiet disabled:cursor-default disabled:border-transparent disabled:bg-mint">Mark lesson done</button>
+            <button type="button" data-complete={quest.id} class="button quiet disabled:cursor-default disabled:border-transparent disabled:bg-mint">Collect patch</button>
             {next
               ? <a class="button primary" href={`${base}/quests/${next.id}/`}>Next lesson: {next.data.title}</a>
               : <a class="button primary" href={base + '/quests/'}>Back to all lessons</a>}
@@ -98,6 +98,7 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
         </article>
 
         <aside class="lesson-practice" id="lesson-practice" tabindex="-1" aria-label="Practice this lesson">
+          <a class="mobile-return" href="#lesson-steps">↑ Back to the steps</a>
           {tool ? (
             <section class="practice-card" aria-labelledby="tool-title">
               <h2 class="practice-title" id="tool-title">{tool.name}</h2>
@@ -137,9 +138,9 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
     if (!button) return;
     const done = earned().has(button.dataset.complete!);
     button.disabled = done;
-    button.textContent = done ? 'Lesson complete' : 'Mark lesson done';
+    button.textContent = done ? 'Patch collected' : 'Collect patch';
     const note = document.querySelector('[data-patch-note]');
-    if (note) note.textContent = done ? 'Earned. It is on your patch shelf.' : 'Mark the lesson done to earn it.';
+    if (note) note.textContent = done ? 'Earned. It is on your patch shelf.' : 'Collect a patch for trying the activity.';
   }
   button?.addEventListener('click', () => earn(button.dataset.complete!));
   document.addEventListener('patchearned', sync);
@@ -182,6 +183,7 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
     let raw: string | null = null;
     try { raw = localStorage.getItem(key); } catch {}
     const state = parseProgress(raw, count);
+    if (state.done.length < count) state.checked = false;
     const items = [...run.querySelectorAll<HTMLLIElement>('[data-step]')];
     const boxes = [...run.querySelectorAll<HTMLInputElement>('[data-step-box]')];
     const check = run.querySelector<HTMLInputElement>('[data-run-check]')!;
@@ -192,7 +194,10 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
     const bar = run.querySelector<HTMLElement>('[data-run-bar]')!;
 
     function save() {
-      try { localStorage.setItem(key, serializeProgress(state)); } catch {}
+      try { localStorage.setItem(key, serializeProgress(state)); } catch {
+        const note = document.querySelector('[data-save-note]');
+        if (note) note.textContent = 'Saving is unavailable. Your steps last until you leave this page.';
+      }
     }
     function render() {
       const done = state.done.length;
@@ -201,10 +206,11 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
         item.toggleAttribute('data-done', state.done.includes(i));
         boxes[i].checked = state.done.includes(i);
       });
-      check.checked = state.checked;
+      check.disabled = done !== count;
+      check.checked = state.checked && !check.disabled;
       const all = done === count;
       status.textContent = all && state.checked
-        ? 'All steps done and checked. Mark the lesson done below.'
+        ? 'All steps done and checked.'
         : `${done} of ${count} steps done`;
       bar.style.transform = `scaleX(${done / count})`;
       pos.textContent = all ? 'All steps done' : `Step ${state.current + 1} of ${count}`;
@@ -213,7 +219,7 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
     }
     function setDone(i: number, value: boolean) {
       const set = new Set(state.done);
-      if (value) set.add(i); else set.delete(i);
+      if (value) set.add(i); else { set.delete(i); state.checked = false; }
       state.done = [...set].sort((a, b) => a - b);
     }
 
@@ -281,7 +287,9 @@ const feedback = `${repo}/issues/new?template=feedback.yml&labels=feedback&title
   .mission-companion img { display: block; width: 100%; height: auto; aspect-ratio: 21 / 9; object-fit: cover; border-bottom: 1px solid #475879; }
   .mission-companion > div { padding: clamp(1rem, 2.5vw, 1.55rem); }
   .companion-role { margin-top: 0; margin-bottom: .35rem; }
+  .mobile-return { display:inline-flex; align-items:center; min-height:2.75rem; font-weight:700; color:var(--color-accent); }
   @media (min-width: 58rem) {
+    .mobile-return { display:none; }
     .lesson-layout { grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); }
   }
   @media (max-width: 700px) {

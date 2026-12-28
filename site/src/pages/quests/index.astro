@@ -23,8 +23,8 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
     <header class="catalog-hero">
       <Image src={deck} alt="" class="catalog-art" widths={[640, 960, 1440]} sizes="100vw" loading="eager" fetchpriority="high" />
       <div class="shell hero-inner">
-        <h1>Classroom<br />lessons</h1>
-        <p>Read your first signal, then practice radio, orbits, power, and flight in your browser.</p>
+        <h1>Lessons</h1>
+        <p>Start by asking a CubeSat for a reading. Then try tuning a radio or tracking a flight.</p>
         <a class="catalog-primary" href={base + '/quests/first-contact/'}>Start with first contact <span aria-hidden="true">→</span></a>
       </div>
     </header>
@@ -33,11 +33,16 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
       <div class="catalog-heading">
         <div>
           <h2 id="catalog-list-title">Find a lesson</h2>
-          <p>Pick a topic and a level. Have paper and pencil ready.</p>
+          <p>Search by name or skill, or choose a topic.</p>
         </div>
         <LevelPicker describe />
       </div>
       <div class="catalog-filters" data-lesson-filter hidden>
+        <div class="search-row">
+          <label for="lesson-query">Search lessons</label>
+          <input id="lesson-query" type="search" placeholder="Try light, radio or power" autocomplete="off" />
+          <button type="button" data-reset-filter>Show all</button>
+        </div>
         <div class="topic-filters" role="group" aria-label="Filter lessons by topic">
           <button type="button" data-topic-filter="all" aria-pressed="true">All lessons</button>
           {lessonTopics.map(topic => (
@@ -47,11 +52,12 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
         <p class="catalog-count" data-lesson-count role="status">{quests.length} lessons</p>
       </div>
 
+      <p data-empty hidden>No lessons match both filters. Try a shorter word or select Show all.</p>
       <ul class="catalog-grid">
         {quests.map(quest => {
           const topic = lessonTopic(quest.id);
           return (
-            <li class="catalog-card" data-lesson-topic={topic?.id ?? ''}>
+            <li class="catalog-card" data-search={[quest.data.title, quest.data.summary, quest.data.skill, topic?.name].join(" ").toLowerCase()} data-lesson-topic={topic?.id ?? ''}>
               <a class="lesson-card-link" href={`${base}/quests/${quest.id}/`}>
                 <span class="card-patch" aria-hidden="true"><Patch id={quest.id} name={quest.data.title} label={quest.data.patch} size={72} show /></span>
                 <div class="catalog-card-body">
@@ -109,10 +115,13 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
       const count = (JSON.parse(el.dataset.steps!) as Record<string, number>)[level] ?? 0;
       let raw: string | null = null;
       try { raw = localStorage.getItem(progressKey(id, level)); } catch {}
-      const ticked = parseProgress(raw, count).done.length;
-      el.textContent = done.has(id) ? 'Complete' : ticked ? `${ticked} of ${count} steps` : '';
-      el.hidden = !done.has(id) && !ticked;
-      el.toggleAttribute('data-done', done.has(id));
+      const progress = parseProgress(raw, count);
+      const ticked = progress.done.length;
+      const complete = count > 0 && ticked === count && progress.checked;
+      const steps = complete ? 'Complete' : ticked ? `${ticked} of ${count} steps` : '';
+      el.textContent = [steps, done.has(id) ? 'Patch earned' : ''].filter(Boolean).join(' · ');
+      el.hidden = !el.textContent;
+      el.toggleAttribute('data-done', complete);
     }
   }
   document.addEventListener('levelchange', showProgress);
@@ -125,38 +134,62 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
   const buttons = [...(filter?.querySelectorAll<HTMLButtonElement>('[data-topic-filter]') ?? [])];
   const cards = [...document.querySelectorAll<HTMLElement>('[data-lesson-topic]')];
   if (filter && total && buttons.length) {
-    filter.hidden = false;
-    for (const button of buttons) {
-      button.addEventListener('click', () => {
-        const topic = button.dataset.topicFilter;
-        for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
-        let visible = 0;
-        for (const card of cards) {
-          card.hidden = topic !== 'all' && card.dataset.lessonTopic !== topic;
-          if (!card.hidden) visible++;
-        }
-        total.textContent = `${visible} of ${cards.length} lessons`;
-      });
+    const query = filter.querySelector<HTMLInputElement>('#lesson-query')!;
+    const empty = document.querySelector<HTMLElement>('[data-empty]')!;
+    const tokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    const entries = cards.map(card => ({ card, terms: tokens(card.dataset.search ?? '') }));
+    let topic = 'all';
+    function update() {
+      const words = tokens(query.value);
+      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.topicFilter === topic));
+      let visible = 0;
+      for (const { card, terms } of entries) {
+        card.hidden = (topic !== 'all' && card.dataset.lessonTopic !== topic)
+          || !words.every(word => terms.some(term => term.startsWith(word)));
+        if (!card.hidden) visible++;
+      }
+      total!.textContent = `${visible} of ${cards.length} lessons`;
+      empty.hidden = visible > 0;
     }
+    for (const button of buttons) button.addEventListener('click', () => {
+      topic = button.dataset.topicFilter!;
+      update();
+    });
+    query.addEventListener('input', update);
+    filter.querySelector('[data-reset-filter]')!.addEventListener('click', () => {
+      query.value = '';
+      topic = 'all';
+      update();
+      query.focus();
+    });
+    filter.hidden = false;
+    update();
+    addEventListener('pageshow', update);
   }
 </script>
 
 <style>
   .lesson-catalog { --sky-text: #f6f7fc; --catalog-muted: #ced7eb; --catalog-accent: #c2d5ff; background: #111a32; color: var(--sky-text); }
-  .catalog-hero { position: relative; isolation: isolate; min-height: 23rem; display: grid; align-items: center; background: #0b1722; overflow: hidden; border-bottom: 3px solid #b42f43; }
+  .catalog-hero { position: relative; isolation: isolate; min-height: 16rem; display: grid; align-items: center; background: #0b1722; overflow: hidden; border-bottom: 3px solid #b42f43; }
   .catalog-art { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
   .catalog-hero::after { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, #07131e 0%, #07131edd 29%, #07131e26 63%, transparent 78%), linear-gradient(0deg, #07131e 0%, transparent 25%); }
-  .hero-inner { padding-block: clamp(3rem, 7vw, 5.25rem); }
+  .hero-inner { padding-block: clamp(2rem, 4vw, 3.5rem); }
   .hero-inner h1 { font-size: clamp(3.2rem, 8.3vw, 6.6rem); line-height: .93; letter-spacing: -.07em; }
   .hero-inner p { color: var(--catalog-muted); max-width: 35ch; margin: 1.15rem 0 1.35rem; font-size: clamp(1rem, 2vw, 1.18rem); line-height: 1.55; }
   .catalog-primary { display: inline-flex; align-items: center; gap: .82rem; min-height: 2.8rem; border-radius: .3rem; padding: .65rem .95rem; background: #f6f7fc; color: #172641; font-weight: 750; text-decoration: none; }
   .catalog-primary:hover { background: #dde8ff; }
   .lesson-catalog :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-  .catalog-list { padding-block: clamp(2rem, 5.5vw, 4.25rem); }
+  .catalog-list { padding-block: clamp(1.5rem, 3vw, 2.6rem); }
   .catalog-heading { display: flex; align-items: start; flex-wrap: wrap; justify-content: space-between; gap: 1rem 2rem; margin-bottom: 1.4rem; }
   .catalog-heading p, .catalog-next p { color: var(--catalog-muted); margin-top: .4rem; }
   .catalog-heading :global(.level-picker legend), .catalog-heading :global(.level-picker p) { color: var(--catalog-muted); }
   .catalog-heading :global(.level-picker label span:focus-visible) { outline-color: #082322; }
+  .search-row { display:flex; align-items:center; gap:.65rem; width:100%; flex-wrap:wrap; }
+  .search-row label { font-weight:700; }
+  .search-row input { flex:1; min-width: 8rem; max-width: 32rem; min-height: 2.9rem; background:white; color:#102441; padding:.6rem .8rem; border-radius:.35rem; }
+  .search-row input::placeholder { color:#52617b; }
+  .search-row button { min-height:2.8rem; padding:.35rem; text-decoration:underline; font-weight:600; }
+  @media(max-width:36rem) { .search-row label { width:100%; } }
   .catalog-filters { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1rem; margin-bottom: 1rem; }
   .catalog-filters[hidden], .catalog-grid [hidden] { display: none; }
   .topic-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -187,6 +220,6 @@ const quests = (await getCollection('quests')).sort((a, b) => a.data.order - b.d
     .catalog-hero { align-items: end; }
     .catalog-art { height: 60%; object-position: 82% bottom; }
     .catalog-hero::after { background: linear-gradient(0deg, #07131e 14%, #07131e 43%, #07131e73 69%, transparent 92%); }
-    .hero-inner { padding-block: 11.5rem 2rem; }
+    .hero-inner { padding-block: 8rem 1.5rem; }
   }
 </style>

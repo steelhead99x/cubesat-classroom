@@ -15,7 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   path={`/exam-prep/${level.id}/exam/`}
   kicker={`${level.name} · pool ${level.pool}`}
   heading={`${level.name} practice exam`}
-  lede={`${level.examQuestions} questions, one from each group, in the same counts as the written exam. ${level.passing} is the pass mark. This one is not timed.`}
+  lede={`Get ${level.passing} of ${level.examQuestions} questions right to pass. Take as much time as you need.`}
   current="exam"
   level={level.id}
   compact
@@ -28,17 +28,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     data-study={`${base}/exam-prep/${level.id}/study/`}
   >
     <div data-setup>
-      <p>Unanswered questions count as wrong. Answers stay hidden until you submit. This browser saves one unfinished exam per level. Keys 1 to 4 pick an answer. N is next.</p>
+      <p>You can skip questions and go back before you submit. Blank answers count as wrong. Submit to see your score and the answers you missed.</p>
+      <p data-save-help class="hint">This browser can save one unfinished exam for each license.</p>
       <p data-resume hidden></p>
       <div class="split">
-        <button type="button" class="button primary" data-start disabled>Loading questions…</button>
         <button type="button" class="button primary" data-continue hidden>Continue</button>
+        <button type="button" class="button primary" data-start disabled>Loading questions…</button>
       </div>
       <div data-restart hidden>
-        <p>This drops the unfinished exam.</p>
+        <p id="restart-note">Starting over will erase your answers on this unfinished exam.</p>
         <div class="split">
-          <button type="button" class="button primary" data-restart-yes>Drop it and start over</button>
-          <button type="button" class="button quiet" data-restart-cancel>Keep it</button>
+          <button type="button" class="button primary" data-restart-cancel aria-describedby="restart-note">Keep my answers</button>
+          <button type="button" class="button quiet" data-restart-yes>Erase and start over</button>
         </div>
       </div>
       <noscript><p>The practice exam needs the page script. You can still <a href={`${base}/exam-prep/${level.id}/read/`}>read the questions with the answers shown</a>.</p></noscript>

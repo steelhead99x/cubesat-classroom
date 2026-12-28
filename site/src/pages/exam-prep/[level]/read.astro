@@ -18,21 +18,31 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   path={`/exam-prep/${pool.id}/read/`}
   kicker={`${pool.name} · pool ${pool.pool}`}
   heading={`${pool.name} questions`}
-  lede="Every question in the pool, with the right choice marked. Withdrawn questions are left out."
+  lede={`Read all ${pool.questionCount} questions with the correct answers marked. Try flashcards to hide answers.`}
   current="read"
   level={pool.id}
   compact
 >
-  <p><a href={`${base}/exam-prep/${pool.id}/study/`}>Switch to flashcards</a> when you want to answer before you see the choice.</p>
-  <nav aria-label="Groups">
-    <ul class="group-jump">
-      {pool.subelements.flatMap(sub => sub.groups.map(group => (
-        <li><a href={`#${group.id}`}>{group.id}</a></li>
-      )))}
-    </ul>
-  </nav>
+  <div class="pool-search" role="search" hidden>
+    <label for="pool-query">Find a question by word or ID</label>
+    <div>
+      <input id="pool-query" class="wiki-search" type="search" placeholder={`Try antenna or ${pool.subelements[0].groups[0].questions[0].id}`} autocomplete="off" maxlength="120" />
+      <button type="button" class="button quiet" data-clear>Clear<span class="sr-only"> search</span></button>
+    </div>
+    <p class="hint" role="status"></p>
+  </div>
+  <details class="jump-to">
+    <summary>Jump to a question group</summary>
+    <nav aria-label="Groups">
+      <ul class="group-jump">
+        {pool.subelements.flatMap(sub => sub.groups.map(group => (
+          <li><a href={`#${group.id}`}>{group.id}</a></li>
+        )))}
+      </ul>
+    </nav>
+  </details>
   {pool.subelements.map(sub => (
-    <section aria-labelledby={`sub-${sub.id}`}>
+    <section class="pool-topic" aria-labelledby={`sub-${sub.id}`}>
       <h2 id={`sub-${sub.id}`}>{sub.id} · {sub.title}</h2>
       {sub.groups.map((group, index) => (
         <details class="group" id={group.id} open={sub.id.endsWith('1') && index === 0}>
@@ -59,13 +69,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 </ExamPrepLayout>
 
 <script>
-  const openFromHash = () => {
-    const id = location.hash.replace('#', '');
-    if (!id) return;
-    const node = document.getElementById(id);
-    const details = node instanceof HTMLDetailsElement ? node : node?.closest('details');
-    if (details instanceof HTMLDetailsElement) details.open = true;
-  };
-  openFromHash();
-  window.addEventListener('hashchange', openFromHash);
+  import { mountReader } from '../../../exam/mount-reader.mjs';
+  mountReader();
 </script>

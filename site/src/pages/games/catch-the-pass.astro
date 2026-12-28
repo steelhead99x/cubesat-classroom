@@ -189,6 +189,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
 
 <style>
   .level-links { display: grid; gap: .35rem; padding: 0; list-style: none; }
+  .level-links a, .antenna-row a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   .level-links a { font-weight: 600; color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
   .level-links code { margin-left: .4rem; font-size: .8rem; color: var(--color-muted); }
   .ctp { --line: #3b557b; --panel: #182e4d; --gold: #ffd23f; background: #0e223c; color: #e8ecff; border-radius: .9rem; padding: .6rem; box-shadow: 0 10px 40px rgb(8 12 40 / .35); }
@@ -222,7 +223,7 @@ const wiki = (slug: string, text: string) => `<a href="${base}/wiki/${slug}/">${
   .live-note { margin-top: .55rem; }
   .antenna-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; margin-top: .55rem; padding: .3rem .55rem; font-size: .85rem; }
   .antenna-row label { font-weight: 750; }
-  .antenna-row select { min-height: 44px; max-width: 100%; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .55rem; color: #fff; background: var(--panel); color-scheme: dark; }
+  .antenna-row select { min-height: 44px; font-size: 1rem; max-width: 100%; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .55rem; color: #fff; background: var(--panel); color-scheme: dark; }
   .antenna-row span { color: #bfc9ec; }
   .antenna-row a { margin-inline-start: auto; }
   .antenna-row a, .receiver a { color: inherit; text-decoration: underline; text-underline-offset: .18em; }

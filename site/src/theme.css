@@ -289,3 +289,15 @@ main a.block { display: flex; align-items: center; min-height: 2.75rem; }
 /* Lesson lists whose titles are links: keep the row height and line the number up with the title. */
 .lesson-outline li:has(> div > a.tap:first-child) { padding-top: .25rem; }
 .lesson-outline li:has(> div > a.tap:first-child) > span { padding-top: .9rem; }
+
+/* Use the same reading order on paper, without interactive site navigation. */
+@media print {
+  .site-header, .site-footer, .skip, .reference-nav, .reference-search { display: none !important; }
+  .shell { width: 100%; }
+  h1, h2, h3, summary { break-after: avoid; }
+  figure, tr, pre { break-inside: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  .page-hero, .page-hero .kicker, .page-hero .lede { color: #000; background: none; }
+  .page-hero .shell { padding-block: 1rem; }
+  .page-hero h1 { font-size: 24pt; }
+}

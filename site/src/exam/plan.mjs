@@ -7,11 +7,11 @@ export const PLAN = [
     title: 'Technician rules, operating, and safety',
     level: 'technician',
     subelements: ['T1', 'T2', 'T0', 'T3'],
-    note: 'Get an FCC Registration Number (FRN) from CORES. You need it before exam day.',
+    note: 'For the real exam you’ll need an FCC Registration Number (FRN).',
   },
   {
     id: '2',
-    title: 'The rest of Technician',
+    title: 'Technician equipment and circuits',
     level: 'technician',
     subelements: ['T4', 'T5', 'T6', 'T7', 'T8', 'T9'],
     note: 'Station practice, electricity, parts, circuits, signals, and antennas.',
@@ -25,7 +25,7 @@ export const PLAN = [
   },
   {
     id: '4',
-    title: 'The rest of General',
+    title: 'General electronics and antennas',
     level: 'general',
     subelements: ['G4', 'G5', 'G6', 'G7', 'G8', 'G9'],
     note: 'Practices, electricity, parts, circuits, signals, and antennas.',
@@ -39,7 +39,7 @@ export const PLAN = [
   },
   {
     id: '6',
-    title: 'The rest of Extra',
+    title: 'Extra circuits and signals',
     level: 'extra',
     subelements: ['E5', 'E6', 'E7', 'E8', 'E9'],
     note: 'Circuits, parts, signals, and antennas. The figures show with the questions.',
@@ -49,6 +49,6 @@ export const PLAN = [
     title: 'Review and practice exams',
     level: null,
     subelements: [],
-    note: 'Take a practice exam for each license you will sit. Then study the ones you missed. The pass mark is 74%. A steadier score is 88%.',
+    note: 'Choose your practice exam. After you submit, use the flashcards to review questions you missed.',
   },
 ];

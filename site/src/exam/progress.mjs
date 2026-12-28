@@ -1,11 +1,20 @@
 // Exam-prep progress stays in localStorage. Nothing here is sent to a server.
 // The privacy page names STORAGE_KEY.
 
+import catalog from './pools/catalog.json' with { type: 'json' };
+
 export const STORAGE_KEY = 'cubesat.exam-prep';
 export const PROGRESS_VERSION = 1;
-const QID = /^[TGE][0-9][A-Z]\d{2}$/;
-const SUB = /^[TGE][0-9]$/;
-const LEVELS = new Set(['technician', 'general', 'extra']);
+// Index just the catalog. Importing a backup never loads the three question pools.
+const LEVELS = new Map(catalog.levels.map(level => [level.id, level]));
+const QUESTIONS = new Map();
+for (const level of LEVELS.values()) {
+  for (const sub of level.subelements) {
+    for (const group of sub.groups) {
+      for (const id of group.ids) QUESTIONS.set(id, { level: level.id, group: group.id, topic: sub.id });
+    }
+  }
+}
 const PLAN_DAYS = new Set(['1', '2', '3', '4', '5', '6', '7']);
 export const MAX_IMPORT_CHARS = 500_000;
 const MAX_EXAMS = 30;
@@ -14,65 +23,87 @@ export function emptyProgress() {
   return { version: PROGRESS_VERSION, questions: {}, exams: [], plan: {}, drafts: {} };
 }
 
-function count(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.min(Math.floor(n), 100_000);
+function isCount(value) {
+  return Number.isSafeInteger(value) && value >= 0;
 }
 
 function cleanQuestions(input) {
   const questions = {};
   if (!input || typeof input !== 'object' || Array.isArray(input)) return questions;
   for (const [id, rec] of Object.entries(input)) {
-    if (!QID.test(id) || !rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
-    const seen = count(rec.seen);
-    const correct = count(rec.correct);
-    const wrong = count(rec.wrong);
-    if (!seen && !correct && !wrong) continue;
-    const last = rec.last === 'right' || rec.last === 'wrong' ? rec.last : (wrong > 0 && correct === 0 ? 'wrong' : 'right');
-    questions[id] = { seen, correct, wrong, last };
+    if (!QUESTIONS.has(id) || !rec) continue;
+    const { correct, wrong } = rec;
+    if (!isCount(correct) || !isCount(wrong)) continue;
+    const seen = correct + wrong;
+    // Early v1 backups capped each counter separately at 100,000.
+    const capped = rec.seen === 100_000 && seen > rec.seen && correct <= 100_000 && wrong <= 100_000;
+    if (!isCount(seen) || !seen || (rec.seen !== seen && !capped)) continue;
+    // A partial record cannot establish which answer was last if both outcomes occurred.
+    const last = !correct ? 'wrong' : !wrong ? 'right' : rec.last;
+    if (last === 'right' || last === 'wrong') questions[id] = { seen, correct, wrong, last };
   }
   return questions;
+}
+
+function cleanBreakdown(exam, level, missed) {
+  const bySub = {};
+  let right = 0;
+  let wrong = 0;
+  for (const sub of level.subelements) {
+    const row = exam.bySub?.[sub.id];
+    if (row?.total !== sub.examQuestions || !isCount(row.correct) || row.correct > row.total) continue;
+    const knownMisses = missed.filter(id => QUESTIONS.get(id).topic === sub.id).length;
+    if (knownMisses > row.total - row.correct) continue;
+    right += row.correct;
+    wrong += row.total - row.correct;
+    bySub[sub.id] = { correct: row.correct, total: row.total };
+  }
+  // Older exports may have a partial breakdown. Keep only compatible totals.
+  return right <= exam.correct && wrong <= exam.total - exam.correct ? bySub : {};
 }
 
 function cleanExams(input) {
   if (!Array.isArray(input)) return [];
   const exams = [];
-  for (const exam of input.slice(-MAX_EXAMS)) {
-    if (!exam || typeof exam !== 'object' || !LEVELS.has(exam.level)) continue;
-    const total = count(exam.total);
-    const correct = count(exam.correct);
-    if (!total || correct > total) continue;
-    const missed = Array.isArray(exam.missed) ? exam.missed.filter(id => QID.test(id)).slice(0, 60) : [];
+  for (let i = input.length - 1; i >= 0 && exams.length < MAX_EXAMS; i--) {
+    const exam = input[i];
+    const level = LEVELS.get(exam?.level);
+    if (!level || exam.total !== level.examQuestions || !isCount(exam.correct) || exam.correct > exam.total) continue;
+    const { total, correct } = exam;
+    // An exam draws one question per group. A missed card can also have a pick.
+    const groups = new Map();
+    const accept = id => {
+      const question = QUESTIONS.get(id);
+      if (question?.level !== level.id) return false;
+      if (groups.has(question.group)) return groups.get(question.group) === id;
+      groups.set(question.group, id);
+      return true;
+    };
+    const missed = [];
+    if (Array.isArray(exam.missed)) {
+      for (const id of new Set(exam.missed)) {
+        if (missed.length === total - correct) break;
+        if (accept(id)) missed.push(id);
+      }
+    }
     const picks = {};
     if (exam.picks && typeof exam.picks === 'object' && !Array.isArray(exam.picks)) {
       for (const [id, value] of Object.entries(exam.picks)) {
-        if (!QID.test(id)) continue;
-        if (value === 0 || value === 1 || value === 2 || value === 3) picks[id] = value;
-        if (Object.keys(picks).length >= 60) break;
-      }
-    }
-    const bySub = {};
-    if (exam.bySub && typeof exam.bySub === 'object' && !Array.isArray(exam.bySub)) {
-      for (const [id, row] of Object.entries(exam.bySub)) {
-        if (!SUB.test(id) || !row || typeof row !== 'object') continue;
-        const rowTotal = count(row.total);
-        const rowCorrect = count(row.correct);
-        if (!rowTotal || rowCorrect > rowTotal) continue;
-        bySub[id] = { correct: rowCorrect, total: rowTotal };
+        if (!isCount(value) || value > 3 || !accept(id)) continue;
+        picks[id] = value;
       }
     }
     exams.push({
-      level: exam.level,
+      level: level.id,
       correct,
       total,
       missed,
       picks,
-      bySub,
-      at: Number.isSafeInteger(exam.at) && exam.at >= 0 && exam.at <= 8.64e15 ? exam.at : 0,
+      bySub: cleanBreakdown(exam, level, missed),
+      at: isCount(exam.at) && exam.at <= 8.64e15 ? exam.at : 0,
     });
   }
-  return exams;
+  return exams.reverse();
 }
 
 function cleanPlan(input) {
@@ -84,9 +115,14 @@ function cleanPlan(input) {
 
 function cleanDraft(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  if (!LEVELS.has(input.level) || !Array.isArray(input.ids) || input.ids.length < 1 || input.ids.length > 60) return null;
-  if (!input.ids.every(id => typeof id === 'string' && QID.test(id))) return null;
-  if (new Set(input.ids).size !== input.ids.length) return null;
+  const level = LEVELS.get(input.level);
+  if (!level || !Array.isArray(input.ids) || !input.ids.length || input.ids.length > level.examQuestions) return null;
+  const groups = new Set();
+  for (const id of input.ids) {
+    const question = QUESTIONS.get(id);
+    if (question?.level !== level.id || groups.has(question.group)) return null;
+    groups.add(question.group);
+  }
   const answers = {};
   if (input.answers && typeof input.answers === 'object' && !Array.isArray(input.answers)) {
     for (const id of input.ids) {
@@ -94,7 +130,7 @@ function cleanDraft(input) {
       if (value === 0 || value === 1 || value === 2 || value === 3) answers[id] = value;
     }
   }
-  const cursor = count(input.cursor);
+  const cursor = isCount(input.cursor) ? input.cursor : 0;
   return {
     level: input.level,
     ids: input.ids.slice(),
@@ -111,7 +147,7 @@ export function normalizeProgress(input) {
   const drafts = {};
   const legacy = cleanDraft(input.draft);
   if (legacy) drafts[legacy.level] = legacy;
-  for (const level of LEVELS) {
+  for (const level of LEVELS.keys()) {
     const draft = cleanDraft(input.drafts?.[level]);
     if (draft?.level === level) drafts[level] = draft;
   }
@@ -177,7 +213,7 @@ export function progressStore(getStorage = () => localStorage) {
 
 export function recordAnswer(progress, id, correct) {
   const next = normalizeProgress(progress);
-  if (!QID.test(id)) return next;
+  if (!QUESTIONS.has(id) || typeof correct !== 'boolean' || next.questions[id]?.seen === Number.MAX_SAFE_INTEGER) return next;
   const prev = next.questions[id] ?? { seen: 0, correct: 0, wrong: 0, last: 'right' };
   next.questions[id] = {
     seen: prev.seen + 1,
@@ -190,8 +226,10 @@ export function recordAnswer(progress, id, correct) {
 
 export function recordExam(progress, result) {
   const next = normalizeProgress(progress);
-  next.exams = cleanExams([...next.exams, result]);
-  delete next.drafts[result.level];
+  const [exam] = cleanExams([result]);
+  if (!exam) return next;
+  next.exams = [...next.exams, exam].slice(-MAX_EXAMS);
+  delete next.drafts[exam.level];
   return next;
 }
 

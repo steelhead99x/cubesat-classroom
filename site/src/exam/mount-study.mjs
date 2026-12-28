@@ -1,5 +1,5 @@
-import { h, clear } from './dom.mjs';
-import { filterQuestions, indexPool, studyBuckets, studyDeck } from './exam.mjs';
+import { h, clear, showPoolError } from './dom.mjs';
+import { LETTERS, filterQuestions, indexPool, studyBuckets, studyDeck } from './exam.mjs';
 import { poolFigure } from './figure-dom.mjs';
 import { loadPool } from './load-pool.mjs';
 import { progressStore, recordAnswer } from './progress.mjs';
@@ -23,20 +23,22 @@ export async function mountStudy(root) {
   const base = root.dataset.base || '';
   const card = root.querySelector('[data-card]');
   const counts = root.querySelector('[data-counts]');
-  const banner = root.querySelector('[data-banner]');
+  const modeSelect = root.querySelector('[data-mode]');
+  const help = root.querySelector('[data-study-help]');
   const select = root.querySelector('[data-sub]');
   const store = progressStore();
-  let progress = store.read();
+  let progress;
   let pool;
   try {
     pool = await loadPool(level);
   } catch {
-    if (counts) counts.textContent = 'The questions did not load. Reload the page.';
+    showPoolError(root);
     return;
   }
   const { list } = indexPool(pool);
   const knownSubs = new Set(pool.subelements.map(sub => sub.id));
   let deck = [];
+  let initialCards = [];
   let cursor = 0;
   let revealed = false;
   const requeued = new Set();
@@ -57,14 +59,15 @@ export async function mountStudy(root) {
       const exam = [...progress.exams].reverse().find(item => item.level === pool.id);
       questions = filterQuestions(questions, { ids: exam?.missed ?? [] });
     } else if (mode === 'all') {
-      const ids = questions.filter(question => progress.questions[question.id]?.last === 'wrong').map(question => question.id);
-      questions = filterQuestions(questions, { ids });
+      questions = questions.filter(question => progress.questions[question.id]?.last === 'wrong');
     }
     return questions;
   }
 
   function syncSelect() {
-    if (!select) return;
+    modeSelect.disabled = false;
+    select.disabled = false;
+    modeSelect.value = missesMode();
     for (const option of [...select.options]) if (option.value === MULTI) option.remove();
     const subs = activeSubs();
     if (subs.length > 1) {
@@ -74,22 +77,13 @@ export async function mountStudy(root) {
     else select.value = '';
   }
 
-  function paintCounts(questions) {
-    const buckets = studyBuckets(questions, progress);
-    if (counts) {
-      const line = questions.length
-        ? `${buckets.unseen.length} unseen, ${buckets.missed.length} missed, ${buckets.known.length} answered right last time.`
-        : 'Nothing in this filter.';
-      counts.textContent = store.warning ? `${line} ${store.warning}` : line;
-    }
-    if (!banner) return;
-    const subs = activeSubs();
-    const mode = missesMode();
-    if (mode === 'last') banner.textContent = 'Missed on your last practice exam.';
-    else if (mode === 'all') banner.textContent = 'Cards you last answered wrong.';
-    else if (subs.length > 1) banner.textContent = `Showing ${subs.join(', ')}.`;
-    else banner.textContent = '';
-    banner.hidden = !banner.textContent;
+  function paintCounts() {
+    // Count each card once, even after a miss adds a retry to the queue.
+    const buckets = studyBuckets(initialCards, progress);
+    const line = `${buckets.unseen.length} new · ${buckets.missed.length} missed · ${buckets.known.length} correct last time`;
+    counts.textContent = store.warning ? `${line} ${store.warning}` : line;
+    help.hidden = false;
+    if (store.warning) help.textContent = 'On a card, use keys 1–4 to answer and N to continue.';
   }
 
   function emptyText() {
@@ -97,35 +91,57 @@ export async function mountStudy(root) {
     if (mode === 'last') {
       const exam = [...progress.exams].reverse().find(item => item.level === pool.id);
       if (!exam) return 'No practice exam yet for this level.';
-      if (!exam.missed?.length) return 'Nothing missed on your last practice exam.';
+      if (exam.correct === exam.total) return 'Nothing missed on your last practice exam.';
+      if (!exam.missed?.length) return 'Your last saved score has no list of missed questions.';
     }
     if (mode === 'all') return 'No missed cards in this filter.';
-    return 'Nothing in this filter.';
+    return 'No cards match this topic and review setting.';
+  }
+
+  function showAllButton() {
+    const all = h('button', { type: 'button', class: 'button primary', text: 'Study all cards' });
+    all.addEventListener('click', () => {
+      select.value = '';
+      modeSelect.value = '';
+      changeFilters(true);
+    });
+    return all;
   }
 
   function showDone() {
     clear(card);
-    const questions = currentList();
-    paintCounts(questions);
-    card.append(
-      h('h2', { text: 'End of this deck' }),
-      h('p', { text: 'Next time, unseen cards come first, then the ones you still have wrong.' }),
-      h('button', { type: 'button', class: 'button primary', text: 'Start this deck again' }),
-    );
-    card.querySelector('button').addEventListener('click', () => rebuild());
+    paintCounts();
+    help.hidden = true;
+    const cleared = missesMode() === 'all' && !currentList().length;
+    const heading = h('h2', { tabindex: '-1', text: cleared ? 'No missed cards left in this set' : 'End of this deck' });
+    const actions = h('div', { class: 'split' });
+    if (cleared) actions.append(showAllButton());
+    else {
+      const again = h('button', {
+        type: 'button', class: 'button primary',
+        text: missesMode() === 'all' ? 'Try the remaining misses' : 'Study this deck again',
+      });
+      again.addEventListener('click', () => rebuild(true));
+      actions.append(again);
+    }
+    card.append(heading, actions);
+    heading.focus();
   }
 
-  function showCard() {
+  function showCard(focus = false) {
     const question = deck[cursor];
     if (!question) { showDone(); return; }
     clear(card);
-    paintCounts(currentList());
-    const heading = h('h2', { id: 'study-question', tabindex: '-1', text: question.prompt });
-    const meta = h('p', { class: 'q-meta', text: `${question.id} · ${question.subelement} ${question.subelementTitle}` });
+    paintCounts();
+    const heading = h('h2', { id: 'study-question', tabindex: '-1', 'aria-describedby': 'study-position', text: question.prompt });
+    const meta = h('p', {
+      id: 'study-position', class: 'q-meta',
+      text: `Card ${cursor + 1} of ${deck.length} · ${question.id} · ${question.subelementTitle}`,
+    });
     const choices = h('div', { class: 'choices', role: 'group', 'aria-labelledby': 'study-question' });
     question.choices.forEach((choice, index) => {
       const button = h('button', { type: 'button', class: 'choice' });
-      button.append(h('span', { class: 'letter', text: 'ABCD'[index] }), h('span', { text: choice }));
+      button.append(h('span', { class: 'letter', text: LETTERS[index] }), h('span', { text: choice }));
       button.addEventListener('click', () => answer(index));
       choices.append(button);
     });
@@ -133,9 +149,9 @@ export async function mountStudy(root) {
     const fig = poolFigure(question, base);
     if (fig) card.append(fig);
     card.append(choices);
-    const live = h('p', { class: 'verdict', 'aria-live': 'polite' });
+    const live = h('p', { class: 'verdict', id: 'study-feedback', 'aria-live': 'polite' });
     card.append(live);
-    if (cursor > 0) heading.focus();
+    if (focus) heading.focus();
   }
 
   function answer(index) {
@@ -153,62 +169,70 @@ export async function mountStudy(root) {
         button.append(h('span', { class: 'mark', text: 'Correct' }));
       } else if (i === index) {
         button.classList.add('is-wrong');
-        button.append(h('span', { class: 'mark', text: 'Not this one' }));
+        button.append(h('span', { class: 'mark', text: 'Your pick' }));
       }
     });
     const live = card.querySelector('.verdict');
-    const letter = 'ABCD'[question.answer];
+    const letter = LETTERS[question.answer];
     const verdict = right
-      ? `Right. ${letter}. ${question.choices[question.answer]}`
-      : `Wrong. The answer is ${letter}. ${question.choices[question.answer]}`;
-    live.textContent = question.rule ? `${verdict} Rule: ${question.rule}.` : verdict;
+      ? `Correct. ${letter}. ${question.choices[question.answer]}`
+      : `The answer is ${letter}. ${question.choices[question.answer]}`;
+    live.textContent = /[.!?]$/.test(verdict) ? verdict : `${verdict}.`;
+    if (question.rule) live.append(` See ${question.rule}.`);
     if (!right && !requeued.has(question.id)) {
       requeued.add(question.id);
       deck.push(question);
+      live.append(' You’ll see this card again.');
     }
-    const next = h('button', { type: 'button', class: 'button primary', text: cursor + 1 < deck.length ? 'Next card' : 'Finish' });
+    const next = h('button', { type: 'button', class: 'button primary', 'aria-describedby': 'study-feedback', text: cursor + 1 < deck.length ? 'Next card' : 'Finish' });
     next.addEventListener('click', () => {
       cursor += 1;
       revealed = false;
-      showCard();
+      showCard(true);
     });
     card.append(next);
     next.focus();
-    paintCounts(currentList());
+    paintCounts();
   }
 
-  function rebuild() {
+  function rebuild(focus = false) {
+    progress = store.read();
     requeued.clear();
-    deck = studyDeck(currentList(), progress);
+    initialCards = currentList();
+    deck = studyDeck(initialCards, progress);
     cursor = 0;
     revealed = false;
     syncSelect();
     if (!deck.length) {
-      clear(card);
-      paintCounts([]);
       const text = emptyText();
-      if (counts) counts.textContent = store.warning ? `${text} ${store.warning}` : text;
-      card.append(h('p', { text }));
+      counts.textContent = store.warning ? `${text} ${store.warning}` : text;
+      help.hidden = true;
+      card.replaceChildren(h('div', { class: 'split' }, [showAllButton()]));
+      if (focus) card.querySelector('button').focus();
       return;
     }
-    showCard();
+    showCard(focus);
   }
 
-  select?.addEventListener('change', () => {
-    if (select.value === MULTI) return;
+  function changeFilters(focus = false) {
     const url = new URL(location.href);
-    url.searchParams.delete('subs');
-    url.searchParams.delete('misses');
-    if (select.value) url.searchParams.set('sub', select.value);
-    else url.searchParams.delete('sub');
+    if (select.value !== MULTI) {
+      url.searchParams.delete('subs');
+      if (select.value) url.searchParams.set('sub', select.value);
+      else url.searchParams.delete('sub');
+    }
+    if (modeSelect.value) url.searchParams.set('misses', modeSelect.value);
+    else url.searchParams.delete('misses');
     history.replaceState(null, '', url);
-    rebuild();
-  });
+    rebuild(focus);
+  }
 
-  document.addEventListener('keydown', event => {
+  select.addEventListener('change', () => changeFilters());
+  modeSelect.addEventListener('change', () => changeFilters());
+
+  card.addEventListener('keydown', event => {
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.target instanceof HTMLElement && event.target.closest('select, input, textarea')) return;
-    if (!revealed && event.key >= '1' && event.key <= '4') {
+    if (!revealed && /^[1-4]$/.test(event.key)) {
       event.preventDefault();
       answer(Number(event.key) - 1);
     } else if (revealed && (event.key === 'n' || event.key === 'N')) {

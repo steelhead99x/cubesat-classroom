@@ -1,65 +1,93 @@
 ---
 import ExamPrepLayout from '../../components/ExamPrepLayout.astro';
 import catalog from '../../exam/pools/catalog.json';
-import { PLAN } from '../../exam/plan.mjs';
 
-const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const root = import.meta.env.BASE_URL.replace(/\/$/, '') + '/exam-prep/';
+const paths: Record<string, string> = {
+  technician: 'Start here for your first license.',
+  general: 'The next exam after Technician.',
+  extra: 'The final exam after General.',
+};
+const resources = [
+  ['plan', '7-day plan', 'Follow a schedule and check off each day.'],
+  ['formulas', 'Formulas', 'Work through radio math with examples.'],
+  ['exam-day', 'Exam day', 'Find a session and check fees and ID.'],
+  ['sources', 'Question sources', 'Check pool dates, diagrams and updates.'],
+];
 ---
 <ExamPrepLayout
-  title="Exam prep | CubeSat Classroom"
-  description="Study the US amateur radio written exams for Technician, General, and Extra. Questions are the public NCVEC pools. Scores stay in this browser."
+  title="Amateur radio exam prep | CubeSat Classroom"
+  description="Practice for the US Technician, General and Amateur Extra exams with flashcards, searchable questions and full practice exams."
   path="/exam-prep/"
+  kicker="US amateur radio"
   heading="Exam prep"
-  lede="Practice the three US amateur written exams. The questions are the public NCVEC pools. Your scores stay in this browser."
+  lede="Try a flashcard for instant feedback, or take a full practice exam and review your answers at the end."
   current="home"
 >
   <section aria-labelledby="levels-title">
-    <h2 id="levels-title">Pick a license</h2>
+    <h2 id="levels-title">Choose your exam</h2>
     <ul class="level-grid">
-      {catalog.levels.map(level => (
-        <li class="level-card">
-          <h3>{level.name}</h3>
-          <p class="meta">Element {level.element} · pool {level.pool}</p>
-          <p>{level.questionCount} questions in the pool. The written exam has {level.examQuestions}. The pass mark is {level.passing}.</p>
-          <p data-level-stats={level.id}>No answers yet.</p>
-          <p data-readiness={level.id}>No practice exam yet. Pass mark: {level.passing} of {level.examQuestions}. Aim for 88% before the exam.</p>
-          <div class="actions">
-            <a class="button primary" href={`${base}/exam-prep/${level.id}/`}>Open {level.name}</a>
-            <a class="button quiet" href={`${base}/exam-prep/${level.id}/study/`}>Flashcards</a>
-            <a class="button quiet" href={`${base}/exam-prep/${level.id}/exam/`}>Practice exam</a>
-          </div>
-        </li>
+      {catalog.levels.map((level, index) => {
+        const url = root + level.id + '/';
+        return (
+          <li class="level-card">
+            <h3>
+              <svg aria-hidden="true" width="29" height="24" viewBox="0 0 29 24">
+                {[0, 1, 2].map(i => <rect x={i * 10} y={15 - 7*i} width="7" height={8 + 7*i} rx="1.5" fill={i <= index ? 'currentColor' : 'var(--color-line)'} />)}
+              </svg>
+              {level.name}
+            </h3>
+            <p>{paths[level.id]}</p>
+            <dl class="exam-facts">
+              <div><dt>Questions</dt><dd>{level.examQuestions}</dd></div>
+              <div><dt>To pass</dt><dd>{level.passing} correct</dd></div>
+            </dl>
+            <div class="study-status">
+              <p data-level-stats={level.id}></p>
+              <p data-score={level.id}></p>
+              <p data-draft={level.id}></p>
+            </div>
+            <div class="level-actions">
+              <a class="button primary" href={url + 'study/'}>Flashcards<span class="sr-only"> for {level.name}</span></a>
+              <a class="button quiet" href={url + 'exam/'}><span data-exam-label={level.id}>Practice exam</span><span class="sr-only"> for {level.name}</span></a>
+            </div>
+            <div class="level-links">
+              <a href={url}>Browse topics<span class="sr-only"> for {level.name}</span></a>
+              <a href={url + 'read/'}>All {level.questionCount} questions<span class="sr-only"> for {level.name}</span></a>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+
+  <section aria-labelledby="resources-title">
+    <h2 id="resources-title">Study resources</h2>
+    <ul class="resource-links">
+      {resources.map(([path, title, note]) => (
+        <li><a href={root + path + '/'}><span>{title} <span aria-hidden="true">→</span></span>{note}</a></li>
       ))}
     </ul>
   </section>
 
-  <section aria-labelledby="plan-title">
-    <h2 id="plan-title">7-day plan</h2>
-    <p>One reading order if you are sitting all three written exams in a week. It is a lot of work for seven days.</p>
-    <ol>
-      {PLAN.map(day => (
-        <li><a href={`${base}/exam-prep/plan/#day-${day.id}`}>Day {day.id}: {day.title}</a></li>
-      ))}
-    </ol>
-  </section>
-
-  <section class="panel" aria-labelledby="progress-title" data-exam-progress>
-    <h2 id="progress-title">Progress on this browser</h2>
-    <p>Saved in this browser only, under <code>cubesat.exam-prep</code>.</p>
-    <p data-save-note class="hint" aria-live="polite"></p>
+  <section class="progress-tools" aria-labelledby="progress-title" data-exam-progress hidden>
+    <h2 id="progress-title">Your progress</h2>
+    <p>Scores and unfinished exams stay in this browser. Export a copy to keep a backup or move to another device.</p>
+    <p data-save-note class="hint" role="status"></p>
     <div class="split">
-      <button type="button" class="button quiet" data-export>Export</button>
-      <label class="button quiet file-button">Import<input data-import type="file" accept="application/json,.json"></label>
+      <button type="button" class="button quiet" data-export>Export progress</button>
+      <label class="button quiet file-button">Import progress<input data-import type="file" accept="application/json,.json"></label>
       <button type="button" class="button quiet" data-reset>Erase progress</button>
     </div>
     <div data-reset-confirm hidden>
-      <p>This deletes the exam record stored in this browser.</p>
+      <p id="erase-warning">Erase all practice scores, flashcard history, unfinished exams and plan checkmarks in this browser?</p>
       <div class="split">
-        <button type="button" class="button primary" data-reset-yes>Erase it</button>
-        <button type="button" class="button quiet" data-reset-cancel>Cancel</button>
+        <button type="button" class="button quiet" aria-describedby="erase-warning" data-reset-cancel>Cancel</button>
+        <button type="button" class="button primary" aria-describedby="erase-warning" data-reset-yes>Erase all exam progress</button>
       </div>
     </div>
   </section>
+  <noscript>Flashcards and exams need JavaScript. Choose a question list to study with the answers shown.</noscript>
 </ExamPrepLayout>
 
 <script>
